@@ -636,5 +636,9 @@ window.__om = { openEditor, openFile, renderShell, handleIncoming };
 
 applyTheme();
 renderShell();
+{ // hide the start-up logo once the app is ready (shown at least ~1.1 s)
+  const sp = document.getElementById('splash');
+  if (sp) setTimeout(() => { sp.style.opacity = '0'; sp.style.pointerEvents = 'none'; setTimeout(() => sp.remove(), 400); }, Math.max(0, 1100 - performance.now()));
+}
 initUpdater({ canRestart: () => !state.editor }).catch(e => console.warn('updater', e));
 Phone.startAutoSync();

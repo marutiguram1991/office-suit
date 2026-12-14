@@ -1,8 +1,8 @@
 {
-  "version": "1.6.4",
-  "dir": "v1.6.4",
-  "notes": "Typing box sits at the bottom, above the keyboard",
-  "date": "2026-12-14T14:58:05.671Z",
+  "version": "1.6.5",
+  "dir": "v1.6.5",
+  "notes": "Logo screen when the app starts",
+  "date": "2026-12-14T15:05:33.359Z",
   "apk": {
     "version": "1.6.0",
     "url": "https://github.com/Marutiguram1991/office-suit/raw/main/apk/OfficeMate.apk"
