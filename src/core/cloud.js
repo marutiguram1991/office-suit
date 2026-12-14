@@ -2,7 +2,7 @@
 // list spreadsheets, open them in the Excel editor and write every save back to the cloud file.
 import { Capacitor, CapacitorHttp } from '@capacitor/core';
 import { App } from '@capacitor/app';
-import { CLOUD_IDS } from '../cloud-config.js';
+import { CLOUD_IDS, GOOGLE } from '../cloud-config.js';
 
 export const XLSX_MIME = 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet';
 const GSHEET = 'application/vnd.google-apps.spreadsheet';
@@ -14,7 +14,7 @@ export const PROVIDERS = {
     name: 'Google Sheets', short: 'Google',
     auth: 'https://accounts.google.com/o/oauth2/v2/auth', token: 'https://oauth2.googleapis.com/token',
     redirect: 'com.officemate.app:/oauth2redirect',
-    scope: 'openid email https://www.googleapis.com/auth/drive',
+    scope: 'openid email https://www.googleapis.com/auth/drive' + (GOOGLE.scope === 'full' ? '' : '.file'),
     extra: { access_type: 'offline', prompt: 'consent' },
   },
   microsoft: {
@@ -180,6 +180,35 @@ export async function createIn(p, blob, filename, kind) {
   }
   const j = await api('microsoft', `https://graph.microsoft.com/v1.0/me/drive/root:/OfficeMate/${encodeURIComponent(filename)}:/content?@microsoft.graph.conflictBehavior=rename`, { method: 'PUT', headers: { 'Content-Type': mime }, body: blob });
   return { p, id: j.id, native: false, name: j.name };
+}
+
+/* ---------- Google Picker (drive.file: the user chooses which sheets OfficeMate may use) ---------- */
+export const googleNeedsPicker = () => GOOGLE.scope !== 'full';
+function gSetting(k) { try { const o = JSON.parse(localStorage.getItem('om.cloud.ids') || '{}'); if (o['g_' + k]) return o['g_' + k]; } catch { /* ignore */ } return GOOGLE[k] || ''; }
+export const googlePickerKeys = () => ({ apiKey: gSetting('apiKey'), projectNumber: gSetting('projectNumber') });
+export function setGooglePickerKeys(apiKey, projectNumber) { const o = JSON.parse(localStorage.getItem('om.cloud.ids') || '{}'); o.g_apiKey = (apiKey || '').trim(); o.g_projectNumber = (projectNumber || '').trim(); localStorage.setItem('om.cloud.ids', JSON.stringify(o)); }
+let pickerLoaded = null;
+const loadPicker = () => pickerLoaded || (pickerLoaded = new Promise((res, rej) => {
+  const sc = document.createElement('script'); sc.src = 'https://apis.google.com/js/api.js';
+  sc.onload = () => window.gapi.load('picker', { callback: res, onerror: rej }); sc.onerror = () => { pickerLoaded = null; rej(new Error('Could not load Google Picker (offline?)')); };
+  document.head.appendChild(sc);
+}));
+/** Shows Google's file chooser; resolves with a sheet { id, name, mime, native } or null. */
+export async function pickGoogleSheet() {
+  const { apiKey, projectNumber } = googlePickerKeys();
+  if (!apiKey || !projectNumber) throw new Error('NO_PICKER_KEYS');
+  const token = await accessToken('google'); await loadPicker();
+  const G = window.google.picker;
+  return new Promise((resolve) => {
+    const view = new G.DocsView(G.ViewId.SPREADSHEETS).setMode(G.DocsViewMode.LIST);
+    const picker = new G.PickerBuilder().addView(view).setOAuthToken(token).setDeveloperKey(apiKey).setAppId(projectNumber)
+      .setSize(window.innerWidth, window.innerHeight).hideTitleBar()
+      .setCallback((d) => {
+        if (d.action === G.Action.PICKED) { const f = d.docs[0]; resolve({ id: f.id, name: f.name, mime: f.mimeType, native: f.mimeType === GSHEET, mtime: f.lastEditedUtc || Date.now(), size: f.sizeBytes || 0 }); }
+        else if (d.action === G.Action.CANCEL) resolve(null);
+      }).build();
+    picker.setVisible(true);
+  });
 }
 
 /** Link to the file in the provider's own app / website. */

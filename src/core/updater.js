@@ -11,6 +11,15 @@ export const APP_VERSION = __APP_VERSION__;
 const K = { ready: 'om.upd.ready', trying: 'om.upd.trying', bad: 'om.upd.bad', last: 'om.upd.lastCheck' };
 const configured = () => !UPDATE_BASE.includes('__OWNER__');
 
+/** Builds made for Google Play use versionCode 100+ (see .github/workflows/play-release.yml). */
+let playBuild = null;
+export async function isPlayBuild() {
+  if (playBuild !== null) return playBuild;
+  if (!Capacitor.isNativePlatform()) return (playBuild = false);
+  try { playBuild = +(await App.getInfo()).build >= 100; } catch { playBuild = false; }
+  return playBuild;
+}
+
 export function cmpVer(a, b) {
   const x = String(a).split('.').map(Number), y = String(b).split('.').map(Number);
   for (let i = 0; i < Math.max(x.length, y.length); i++) { const d = (x[i] || 0) - (y[i] || 0); if (d) return d > 0 ? 1 : -1; }
@@ -67,6 +76,7 @@ export async function checkForUpdate(manual = false) {
     if (cmpVer(latest.version, APP_VERSION) <= 0 || isBad(latest.version)) { if (manual) toast(`You have the latest version (${APP_VERSION})`); return; }
     const native = (await App.getInfo().catch(() => ({ version: '0' }))).version;
     if (latest.minApk && cmpVer(latest.minApk, native) > 0) {
+      if (await isPlayBuild()) { if (manual) toast('A new version is available on Google Play'); return; }
       const r = await dialog({ title: 'New app version', body: `<p>Version ${esc(latest.version)} needs a new APK.${latest.notes ? '<br><br>' + esc(latest.notes) : ''}</p>`, buttons: [{ label: 'Later', value: null }, latest.apkUrl && { label: 'Download', value: 'dl', kind: 'primary' }].filter(Boolean) });
       if (r === 'dl') window.open(latest.apkUrl, '_system');
       return;

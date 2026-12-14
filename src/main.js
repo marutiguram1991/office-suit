@@ -2,7 +2,7 @@ import './styles.css';
 import { Capacitor } from '@capacitor/core';
 import { App } from '@capacitor/app';
 import { StatusBar, Style } from '@capacitor/status-bar';
-import { icon, h, esc, toast, sheet, confirm, prompt, closeTopOverlay, overlayStack, dialog, withLoading } from './core/ui.js';
+import { icon, h, esc, toast, sheet, confirm, prompt, closeTopOverlay, overlayStack, dialog, withLoading, form } from './core/ui.js';
 import { listRecent, removeRecent, patchRecent, getBlob, getSettings, setSetting, clearRecent, newId, upsertRecent, putBlob } from './core/store.js';
 import { pickFiles, ACCEPT, kindOf, KIND_LABEL, fmtDate, fmtSize, saveToDevice, shareFile, readUri, extOf, baseName, isNative, FileInfo, writeToPath } from './core/io.js';
 import { TEMPLATES } from './templates.js';
@@ -436,8 +436,21 @@ function renderCloud(screen, p) {
     const c = cloudCache[p]; if (!c) return;
     let list = c.files; const q = (state.cq || '').toLowerCase(); if (q) list = list.filter(f => f.name.toLowerCase().includes(q));
     el.innerHTML = '';
-    el.appendChild(h(`<div class="group-h">${list.length} spreadsheets · changes sync back automatically</div>`));
-    if (!list.length) { el.appendChild(h(`<div class="empty"><b>${q ? 'No matching sheets' : 'No spreadsheets yet'}</b><div>Open any sheet in OfficeMate and use ⋮ → Save to ${P.short}.</div></div>`)); return; }
+    if (p === 'google' && Cloud.googleNeedsPicker()) {
+      const pick = h(`<button class="btn primary" style="margin:6px 16px 4px;width:calc(100% - 32px)">${icon('folder-open', 'sm')} Choose a sheet from Google Drive</button>`);
+      pick.onclick = async () => {
+        try {
+          const f = await Cloud.pickGoogleSheet(); if (!f) return;
+          const file = await withLoading('Opening from Google…', () => Cloud.download('google', f)); delete cloudCache.google; openFile(file);
+        } catch (e) {
+          if (e.message === 'NO_PICKER_KEYS') { const k = Cloud.googlePickerKeys(); const o = await form('Google Picker setup', [{ key: 'apiKey', label: 'API key', value: k.apiKey }, { key: 'projectNumber', label: 'Project number', value: k.projectNumber }], 'Save'); if (o) Cloud.setGooglePickerKeys(o.apiKey, o.projectNumber); }
+          else toast('Could not open Google Drive: ' + e.message);
+        }
+      };
+      el.appendChild(pick);
+    }
+    el.appendChild(h(`<div class="group-h">${list.length} ${p === 'google' && Cloud.googleNeedsPicker() ? 'sheets used with OfficeMate' : 'spreadsheets'} · changes sync back automatically</div>`));
+    if (!list.length) { el.appendChild(h(`<div class="empty"><b>${q ? 'No matching sheets' : 'No spreadsheets yet'}</b><div>${p === 'google' && Cloud.googleNeedsPicker() ? 'Tap “Choose a sheet from Google Drive” above, or' : 'Open any sheet in OfficeMate and'} use ⋮ → Save to ${P.short}.</div></div>`)); return; }
     let lastGroup = null;
     list.slice(0, 400).forEach(f => {
       const g = dayGroup(f.mtime); if (g !== lastGroup) { el.appendChild(h(`<div class="group-h">${g}</div>`)); lastGroup = g; }

@@ -1,8 +1,8 @@
 {
-  "version": "1.6.0",
-  "dir": "v1.6.0",
-  "notes": "नवीन: Google Sheets आणि Microsoft OneDrive sync — Files tab मध्ये sign in करा, तुमच्या sheets दिसतील, उघडून edit केलं की बदल आपोआप Google/OneDrive वर जातात. कोणतीही sheet ⋮ → 'Save to Google / OneDrive' ने cloud वर टाकता येते. Sign in साठी APK 1.6.0 लागते.",
-  "date": "2026-12-14T12:48:34.585Z",
+  "version": "1.6.1",
+  "dir": "v1.6.1",
+  "notes": "Google Drive: choose sheets with Google Picker; Play Store ready",
+  "date": "2026-12-14T13:01:37.480Z",
   "apk": {
     "version": "1.6.0",
     "url": "https://github.com/Marutiguram1991/office-suit/raw/main/apk/OfficeMate.apk"

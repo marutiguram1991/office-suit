@@ -1,0 +1,48 @@
+# Builds the signed Android App Bundle (.aab) for Google Play.
+# Run it from GitHub: Actions → "Play Store release" → Run workflow. Download the .aab from the run's artifacts
+# and upload it in Play Console. Needs these repository secrets (Settings → Secrets and variables → Actions):
+#   OM_UPLOAD_KEYSTORE_BASE64  the upload keystore (.jks) encoded with base64
+#   OM_KEYSTORE_PASSWORD       its password
+#   OM_KEY_ALIAS               the key alias (officemate-upload)
+#   OM_KEY_PASSWORD            the key password
+name: Play Store release
+on:
+  workflow_dispatch:
+    inputs:
+      version_name:
+        description: Version name shown in the store (e.g. 1.6.1)
+        required: true
+        default: "1.6.1"
+jobs:
+  bundle:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: 21
+      - name: Install and build the web app
+        run: |
+          npm ci
+          npx vite build
+          npx cap sync android
+      - name: Build signed App Bundle
+        env:
+          OM_KEYSTORE_PASSWORD: ${{ secrets.OM_KEYSTORE_PASSWORD }}
+          OM_KEY_ALIAS: ${{ secrets.OM_KEY_ALIAS }}
+          OM_KEY_PASSWORD: ${{ secrets.OM_KEY_PASSWORD }}
+          OM_VERSION_NAME: ${{ inputs.version_name }}
+        run: |
+          echo "${{ secrets.OM_UPLOAD_KEYSTORE_BASE64 }}" | base64 -d > "$RUNNER_TEMP/upload.jks"
+          export OM_KEYSTORE_FILE="$RUNNER_TEMP/upload.jks"
+          export OM_VERSION_CODE=$((100 + GITHUB_RUN_NUMBER))
+          cd android && chmod +x gradlew && ./gradlew bundleRelease --no-daemon
+      - uses: actions/upload-artifact@v4
+        with:
+          name: OfficeMate-play-${{ inputs.version_name }}
+          path: android/app/build/outputs/bundle/release/app-release.aab
