@@ -54,6 +54,7 @@ export function closeTopOverlay() {
 /** Action sheet. items: [{icon, label, value, danger}] or '-' separators. Resolves value or null. */
 export function sheet(title, items) {
   return new Promise((resolve) => {
+    const t0 = Date.now();
     const el = h(`<div class="scrim"><div class="sheet"><div class="grab"></div>${title ? `<h3>${esc(title)}</h3>` : ''}</div></div>`);
     const sh = el.querySelector('.sheet');
     let remove;
@@ -65,7 +66,7 @@ export function sheet(title, items) {
       b.onclick = () => finish(it.value ?? it.label);
       sh.appendChild(b);
     });
-    el.onclick = (e) => { if (e.target === el) finish(null); };
+    el.onclick = (e) => { if (e.target === el && Date.now() - t0 > 350) finish(null); };
     root().appendChild(el);
     remove = pushOverlay(el, () => finish(null));
   });
@@ -74,6 +75,7 @@ export function sheet(title, items) {
 /** Generic dialog with custom body; buttons [{label, value, kind}] */
 export function dialog({ title, body = '', buttons = [{ label: 'OK', value: true, kind: 'primary' }], onOpen, collect }) {
   return new Promise((resolve) => {
+    const t0 = Date.now();
     const el = h(`<div class="scrim center"><div class="dialog">${title ? `<h3>${esc(title)}</h3>` : ''}<div class="dbody"></div><div class="dialog-actions"></div></div></div>`);
     const bodyEl = el.querySelector('.dbody');
     if (typeof body === 'string') bodyEl.innerHTML = body; else bodyEl.appendChild(body);
@@ -85,7 +87,7 @@ export function dialog({ title, body = '', buttons = [{ label: 'OK', value: true
       btn.onclick = () => finish(b.value && collect ? collect(el, b.value) : b.value);
       acts.appendChild(btn);
     });
-    el.onclick = (e) => { if (e.target === el) finish(null); };
+    el.onclick = (e) => { if (e.target === el && Date.now() - t0 > 350) finish(null); };
     root().appendChild(el);
     remove = pushOverlay(el, () => finish(null));
     onOpen?.(el, finish);

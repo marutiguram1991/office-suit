@@ -1,6 +1,6 @@
 {
-  "version": "1.3.1",
-  "dir": "v1.3.1",
-  "notes": "Excel: बोट ओढून cells/columns select (handles + long-press), selection वर Cut/Copy/Paste/Clear/Fill/Delete बार, Autofill series (1,2,3 / Mon,Tue / Jan,Feb / तारखा)",
-  "date": "2026-12-14T08:41:08.385Z"
+  "version": "1.4.0",
+  "dir": "v1.4.0",
+  "notes": "Excel मोठं update: Borders, Merge & Center, formula keypad + function सूचना, Conditional formatting, Dropdown list (data validation), column/row hide + ओढून आकार बदल + pinch zoom, 60+ नवीन formulas (FILTER, SORT, UNIQUE, XLOOKUP, AVERAGEIFS, MAXIFS, SUBTOTAL, DATEDIF, EOMONTH…), checkbox filter, 14 chart प्रकार, Print/PDF setup (landscape, fit to page). Excel file उघडताना bold/font/borders आता टिकतात.",
+  "date": "2026-12-14T10:19:57.056Z"
 }
