@@ -9,7 +9,7 @@ android {
         targetSdkVersion rootProject.ext.targetSdkVersion
         // CI (GitHub Actions) passes a growing number: Play needs a new versionCode for every upload
         versionCode (System.getenv("OM_VERSION_CODE") ?: "6") as Integer
-        versionName System.getenv("OM_VERSION_NAME") ?: "1.6.6"
+        versionName System.getenv("OM_VERSION_NAME") ?: "1.7.0"
         testInstrumentationRunner "androidx.test.runner.AndroidJUnitRunner"
         aaptOptions {
              // Files and dirs to omit from the packaged assets dir, modified to accommodate modern web apps.

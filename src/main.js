@@ -1,4 +1,5 @@
 import './styles.css';
+import './themes.css';
 import { Capacitor } from '@capacitor/core';
 import { App } from '@capacitor/app';
 import { StatusBar, Style } from '@capacitor/status-bar';
@@ -20,13 +21,33 @@ const state = { tab: 'home', homeTab: 'recent', filter: 'all', query: '', editor
 export function applyTheme() {
   const t = getSettings().theme;
   const dark = t === 'dark' || (t === 'system' && matchMedia('(prefers-color-scheme: dark)').matches);
-  document.documentElement.classList.toggle('dark', dark);
+  const ui = getSettings().uiStyle === 'glass' ? 'glass' : 'material';
+  const root = document.documentElement;
+  root.classList.toggle('dark', dark);
+  root.classList.toggle('ui-glass', ui === 'glass'); root.classList.toggle('ui-material', ui === 'material');
+  const bar = ui === 'glass' ? (dark ? '#10121E' : '#E3E8FB') : (dark ? '#111318' : '#F7F6FD');
+  document.querySelector('meta[name=theme-color]')?.setAttribute('content', bar);
   if (isNative()) {
     StatusBar.setStyle({ style: dark ? Style.Dark : Style.Light }).catch(() => {});
-    StatusBar.setBackgroundColor({ color: dark ? '#1C1D21' : '#FFFFFF' }).catch(() => {});
+    StatusBar.setBackgroundColor({ color: bar }).catch(() => {});
   }
 }
 matchMedia('(prefers-color-scheme: dark)').addEventListener?.('change', applyTheme);
+
+/* ---------------- Touch feedback: Material ripple / glass glow ---------------- */
+const RIPPLE_SEL = '.btn, .q-item, .cat, .tool, .list-item, .file-row, .sheet-item, .bottom-nav button, .np-grid button, .np-actions button, .home-tabs button, .filter-btn, .style-pick button, .icon-btn';
+document.addEventListener('pointerdown', (e) => {
+  const host = e.target.closest?.(RIPPLE_SEL); if (!host || host.closest('.editor .grid-wrap')) return;
+  const glass = document.documentElement.classList.contains('ui-glass');
+  const r = host.getBoundingClientRect(), x = e.clientX - r.left, y = e.clientY - r.top;
+  const d = 2 * Math.hypot(Math.max(x, r.width - x), Math.max(y, r.height - y));
+  if (getComputedStyle(host).position === 'static') host.style.position = 'relative';
+  host.classList.add('rpl');
+  const sp = document.createElement('span'); sp.className = glass ? 'glow' : 'ripple';
+  const size = glass ? Math.max(r.width, r.height) * 1.1 : d;
+  sp.style.cssText = `width:${size}px;height:${size}px;left:${x - size / 2}px;top:${y - size / 2}px`;
+  host.appendChild(sp); setTimeout(() => sp.remove(), 650);
+}, { passive: true, capture: true });
 
 /* ---------------- Helpers ---------------- */
 const KIND_NAME = { word: 'Document', excel: 'Spreadsheet', ppt: 'Presentation', pdf: 'PDF', image: 'Photo' };
@@ -129,7 +150,7 @@ async function openRecent(meta) {
 
 /* ---------------- Shell (tabs) ---------------- */
 const NAV = [['home', 'house', 'Home'], ['files', 'folder', 'Files'], ['apps', 'layout-grid', 'Apps'], ['me', 'circle-user-round', 'Me']];
-let lastView = '', lastHomeTab = '';
+let lastView = '', lastHomeTab = '', navIdx = -1;
 function renderShell() {
   if (state.tab === 'tools') state.tab = 'apps';
   if (state.tab === 'settings') state.tab = 'me';
@@ -147,13 +168,17 @@ function renderShell() {
   else if (state.tab === 'files') renderFiles(screen);
   else if (state.tab === 'apps') renderTools(screen);
   else if (state.tab === 'me') renderSettings(screen);
-  const nav = h(`<nav class="bottom-nav">${NAV.map(([t, ic, l]) => `<button data-t="${t}">${icon(ic)}<span>${l}</span></button>`).join('')}</nav>`);
+  const nav = h(`<nav class="bottom-nav"><span class="nav-ind"></span>${NAV.map(([t, ic, l]) => `<button data-t="${t}">${icon(ic)}<span>${l}</span></button>`).join('')}</nav>`);
   nav.querySelectorAll('button').forEach(b => {
     b.classList.toggle('on', b.dataset.t === state.tab);
     if (tabChanged && b.dataset.t === state.tab) b.classList.add('pop');
     b.onclick = () => { state.tab = b.dataset.t; state.cloud = null; renderShell(); };
   });
   app.appendChild(nav);
+  { const idx = Math.max(0, NAV.findIndex(n => n[0] === state.tab)), ind = nav.querySelector('.nav-ind');
+    ind.style.transform = `translateX(${idx * 100}%)`;
+    if (navIdx >= 0 && navIdx !== idx && ind.animate) ind.animate([{ transform: `translateX(${navIdx * 100}%) scaleX(1)` }, { transform: `translateX(${(navIdx + idx) * 50}%) scaleX(1.25)`, offset: .45 }, { transform: `translateX(${idx * 100}%) scaleX(1)` }], { duration: 520, easing: 'cubic-bezier(.3,1.25,.4,1)' });
+    navIdx = idx; }
   if (anim === 'list') { const fl = screen.querySelector('#files'); if (fl) { fl.classList.add('enter-list'); setTimeout(() => fl.classList.remove('enter-list'), 900); } }
   if (state.tab === 'home' || state.tab === 'files') {
     const fab = h(`<button class="fab" aria-label="Create">${icon('plus')}</button>`);
@@ -580,6 +605,11 @@ function renderSettings(screen) {
     <div class="section-title">Appearance</div>
     <div class="list-group"><div class="list-item">${icon('palette')}<div class="grow">Theme</div>
       <div class="seg">${[['light', 'Light'], ['dark', 'Dark'], ['system', 'Auto']].map(([v, l]) => `<button data-th="${v}" class="${s.theme === v ? 'on' : ''}">${l}</button>`).join('')}</div></div></div>
+    <div class="section-title">App style</div>
+    <div class="style-pick">
+      <button data-ui="material" class="${s.uiStyle !== 'glass' ? 'on' : ''}"><div class="pv mat"><i></i><i></i><i></i><b></b></div>Material You<small>Latest Android design</small></button>
+      <button data-ui="glass" class="${s.uiStyle === 'glass' ? 'on' : ''}"><div class="pv gls"><i></i><i></i><b></b></div>Liquid Glass<small>iOS-style glass effect</small></button>
+    </div>
     <div class="section-title">Editing</div>
     <div class="list-group">
       <button class="list-item" id="author">${icon('user')}<div class="grow">Author name<div class="sub">${esc(s.author || 'Not set')}</div></div></button>
@@ -599,6 +629,11 @@ function renderSettings(screen) {
       <button class="list-item" id="updBtn">${icon('refresh-cw')}<div class="grow">Check for updates<div class="sub">Updates download automatically when you're online</div></div>${icon('chevron-right', 'sm')}</button>
       <button class="list-item" id="privBtn">${icon('shield-check')}<div class="grow">Privacy policy<div class="sub">Works offline. No ads, no tracking. Files go to Google/OneDrive only when you connect them.</div></div>${icon('chevron-right', 'sm')}</button>
     </div><div style="height:90px"></div>`;
+  screen.querySelectorAll('[data-ui]').forEach(b => b.onclick = () => {
+    if (getSettings().uiStyle === b.dataset.ui || (!getSettings().uiStyle && b.dataset.ui === 'material')) return;
+    const go = () => { setSetting('uiStyle', b.dataset.ui); applyTheme(); const st = screen.scrollTop; renderShell(); document.querySelector('.screen').scrollTop = st; };
+    if (document.startViewTransition) document.startViewTransition(go); else go();
+  });
   screen.querySelectorAll('[data-th]').forEach(b => b.onclick = () => { setSetting('theme', b.dataset.th); applyTheme(); renderShell(); });
   screen.querySelectorAll('[data-sw]').forEach(b => b.onclick = () => { setSetting(b.dataset.sw, !getSettings()[b.dataset.sw]); renderShell(); });
   screen.querySelector('#updBtn').onclick = () => checkForUpdate(true);
