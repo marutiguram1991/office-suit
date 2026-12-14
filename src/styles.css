@@ -524,3 +524,93 @@ body.scrolled:has(.editor)::after { opacity: 0; }
 /* Dialogs with a text box open at the bottom, above the keyboard */
 .scrim.typing-sheet { align-items: flex-end; padding: 0; padding-bottom: var(--kb, 0px); }
 .scrim.typing-sheet .dialog { max-width: 560px; border-radius: 20px 20px 0 0; padding-bottom: calc(16px + env(safe-area-inset-bottom, 0px)); max-height: 70vh; }
+
+/* ================= Animations ================= */
+:root { --spring: cubic-bezier(.22, 1.25, .36, 1); --ease-out: cubic-bezier(.2, .8, .2, 1); }
+@keyframes omScreenIn { from { opacity: 0; transform: translateY(14px); } }
+@keyframes omItemIn { from { opacity: 0; transform: translateY(16px) scale(.97); } }
+@keyframes omPop { 0% { opacity: 0; transform: scale(.4) rotate(-90deg); } 70% { transform: scale(1.08) rotate(6deg); } 100% { opacity: 1; transform: none; } }
+@keyframes omPill { from { transform: scaleX(.3); opacity: .2; } }
+@keyframes omBounce { 0% { transform: translateY(0); } 35% { transform: translateY(-5px); } 65% { transform: translateY(1px); } 100% { transform: none; } }
+@keyframes omSlideIn { from { opacity: 0; transform: translateX(36px); } }
+@keyframes omSheetUp { from { transform: translateY(100%); } }
+@keyframes omDialogIn { from { opacity: 0; transform: translateY(24px) scale(.94); } }
+@keyframes omToastIn { from { opacity: 0; transform: translate(-50%, 20px) scale(.9); } }
+@keyframes omFloat { 0%, 100% { transform: translateY(0); } 50% { transform: translateY(-7px); } }
+@keyframes omShimmer { from { background-position: 0% 50%; } to { background-position: 100% 50%; } }
+@keyframes omUnderline { from { transform: scaleX(0); } }
+
+/* page change */
+.screen.enter { animation: omScreenIn .32s var(--ease-out) both; }
+.screen.enter .quick > *, .screen.enter .cat, .screen.enter .tool, .screen.enter .list-group,
+.screen.enter .file-row, .screen.enter .me-stats > div,
+#files.enter-list .file-row, #files.enter-list .group-h { animation: omItemIn .42s var(--ease-out) backwards; }
+.screen.enter :is(.quick > *, .cat, .tool, .list-group, .file-row, .me-stats > div):nth-child(1), #files.enter-list :is(.file-row, .group-h):nth-child(1) { animation-delay: 75ms; }
+.screen.enter :is(.quick > *, .cat, .tool, .list-group, .file-row, .me-stats > div):nth-child(2), #files.enter-list :is(.file-row, .group-h):nth-child(2) { animation-delay: 110ms; }
+.screen.enter :is(.quick > *, .cat, .tool, .list-group, .file-row, .me-stats > div):nth-child(3), #files.enter-list :is(.file-row, .group-h):nth-child(3) { animation-delay: 145ms; }
+.screen.enter :is(.quick > *, .cat, .tool, .list-group, .file-row, .me-stats > div):nth-child(4), #files.enter-list :is(.file-row, .group-h):nth-child(4) { animation-delay: 180ms; }
+.screen.enter :is(.quick > *, .cat, .tool, .list-group, .file-row, .me-stats > div):nth-child(5), #files.enter-list :is(.file-row, .group-h):nth-child(5) { animation-delay: 215ms; }
+.screen.enter :is(.quick > *, .cat, .tool, .list-group, .file-row, .me-stats > div):nth-child(6), #files.enter-list :is(.file-row, .group-h):nth-child(6) { animation-delay: 250ms; }
+.screen.enter :is(.quick > *, .cat, .tool, .list-group, .file-row, .me-stats > div):nth-child(7), #files.enter-list :is(.file-row, .group-h):nth-child(7) { animation-delay: 285ms; }
+.screen.enter :is(.quick > *, .cat, .tool, .list-group, .file-row, .me-stats > div):nth-child(8), #files.enter-list :is(.file-row, .group-h):nth-child(8) { animation-delay: 320ms; }
+.screen.enter :is(.quick > *, .cat, .tool, .list-group, .file-row, .me-stats > div):nth-child(9), #files.enter-list :is(.file-row, .group-h):nth-child(9) { animation-delay: 355ms; }
+.screen.enter :is(.quick > *, .cat, .tool, .list-group, .file-row, .me-stats > div):nth-child(10), #files.enter-list :is(.file-row, .group-h):nth-child(10) { animation-delay: 390ms; }
+.screen.enter :is(.quick > *, .cat, .tool, .list-group, .file-row, .me-stats > div):nth-child(11), #files.enter-list :is(.file-row, .group-h):nth-child(11) { animation-delay: 425ms; }
+.screen.enter :is(.quick > *, .cat, .tool, .list-group, .file-row, .me-stats > div):nth-child(12), #files.enter-list :is(.file-row, .group-h):nth-child(12) { animation-delay: 460ms; }
+.screen.enter :is(.file-row, .tool):nth-child(n+13) { animation-delay: 470ms; }
+
+/* tap feedback */
+.tool, .cat, .quick > *, .btn, .file-row, .list-item, .sheet-item, .bottom-nav button, .fab, .home-tabs button { transition: transform .14s var(--ease-out), background-color .15s; }
+.tool:active, .cat:active, .quick > *:active, .btn:active { transform: scale(.94); }
+.file-row:active, .list-item:active, .sheet-item:active { transform: scale(.985); }
+.icon-btn { transition: transform .14s var(--ease-out), background-color .15s; }
+.icon-btn:active { transform: scale(.88); }
+
+/* bottom navigation */
+.bottom-nav button.on svg { animation: omPill .35s var(--spring) both; }
+.bottom-nav button.on.pop { animation: omBounce .45s var(--ease-out); }
+.bottom-nav button:active { transform: scale(.9); }
+
+/* home tabs underline */
+.home-tabs button[data-ht] { position: relative; }
+.home-tabs button[data-ht].on { border-bottom-color: transparent; }
+.home-tabs button[data-ht].on::after { content: ''; position: absolute; left: 0; right: 0; bottom: -1px; height: 3px; border-radius: 3px; background: var(--brand); animation: omUnderline .3s var(--spring) both; }
+
+/* floating + button */
+.fab { animation: omPop .5s .15s var(--spring) backwards; }
+.fab:active { transform: scale(.9) rotate(45deg); }
+
+/* sheets, dialogs, toasts */
+.sheet { animation: omSheetUp .34s var(--spring); }
+.sheet .sheet-item { animation: omItemIn .3s var(--ease-out) backwards; }
+.sheet .sheet-item:nth-child(1) { animation-delay: 25ms; }
+.sheet .sheet-item:nth-child(2) { animation-delay: 50ms; }
+.sheet .sheet-item:nth-child(3) { animation-delay: 75ms; }
+.sheet .sheet-item:nth-child(4) { animation-delay: 100ms; }
+.sheet .sheet-item:nth-child(5) { animation-delay: 125ms; }
+.sheet .sheet-item:nth-child(6) { animation-delay: 150ms; }
+.sheet .sheet-item:nth-child(7) { animation-delay: 175ms; }
+.sheet .sheet-item:nth-child(8) { animation-delay: 200ms; }
+.sheet .sheet-item:nth-child(9) { animation-delay: 225ms; }
+.sheet .sheet-item:nth-child(10) { animation-delay: 250ms; }
+.sheet .sheet-item:nth-child(11) { animation-delay: 275ms; }
+.sheet .sheet-item:nth-child(12) { animation-delay: 300ms; }
+.dialog { animation: omDialogIn .32s var(--spring); }
+.scrim.typing-sheet .dialog { animation: omSheetUp .34s var(--spring); }
+.toast { animation: omToastIn .32s var(--spring); }
+
+/* editor opens like a new page */
+.editor.enter { animation: omSlideIn .32s var(--ease-out) both; }
+
+/* small delights */
+.empty-art .fticon { animation: omFloat 3.2s ease-in-out infinite; }
+.empty-art .fticon:nth-child(2) { animation-delay: .4s; transform: none; margin-top: -8px; }
+.empty-art .fticon:nth-child(3) { animation-delay: .8s; }
+.me-card { background-size: 200% 200%; animation: omShimmer 8s ease-in-out infinite alternate; }
+.switch::after { transition: left .28s var(--spring), width .2s; }
+.switch:active::after { width: 26px; }
+.switch.on:active::after { left: 15px; }
+
+@media (prefers-reduced-motion: reduce) {
+  *, *::before, *::after { animation-duration: .01ms !important; animation-iteration-count: 1 !important; transition-duration: .01ms !important; }
+}

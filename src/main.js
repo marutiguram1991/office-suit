@@ -49,8 +49,9 @@ export async function openEditor(kind, opts = {}) {
   const id = opts.id || newId();
   const name = opts.name || (opts.file ? opts.file.name : `${KIND_NAME[kind]} ${new Date().toLocaleDateString([], { day: 'numeric', month: 'short' })}`);
   app.innerHTML = '';
-  const container = h('<div class="editor"></div>');
-  app.appendChild(container);
+  const container = h('<div class="editor enter"></div>');
+  app.appendChild(container); setTimeout(() => container.classList.remove('enter'), 600);
+  lastView = '';
   const ctx = {
     id, name, kind,
     devicePath: opts.devicePath || opts.file?.devicePath || null, // the original file on the phone, kept in sync
@@ -128,12 +129,17 @@ async function openRecent(meta) {
 
 /* ---------------- Shell (tabs) ---------------- */
 const NAV = [['home', 'house', 'Home'], ['files', 'folder', 'Files'], ['apps', 'layout-grid', 'Apps'], ['me', 'circle-user-round', 'Me']];
+let lastView = '', lastHomeTab = '';
 function renderShell() {
   if (state.tab === 'tools') state.tab = 'apps';
   if (state.tab === 'settings') state.tab = 'me';
   app.innerHTML = '';
   const screen = h('<div class="screen"></div>');
   app.appendChild(screen);
+  const view = state.tab + '|' + (state.cloud || ''), tabChanged = view.split('|')[0] !== lastView.split('|')[0];
+  const anim = view !== lastView ? 'enter' : (state.tab === 'home' && state.homeTab !== lastHomeTab ? 'list' : '');
+  lastView = view; lastHomeTab = state.homeTab;
+  if (anim === 'enter') { screen.classList.add('enter'); setTimeout(() => screen.classList.remove('enter'), 900); }
   document.body.classList.remove('scrolled');
   screen.addEventListener('scroll', () => document.body.classList.toggle('scrolled', screen.scrollTop > 8), { passive: true });
   if (state.tab === 'home') renderHome(screen);
@@ -144,12 +150,14 @@ function renderShell() {
   const nav = h(`<nav class="bottom-nav">${NAV.map(([t, ic, l]) => `<button data-t="${t}">${icon(ic)}<span>${l}</span></button>`).join('')}</nav>`);
   nav.querySelectorAll('button').forEach(b => {
     b.classList.toggle('on', b.dataset.t === state.tab);
+    if (tabChanged && b.dataset.t === state.tab) b.classList.add('pop');
     b.onclick = () => { state.tab = b.dataset.t; state.cloud = null; renderShell(); };
   });
   app.appendChild(nav);
+  if (anim === 'list') { const fl = screen.querySelector('#files'); if (fl) { fl.classList.add('enter-list'); setTimeout(() => fl.classList.remove('enter-list'), 900); } }
   if (state.tab === 'home' || state.tab === 'files') {
     const fab = h(`<button class="fab" aria-label="Create">${icon('plus')}</button>`);
-    fab.onclick = createMenu; app.appendChild(fab);
+    fab.onclick = createMenu; if (anim !== 'enter') fab.style.animation = 'none'; app.appendChild(fab);
   }
 }
 
@@ -638,7 +646,7 @@ applyTheme();
 renderShell();
 { // hide the start-up logo once the app is ready (shown at least ~1.1 s)
   const sp = document.getElementById('splash');
-  if (sp) setTimeout(() => { sp.style.opacity = '0'; sp.style.pointerEvents = 'none'; setTimeout(() => sp.remove(), 400); }, Math.max(0, 1100 - performance.now()));
+  if (sp) setTimeout(() => { sp.style.opacity = '0'; sp.style.transform = 'scale(1.06)'; sp.style.pointerEvents = 'none'; setTimeout(() => sp.remove(), 400); }, Math.max(0, 1500 - performance.now()));
 }
 initUpdater({ canRestart: () => !state.editor }).catch(e => console.warn('updater', e));
 Phone.startAutoSync();
