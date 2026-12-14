@@ -1,10 +1,10 @@
 {
-  "version": "1.8.0",
-  "dir": "v1.8.0",
-  "notes": "Excel: pivot table, goal seek, notes, links, format painter, paste special, custom sort, protect sheet, freeze panes, cell styles, more number formats. Word: styles, header/footer, page numbers, watermark, columns, contents, comments, footnotes, read aloud. PDF: shapes, stamps, notes, redact, whiteout, form filling, thumbnails. Photo: exposure, shadows, sharpen, straighten, stickers, frames, pixelate, compress to KB.",
-  "date": "2026-12-14T17:12:58.121Z",
+  "version": "1.8.1",
+  "dir": "v1.8.1",
+  "notes": "Start-up: the plain logo before the animated one is removed (new APK 1.8.1)",
+  "date": "2026-12-14T23:44:49.995Z",
   "apk": {
-    "version": "1.6.0",
+    "version": "1.8.1",
     "url": "https://github.com/Marutiguram1991/office-suit/raw/main/apk/OfficeMate.apk"
   }
 }
