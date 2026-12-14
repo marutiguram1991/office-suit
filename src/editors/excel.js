@@ -85,6 +85,8 @@ export async function mount(container, ctx, opts) {
   let S = wb.sheets[wb.active];
   let cur = { r: 0, c: 0 }, anchor = { r: 0, c: 0 }, rangeMode = false;
   let editing = null; // { input, r, c }
+  let selKind = 'cells'; // 'cells' | 'cols' | 'rows'
+  let touchUI = false, showBar = false, fillMode = false;
   let zoom = 1;
   const undoStack = [], redoStack = [];
   let clip = null;
@@ -194,6 +196,7 @@ export async function mount(container, ctx, opts) {
         tb(r, { icon: 'arrow-down-z-a', label: 'Sort Z→A', onClick: () => sortSel(-1) });
         tb(r, { icon: 'funnel', label: 'Filter', onClick: filterCol });
         tb(r, { icon: 'search', label: 'Find & replace', onClick: findReplace });
+        tb(r, { icon: 'arrow-down-to-dot', label: 'Fill series', onClick: () => { fillMode = true; touchUI = true; showBar = false; placeSoon(); toast('Drag the arrow handle to fill'); } });
         tb(r, { icon: 'arrow-down-from-line', label: 'Fill down', onClick: () => fill('down') });
         tb(r, { icon: 'arrow-right-from-line', label: 'Fill right', onClick: () => fill('right') });
         tb(r, { icon: 'copy-x', label: 'Remove duplicates', onClick: removeDupes });
@@ -215,7 +218,8 @@ export async function mount(container, ctx, opts) {
   const gridWrap = h('<div class="grid-wrap"></div>');
   const tabsBar = h('<div class="sheet-tabs"></div>');
   const statusBar = h('<div class="statusbar" style="padding-bottom:5px"><span class="agg"></span><span class="cnt"></span></div>');
-  container.append(fx, gridWrap, statusBar, tabsBar);
+  const gridBox = h('<div class="grid-box"></div>'); gridBox.append(gridWrap);
+  container.append(fx, gridBox, statusBar, tabsBar);
   let table;
 
   function colW(c) { return S.colW[c] || DEF_W; }
@@ -257,7 +261,7 @@ export async function mount(container, ctx, opts) {
     });
     table.querySelectorAll('th[data-c]').forEach(th => th.classList.toggle('hsel', +th.dataset.c >= g.c1 && +th.dataset.c <= g.c2));
     table.querySelectorAll('th[data-r]').forEach(th => th.classList.toggle('hsel', +th.dataset.r >= g.r1 && +th.dataset.r <= g.r2));
-    updateFx(); updateStatus();
+    updateFx(); updateStatus(); placeSoon();
   }
   function paintSelection() {
     const g = selRange();
@@ -267,6 +271,7 @@ export async function mount(container, ctx, opts) {
       if (g.r1 !== g.r2 || g.c1 !== g.c2) td.classList.add('insel');
     }
     cellEl(cur.r, cur.c)?.classList.add('cur');
+    placeSoon();
     table.querySelectorAll('th[data-c]').forEach(th => th.classList.toggle('hsel', +th.dataset.c >= g.c1 && +th.dataset.c <= g.c2));
     table.querySelectorAll('th[data-r]').forEach(th => th.classList.toggle('hsel', +th.dataset.r >= g.r1 && +th.dataset.r <= g.r2));
     updateFx(); updateStatus();
@@ -292,7 +297,7 @@ export async function mount(container, ctx, opts) {
       statusBar.querySelector('.cnt').textContent = `Count: ${cnt}`;
     } else { statusBar.querySelector('.agg').textContent = rangeMode ? 'Range select: tap the end cell' : ''; statusBar.querySelector('.cnt').textContent = S.name; }
   }
-  function applyZoom() { if (table) table.style.zoom = zoom; }
+  function applyZoom() { if (table) table.style.zoom = zoom; placeSoon(); }
 
   function renderTabs() {
     tabsBar.innerHTML = '';
@@ -324,7 +329,7 @@ export async function mount(container, ctx, opts) {
     r = Math.max(0, r); c = Math.max(0, c);
     if (r >= S.rows - 5) { commitEdit(); S.rows = r + 50; renderAll(); }
     if (c >= S.cols - 1) { commitEdit(); S.cols = c + 5; renderAll(); }
-    cur = { r, c }; if (!extend) anchor = { r, c };
+    cur = { r, c }; if (!extend) { anchor = { r, c }; selKind = 'cells'; fillMode = false; }
     paintSelection();
     const td = cellEl(r, c); if (td) scrollIntoView(td);
   }
@@ -344,7 +349,7 @@ export async function mount(container, ctx, opts) {
     else { const cl = S.cells[k] || (S.cells[k] = { v: '', s: {} }); cl.v = v; if (v && typeof v === 'object' && 'date' in v && !cl.s.fmt) cl.s.fmt = 'date'; }
   }
   function startEdit(r, c, initial) {
-    commitEdit();
+    commitEdit(); showBar = false; fillMode = false;
     const td = cellEl(r, c); if (!td) return;
     const rc = td.getBoundingClientRect(), wr = gridWrap.getBoundingClientRect();
     const inp = h(`<input class="cell-input" enterkeyhint="next" autocomplete="off" autocapitalize="sentences" spellcheck="false">`);
@@ -372,8 +377,9 @@ export async function mount(container, ctx, opts) {
     const old = rawText(r, c);
     if (input.value !== old) { setCell(r, c, input.value); refresh(); changed(); }
     (input.parentNode?.tagName === 'FORM' ? input.parentNode : input).remove();
+    placeSoon();
   }
-  function cancelEdit() { if (!editing) return; const i = editing.input; (i.parentNode?.tagName === 'FORM' ? i.parentNode : i).remove(); editing = null; updateFx(); }
+  function cancelEdit() { if (!editing) return; const i = editing.input; (i.parentNode?.tagName === 'FORM' ? i.parentNode : i).remove(); editing = null; updateFx(); placeSoon(); }
   function insertRefWhileEditing(r, c, extend) {
     const inp = editing ? editing.input : fxIn;
     const v = inp.value;
@@ -405,6 +411,18 @@ export async function mount(container, ctx, opts) {
     }
     const wasCur = td ? (cur.r === +td.dataset.r && cur.c === +td.dataset.c && anchor.r === cur.r && anchor.c === cur.c) : false;
     downInfo = { td, th, x: e.clientX, y: e.clientY, wasCur, type: e.pointerType, shift: e.shiftKey, editingAtDown: !!editing };
+    touchUI = e.pointerType !== 'mouse'; if (!touchUI) { showBar = false; placeSoon(); }
+    clearTimeout(lpTimer);
+    if (touchUI && td) {
+      // Long-press a cell, then drag without lifting: selects a block (the grid does not scroll meanwhile).
+      const d0 = downInfo;
+      lpTimer = setTimeout(() => {
+        if (downInfo !== d0 || d0.moved) return;
+        d0.lp = true; if (editing) commitEdit();
+        select(+td.dataset.r, +td.dataset.c); showBar = false;
+        startDrag('lp', d0.x, d0.y); navigator.vibrate?.(15);
+      }, 420);
+    }
     if (e.pointerType === 'mouse' && td) {
       // Mouse: select at once and allow drag-select
       if (editing) commitEdit();
@@ -414,41 +432,259 @@ export async function mount(container, ctx, opts) {
   });
   gridWrap.addEventListener('pointermove', (e) => {
     if (!downInfo) return;
-    if (downInfo.type !== 'mouse') { if (Math.abs(e.clientX - downInfo.x) > 10 || Math.abs(e.clientY - downInfo.y) > 10) downInfo.moved = true; return; }
+    if (downInfo.type !== 'mouse') { if (downInfo.lp) { moveDrag(e.clientX, e.clientY); return; } if (Math.abs(e.clientX - downInfo.x) > 10 || Math.abs(e.clientY - downInfo.y) > 10) { downInfo.moved = true; clearTimeout(lpTimer); } return; }
     if (!downInfo.td || !(e.buttons & 1)) return;
     const el = document.elementFromPoint(e.clientX, e.clientY)?.closest('td');
     if (el && (+el.dataset.r !== cur.r || +el.dataset.c !== cur.c)) { cur = { r: +el.dataset.r, c: +el.dataset.c }; paintSelection(); }
   });
-  gridWrap.addEventListener('pointercancel', () => { downInfo = null; });
+  gridWrap.addEventListener('pointercancel', () => { clearTimeout(lpTimer); if (!downInfo?.lp) downInfo = null; });
   gridWrap.addEventListener('pointerup', (e) => {
+    clearTimeout(lpTimer);
     if (!downInfo) return;
     const d = downInfo; downInfo = null;
+    if (d.lp) { endDrag(); return; }
     const moved = d.moved || Math.abs(e.clientX - d.x) > 10 || Math.abs(e.clientY - d.y) > 10;
     if (moved) return;
     if (d.th) {
       commitEdit();
       const th = d.th;
-      if (th.dataset.c) { const c = +th.dataset.c; anchor = { r: 0, c: d.shift ? anchor.c : c }; cur = { r: Math.max(usedRows(S), 1) - 1, c }; paintSelection(); }
-      else if (th.dataset.r) { const r = +th.dataset.r; anchor = { r: d.shift ? anchor.r : r, c: 0 }; cur = { r, c: Math.max(usedCols(S), 1) - 1 }; paintSelection(); }
+      fillMode = false; showBar = d.type !== 'mouse';
+      if (th.dataset.c) { const c = +th.dataset.c; selKind = 'cols'; anchor = { r: 0, c: d.shift ? anchor.c : c }; cur = { r: lastRow(), c }; paintSelection(); }
+      else if (th.dataset.r) { const r = +th.dataset.r; selKind = 'rows'; anchor = { r: d.shift ? anchor.r : r, c: 0 }; cur = { r, c: lastCol() }; paintSelection(); }
       return;
     }
     const r = +d.td.dataset.r, c = +d.td.dataset.c;
     if (d.type !== 'mouse') {
       if (editing) commitEdit();
-      if (rangeMode || d.shift) { select(r, c, true); return; }
-      if (d.wasCur && !d.editingAtDown) startEdit(r, c); // second tap on the same cell = type in it
-      else select(r, c);
+      if (rangeMode || d.shift) { select(r, c, true); showBar = true; placeSoon(); return; }
+      if (d.wasCur && !d.editingAtDown && !showBar) { showBar = true; placeSoon(); } // 2nd tap: shortcuts
+      else if (d.wasCur && !d.editingAtDown) startEdit(r, c); // 3rd tap (or tap while shortcuts show) = type
+      else { select(r, c); showBar = true; placeSoon(); }
       return;
     }
     if (d.wasCur && !rangeMode && !editing) startEdit(r, c);
   });
   gridWrap.addEventListener('dblclick', (e) => { const td = e.target.closest('td'); if (td) startEdit(+td.dataset.r, +td.dataset.c); });
-  gridWrap.addEventListener('contextmenu', (e) => { const td = e.target.closest('td'); if (!td) return; e.preventDefault(); cellMenu(); });
+  gridWrap.addEventListener('contextmenu', (e) => { const td = e.target.closest('td'); if (!td) return; e.preventDefault(); if (touchUI) return; cellMenu(); });
   gridWrap.addEventListener('scroll', () => {
+    placeSoon();
     if (editing) return;
     if (gridWrap.scrollTop + gridWrap.clientHeight > gridWrap.scrollHeight - 200 && S.rows < 20000) { const st = gridWrap.scrollTop; S.rows += 100; renderAll(); gridWrap.scrollTop = st; }
     else if (gridWrap.scrollLeft + gridWrap.clientWidth > gridWrap.scrollWidth - 100 && S.cols < 200) { const sl = gridWrap.scrollLeft, st = gridWrap.scrollTop; S.cols += 10; renderAll(); gridWrap.scrollLeft = sl; gridWrap.scrollTop = st; }
   }, { passive: true });
+
+
+  /* ---------- touch selection: handles, long-press drag, shortcut bar, autofill ---------- */
+  const lastRow = () => Math.max(usedRows(S), 1) - 1, lastCol = () => Math.max(usedCols(S), 1) - 1;
+  let lpTimer = 0;
+  const selLayer = h(`<div class="sel-layer"><div class="clip-box"></div><div class="sel-box"></div><div class="fill-box"></div><div class="sel-h tl"><i></i></div><div class="sel-h br"><i>${icon('arrow-down')}</i></div></div>`);
+  const BAR = [['cut', 'Cut'], ['copy', 'Copy'], ['paste', 'Paste'], ['clear', 'Clear'], ['fill', 'Fill'], ['del', 'Delete'], ['edit', 'Edit'], ['more', '•••']];
+  const bar = h(`<div class="sel-bar">${BAR.map(([a, l]) => `<button data-a="${a}">${l}</button>`).join('')}</div>`);
+  gridBox.append(selLayer, bar);
+  const [clipBox, selBox, fillBox] = selLayer.querySelectorAll('.clip-box,.sel-box,.fill-box');
+  const hTL = selLayer.querySelector('.sel-h.tl'), hBR = selLayer.querySelector('.sel-h.br');
+  const show = (el, on) => { el.style.display = on ? '' : 'none'; };
+  var placeRaf; // var: placeSoon may run before this block (hoisted)
+  function placeSoon() { cancelAnimationFrame(placeRaf); placeRaf = requestAnimationFrame(placeSel); }
+  function rectOf(g) {
+    const a = cellEl(g.r1, g.c1), b = cellEl(g.r2, g.c2); if (!a || !b) return null;
+    const box = gridBox.getBoundingClientRect(), ra = a.getBoundingClientRect(), rb = b.getBoundingClientRect();
+    return { x1: ra.left - box.left, y1: ra.top - box.top, x2: rb.right - box.left, y2: rb.bottom - box.top };
+  }
+  const putBox = (el, q) => { el.style.left = q.x1 + 'px'; el.style.top = q.y1 + 'px'; el.style.width = Math.max(0, q.x2 - q.x1) + 'px'; el.style.height = Math.max(0, q.y2 - q.y1) + 'px'; };
+  function viewArea() {
+    const hr = table.rows[0].getBoundingClientRect().height, rw = table.rows[0].cells[0].getBoundingClientRect().width;
+    return { x1: rw, y1: hr, x2: gridWrap.clientWidth, y2: gridWrap.clientHeight };
+  }
+  function placeSel() {
+    const on = !!table && touchUI && !editing;
+    show(selLayer, on); if (!on) { show(bar, false); return; }
+    const v = viewArea();
+    selLayer.style.clipPath = `inset(${v.y1}px 0 0 ${v.x1}px)`;
+    const q = rectOf(selRange()); if (!q) { show(selLayer, false); show(bar, false); return; }
+    putBox(selBox, q);
+    const cq = clip && clip.sheet === S ? rectOf({ r1: clip.r, c1: clip.c, r2: clip.r + clip.cells.length - 1, c2: clip.c + clip.cells[0].length - 1 }) : null;
+    show(clipBox, !!cq); if (cq) putBox(clipBox, cq);
+    const ft = drag?.kind === 'fill' && drag.target ? rectOf(drag.target) : null;
+    show(fillBox, !!ft); if (ft) putBox(fillBox, ft);
+    const inView = (x, y) => x >= v.x1 - 2 && x <= v.x2 + 2 && y >= v.y1 - 2 && y <= v.y2 + 2;
+    hTL.style.left = q.x1 + 'px'; hTL.style.top = q.y1 + 'px'; show(hTL, !fillMode && inView(q.x1, q.y1));
+    hBR.style.left = q.x2 + 'px'; hBR.style.top = q.y2 + 'px'; show(hBR, inView(q.x2, q.y2)); hBR.classList.toggle('fill', fillMode);
+    // shortcut bar: above the selection, else below it, else pinned to the top of the grid
+    const visible = q.x2 > v.x1 && q.x1 < v.x2 && q.y2 > v.y1 && q.y1 < v.y2;
+    const barOn = showBar && !drag && !fillMode && visible; show(bar, barOn); if (!barOn) return;
+    const bw = bar.offsetWidth, bh = bar.offsetHeight, W = gridBox.clientWidth;
+    let by = q.y1 - bh - 12;
+    if (by < v.y1 + 2) by = q.y2 + 18;
+    if (by + bh > v.y2 - 4) by = Math.max(v.y1 + 4, Math.min(q.y1, v.y2) - bh - 12, v.y1 + 4);
+    bar.style.left = Math.max(4, Math.min(W - bw - 4, (q.x1 + q.x2) / 2 - bw / 2)) + 'px'; bar.style.top = by + 'px';
+  }
+  new ResizeObserver(placeSoon).observe(gridWrap);
+  const boxRO = new ResizeObserver(placeSoon); boxRO.observe(gridBox);
+
+  // Which cell is under a screen point (clamped into the cell area, below the sticky headers)
+  function cellAt(x, y) {
+    const wr = gridWrap.getBoundingClientRect(), v = viewArea();
+    x = Math.min(Math.max(x, wr.left + v.x1 + 2), wr.left + v.x2 - 2); y = Math.min(Math.max(y, wr.top + v.y1 + 2), wr.top + v.y2 - 2);
+    for (const el of document.elementsFromPoint(x, y)) if (el.tagName === 'TD' && el.closest('table') === table) return { r: +el.dataset.r, c: +el.dataset.c };
+    return null;
+  }
+  let showBarBefore = false;
+  let drag = null; // { kind: 'tl'|'br'|'lp'|'fill', x, y, src, target }
+  function startDrag(kind, x, y) {
+    const g = selRange();
+    drag = { kind, x, y, x0: x, y0: y, src: g };
+    if (kind === 'tl') { anchor = selKind === 'cells' ? { r: g.r2, c: g.c2 } : anchor; }
+    if (kind === 'br') { anchor = selKind === 'cells' ? { r: g.r1, c: g.c1 } : anchor; }
+    if (kind === 'tl' || kind === 'br') { if (selKind === 'cols') anchor = { r: 0, c: kind === 'tl' ? g.c2 : g.c1 }; if (selKind === 'rows') anchor = { r: kind === 'tl' ? g.r2 : g.r1, c: 0 }; }
+    autoScroll(); placeSoon();
+  }
+  function moveDrag(x, y) {
+    if (!drag) return; drag.x = x; drag.y = y;
+    if (!drag.moved && Math.hypot(x - drag.x0, y - drag.y0) < 8) return;
+    drag.moved = true;
+    const p = cellAt(x, y); if (!p) return;
+    if (drag.kind === 'fill') {
+      const g = drag.src, dn = p.r - g.r2, up = g.r1 - p.r, rt = p.c - g.c2, lf = g.c1 - p.c, m = Math.max(dn, up, rt, lf);
+      drag.target = m <= 0 ? null : m === dn ? { ...g, r2: p.r } : m === up ? { ...g, r1: p.r } : m === rt ? { ...g, c2: p.c } : { ...g, c1: p.c };
+      placeSoon(); return;
+    }
+    let n = p;
+    if (selKind === 'cols') n = { r: lastRow(), c: p.c }; else if (selKind === 'rows') n = { r: p.r, c: lastCol() };
+    if (n.r !== cur.r || n.c !== cur.c) { cur = n; paintSelection(); }
+  }
+  function endDrag() {
+    if (!drag) return;
+    const d = drag; drag = null; cancelAnimationFrame(scrollRaf);
+    if (d.kind === 'fill') { fillMode = false; if (d.target) autofill(d.src, d.target); }
+    else if (!d.moved && d.kind !== 'lp') { // a handle tapped, not dragged: same as tapping the cell under it
+      const g = d.src; anchor = { r: g.r1, c: g.c1 }; cur = { r: g.r2, c: g.c2 };
+      if (g.r1 === g.r2 && g.c1 === g.c2) { if (showBarBefore) return startEdit(g.r1, g.c1); }
+      paintSelection();
+    }
+    showBar = true; placeSoon();
+  }
+  let scrollRaf = 0;
+  function autoScroll() {
+    cancelAnimationFrame(scrollRaf);
+    const step = () => {
+      if (!drag) return;
+      const wr = gridWrap.getBoundingClientRect(), v = viewArea(), E = 36;
+      let dx = 0, dy = 0;
+      if (drag.y > wr.top + v.y2 - E) dy = (drag.y - (wr.top + v.y2 - E)) / 2.5; else if (drag.y < wr.top + v.y1 + E) dy = -((wr.top + v.y1 + E) - drag.y) / 2.5;
+      if (drag.x > wr.left + v.x2 - E) dx = (drag.x - (wr.left + v.x2 - E)) / 2.5; else if (drag.x < wr.left + v.x1 + E) dx = -((wr.left + v.x1 + E) - drag.x) / 2.5;
+      if (dx || dy) { const sl = gridWrap.scrollLeft, st = gridWrap.scrollTop; gridWrap.scrollLeft += Math.round(dx); gridWrap.scrollTop += Math.round(dy); if (sl !== gridWrap.scrollLeft || st !== gridWrap.scrollTop) moveDrag(drag.x, drag.y); }
+      scrollRaf = requestAnimationFrame(step);
+    };
+    scrollRaf = requestAnimationFrame(step);
+  }
+  for (const [el, kind] of [[hTL, 'tl'], [hBR, 'br']]) {
+    el.addEventListener('pointerdown', (e) => { e.preventDefault(); e.stopPropagation(); el.setPointerCapture(e.pointerId); showBarBefore = showBar; showBar = false; startDrag(kind === 'br' && fillMode ? 'fill' : kind, e.clientX, e.clientY); });
+    el.addEventListener('pointermove', (e) => { if (drag) moveDrag(e.clientX, e.clientY); });
+    el.addEventListener('pointerup', endDrag); el.addEventListener('pointercancel', endDrag);
+  }
+  // While a long-press drag is running, stop the page from scrolling and follow the finger.
+  gridWrap.addEventListener('touchmove', (e) => { if (drag?.kind === 'lp') { e.preventDefault(); const t = e.touches[0]; moveDrag(t.clientX, t.clientY); } }, { passive: false });
+  gridWrap.addEventListener('touchend', () => { if (drag?.kind === 'lp') { downInfo = null; endDrag(); } });
+  const onDocDown = (e) => { if (showBar && !gridBox.contains(e.target)) { showBar = false; placeSoon(); } };
+  document.addEventListener('pointerdown', onDocDown, true);
+  bar.addEventListener('pointerdown', (e) => e.preventDefault());
+  bar.addEventListener('click', async (e) => {
+    const a = e.target.closest('button')?.dataset.a; if (!a) return;
+    showBar = false; placeSoon();
+    if (a === 'cut') copy(true); else if (a === 'copy') copy(false); else if (a === 'paste') await paste();
+    else if (a === 'clear') clearSel('contents');
+    else if (a === 'fill') { fillMode = true; placeSoon(); toast('Drag the arrow handle to fill (series like 1, 2, 3 / Mon, Tue / Jan, Feb continue automatically)'); }
+    else if (a === 'del') deleteMenu();
+    else if (a === 'edit') startEdit(cur.r, cur.c);
+    else if (a === 'more') cellMenu();
+  });
+
+  async function deleteMenu() {
+    const g = selRange(), nr = g.r2 - g.r1 + 1, nc = g.c2 - g.c1 + 1;
+    if (selKind === 'cols') return insertCols(g.c1, -nc);
+    if (selKind === 'rows') return insertRows(g.r1, -nr);
+    const r = await actionSheet('Delete', [
+      { icon: 'arrow-up', label: 'Shift cells up', value: 'up' }, { icon: 'arrow-left', label: 'Shift cells left', value: 'left' },
+      { icon: 'trash', label: nr > 1 ? `Delete ${nr} rows` : 'Delete entire row', value: 'row' }, { icon: 'trash-2', label: nc > 1 ? `Delete ${nc} columns` : 'Delete entire column', value: 'col' },
+    ]);
+    if (r === 'row') insertRows(g.r1, -nr); else if (r === 'col') insertCols(g.c1, -nc);
+    else if (r === 'up' || r === 'left') {
+      snapshot(); const out = {};
+      for (const k in S.cells) {
+        const [rr, cc] = k.split(',').map(Number);
+        if (rr >= g.r1 && rr <= g.r2 && cc >= g.c1 && cc <= g.c2) continue;
+        if (r === 'up' && cc >= g.c1 && cc <= g.c2 && rr > g.r2) out[key(rr - nr, cc)] = S.cells[k];
+        else if (r === 'left' && rr >= g.r1 && rr <= g.r2 && cc > g.c2) out[key(rr, cc - nc)] = S.cells[k];
+        else out[k] = S.cells[k];
+      }
+      S.cells = out; refresh(); changed();
+    }
+  }
+
+  /* ---------- autofill (series) ---------- */
+  const NAME_LISTS = [
+    ['sun', 'mon', 'tue', 'wed', 'thu', 'fri', 'sat'],
+    ['sunday', 'monday', 'tuesday', 'wednesday', 'thursday', 'friday', 'saturday'],
+    ['jan', 'feb', 'mar', 'apr', 'may', 'jun', 'jul', 'aug', 'sep', 'oct', 'nov', 'dec'],
+    ['january', 'february', 'march', 'april', 'may', 'june', 'july', 'august', 'september', 'october', 'november', 'december'],
+    ['रविवार', 'सोमवार', 'मंगळवार', 'बुधवार', 'गुरुवार', 'शुक्रवार', 'शनिवार'],
+    ['जानेवारी', 'फेब्रुवारी', 'मार्च', 'एप्रिल', 'मे', 'जून', 'जुलै', 'ऑगस्ट', 'सप्टेंबर', 'ऑक्टोबर', 'नोव्हेंबर', 'डिसेंबर'],
+  ];
+  const mod = (a, n) => ((a % n) + n) % n;
+  function seqInfo(v) {
+    if (typeof v === 'number') return { t: 'num', n: v };
+    if (v && typeof v === 'object' && 'date' in v) return { t: 'date', n: v.date };
+    if (typeof v !== 'string' || v[0] === '=' || !v.trim()) return null;
+    const low = v.trim().toLowerCase();
+    for (const list of NAME_LISTS) { const i = list.indexOf(low); if (i >= 0) return { t: 'name', list, n: i, cs: v === v.toUpperCase() && v !== low ? 'up' : v[0] !== low[0] ? 'cap' : 'low' }; }
+    const m = /^(.*?)(\d+)$/.exec(v); if (m) return { t: 'tn', pre: m[1], n: +m[2], w: m[2][0] === '0' ? m[2].length : 0 };
+    return null;
+  }
+  // Returns k -> cell for position k along the line (0..n-1 are the source cells; k may be negative).
+  function seriesFor(src, shiftAt) {
+    const n = src.length, inf = src.map(cl => (cl ? seqInfo(cl.v) : null)), f = inf[0];
+    const same = f && inf.every(i => i && i.t === f.t && (i.t !== 'tn' || i.pre === f.pre) && (i.t !== 'name' || i.list === f.list));
+    const styleAt = (k) => ({ ...(src[mod(k, n)]?.s || {}) });
+    if (same && !(n === 1 && f.t === 'num')) {
+      let a = f.n, b = f.t === 'num' ? 0 : 1; // value(k) = a + b*k
+      if (n > 1) { const mk = (n - 1) / 2, mx = inf.reduce((s, i) => s + i.n, 0) / n; let sxy = 0, sxx = 0; inf.forEach((i, k) => { sxy += (k - mk) * (i.n - mx); sxx += (k - mk) ** 2; }); b = sxy / sxx; a = mx - b * mk; }
+      const fix = (x) => Math.round(x * 1e10) / 1e10;
+      return (k) => {
+        const x = fix(a + b * k); let v;
+        if (f.t === 'num') v = x;
+        else if (f.t === 'date') v = { date: Math.round(x) };
+        else if (f.t === 'tn') { const num = Math.abs(Math.round(x)); v = f.pre + (f.w ? String(num).padStart(f.w, '0') : num); }
+        else { const w = f.list[mod(Math.round(x), f.list.length)]; v = f.cs === 'up' ? w.toUpperCase() : f.cs === 'cap' ? w[0].toUpperCase() + w.slice(1) : w; }
+        return { v, s: styleAt(k) };
+      };
+    }
+    return (k) => {
+      const j = mod(k, n), cl = src[j]; if (!cl) return null;
+      let v = cl.v; if (typeof v === 'string' && v[0] === '=') v = shiftAt(v, k - j);
+      return { v: v && typeof v === 'object' ? { ...v } : v, s: { ...(cl.s || {}) } };
+    };
+  }
+  function autofill(g, t) {
+    snapshot();
+    const vert = t.r1 !== g.r1 || t.r2 !== g.r2;
+    const put = (r, c, o) => { const k = key(r, c); if (!o || (o.v === '' && !Object.keys(o.s || {}).length)) delete S.cells[k]; else S.cells[k] = o; };
+    if (vert) {
+      for (let c = g.c1; c <= g.c2; c++) {
+        const fn = seriesFor(Array.from({ length: g.r2 - g.r1 + 1 }, (_, i) => S.cells[key(g.r1 + i, c)] || null), (v, d) => shiftFormula(v, d, 0));
+        for (let r = t.r1; r <= t.r2; r++) if (r < g.r1 || r > g.r2) put(r, c, fn(r - g.r1));
+      }
+    } else {
+      for (let r = g.r1; r <= g.r2; r++) {
+        const fn = seriesFor(Array.from({ length: g.c2 - g.c1 + 1 }, (_, i) => S.cells[key(r, g.c1 + i)] || null), (v, d) => shiftFormula(v, 0, d));
+        for (let c = t.c1; c <= t.c2; c++) if (c < g.c1 || c > g.c2) put(r, c, fn(c - g.c1));
+      }
+    }
+    anchor = { r: t.r1, c: t.c1 }; cur = { r: t.r2, c: t.c2 }; selKind = 'cells';
+    let grow = false;
+    if (t.r2 >= S.rows - 5) { S.rows = t.r2 + 50; grow = true; } if (t.c2 >= S.cols - 1) { S.cols = t.c2 + 5; grow = true; }
+    grow ? renderAll() : refresh(); paintSelection(); changed();
+  }
 
   fxIn.addEventListener('focus', () => { if (editing) { const ed = editing; editing = null; const i = ed.input; (i.parentNode?.tagName === 'FORM' ? i.parentNode : i).remove(); fxIn.value = ed.input.value; } });
   onEnter(fxIn, () => { if (fxIn.value !== rawText(cur.r, cur.c)) { setCell(cur.r, cur.c, fxIn.value); refresh(); changed(); } fxIn.blur(); select(cur.r + 1, cur.c); });
@@ -466,7 +702,7 @@ export async function mount(container, ctx, opts) {
     if (!container.isConnected) return;
     const mod = e.ctrlKey || e.metaKey;
     const mv = { ArrowUp: [-1, 0], ArrowDown: [1, 0], ArrowLeft: [0, -1], ArrowRight: [0, 1], Enter: [1, 0], Tab: [0, 1] }[e.key];
-    if (mv) { e.preventDefault(); select(cur.r + mv[0], cur.c + mv[1], e.shiftKey && e.key.startsWith('Arrow')); return; }
+    if (mv) { e.preventDefault(); showBar = false; select(cur.r + mv[0], cur.c + mv[1], e.shiftKey && e.key.startsWith('Arrow')); return; }
     if (mod && e.key === 'z') { e.preventDefault(); undo(); } else if (mod && e.key === 'y') { e.preventDefault(); redo(); }
     else if (mod && e.key === 'c') { e.preventDefault(); copy(false); } else if (mod && e.key === 'x') { e.preventDefault(); copy(true); } else if (mod && e.key === 'v') { e.preventDefault(); paste(); }
     else if (mod && e.key === 'b') { e.preventDefault(); styleSel({ b: !curStyle().b || undefined }); }
@@ -484,6 +720,9 @@ export async function mount(container, ctx, opts) {
       { icon: 'scissors', label: 'Cut', value: 'cut' }, { icon: 'copy', label: 'Copy', value: 'copy' }, { icon: 'clipboard-paste', label: 'Paste', value: 'paste' },
       { icon: 'clipboard-type', label: 'Paste values only', value: 'pastev' },
       '-',
+      { icon: 'arrow-down-to-dot', label: 'Fill series (drag handle)', value: 'fills' }, { icon: 'arrow-down-from-line', label: 'Fill down', value: 'fd' }, { icon: 'arrow-right-from-line', label: 'Fill right', value: 'fr' },
+      { icon: 'arrow-down-a-z', label: 'Sort A→Z', value: 'sa' }, { icon: 'arrow-down-z-a', label: 'Sort Z→A', value: 'sz' },
+      '-',
       { icon: 'arrow-up-to-line', label: 'Insert row above', value: 'ira' }, { icon: 'arrow-left-to-line', label: 'Insert column left', value: 'icl' },
       { icon: 'trash', label: 'Delete row', value: 'dr' }, { icon: 'trash-2', label: 'Delete column', value: 'dc' },
       { icon: 'eraser', label: 'Clear', value: 'clear' },
@@ -495,6 +734,8 @@ export async function mount(container, ctx, opts) {
     else if (r === 'ira') insertRows(g.r1, 1); else if (r === 'icl') insertCols(g.c1, 1);
     else if (r === 'dr') insertRows(g.r1, -(g.r2 - g.r1 + 1)); else if (r === 'dc') insertCols(g.c1, -(g.c2 - g.c1 + 1));
     else if (r === 'clear') clearMenu(); else if (r === 'range') toggleRange();
+    else if (r === 'fills') { fillMode = true; touchUI = true; placeSoon(); toast('Drag the arrow handle to fill'); }
+    else if (r === 'fd') fill('down'); else if (r === 'fr') fill('right'); else if (r === 'sa') sortSel(1); else if (r === 'sz') sortSel(-1);
   }
   async function clearMenu() {
     const r = await actionSheet('Clear', [{ icon: 'eraser', label: 'Clear contents', value: 'contents' }, { icon: 'paintbrush', label: 'Clear formatting', value: 'format' }, { icon: 'trash-2', label: 'Clear all', value: 'all' }]);
@@ -511,7 +752,7 @@ export async function mount(container, ctx, opts) {
     clip = { cells, r: g.r1, c: g.c1, cut, sheet: S };
     const tsv = cells.map((row, i) => row.map((_, j) => display(g.r1 + i, g.c1 + j).text).join('\t')).join('\n');
     navigator.clipboard?.writeText(tsv).catch(() => {});
-    toast(cut ? 'Cut' : 'Copied');
+    toast(cut ? 'Cut' : 'Copied'); placeSoon();
   }
   async function paste(valuesOnly = false) {
     snapshot();
@@ -754,6 +995,6 @@ export async function mount(container, ctx, opts) {
   return {
     save: () => { commitEdit(); return shell.save(); }, isDirty: shell.isDirty,
     onBack: () => { if (editing) { cancelEdit(); return true; } if (rangeMode) { toggleRange(); return true; } return false; },
-    destroy() { shell.destroy(); document.removeEventListener('keydown', onKey); },
+    destroy() { shell.destroy(); document.removeEventListener('keydown', onKey); document.removeEventListener('pointerdown', onDocDown, true); boxRO.disconnect(); },
   };
 }

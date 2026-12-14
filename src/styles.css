@@ -446,3 +446,22 @@ table.grid.freezec td:nth-child(2) { position: sticky; left: 45px; z-index: 1; b
 .slider-box span { font-size: 12px; font-weight: 650; color: var(--muted); width: 70px; }
 .slider-box input { flex: 1; accent-color: var(--accent); min-width: 110px; }
 .slider-box b { width: 34px; text-align: center; font-size: 13px; padding: 4px 0; border-radius: 8px; background: var(--surface-2); }
+
+/* Excel: touch selection handles, shortcut bar, autofill */
+.grid-box { flex: 1; min-height: 0; position: relative; display: flex; flex-direction: column; }
+.grid-box > .grid-wrap { flex: 1; min-height: 0; }
+.sel-layer { position: absolute; inset: 0; pointer-events: none; z-index: 5; }
+.sel-box, .clip-box, .fill-box { position: absolute; box-sizing: border-box; pointer-events: none; }
+.sel-box { border: 2px solid var(--accent); }
+.clip-box { border: 2px dashed var(--accent); opacity: .8; }
+.fill-box { border: 2px dashed #444; background: rgba(0, 0, 0, .05); }
+.sel-h { position: absolute; width: 44px; height: 44px; margin: -22px 0 0 -22px; pointer-events: auto; touch-action: none; display: flex; align-items: center; justify-content: center; }
+.sel-h i { width: 18px; height: 18px; border-radius: 50%; background: var(--surface); border: 2.5px solid var(--accent); box-shadow: 0 1px 4px rgba(0, 0, 0, .3); box-sizing: border-box; display: flex; align-items: center; justify-content: center; color: #fff; }
+.sel-h i svg { display: none; width: 16px; height: 16px; }
+.sel-h.fill i { width: 28px; height: 28px; background: var(--accent); }
+.sel-h.fill i svg { display: block; }
+.sel-bar { position: absolute; z-index: 6; display: flex; background: #262626; color: #fff; border-radius: 10px; box-shadow: 0 6px 18px rgba(0, 0, 0, .28); overflow-x: auto; max-width: calc(100% - 8px); scrollbar-width: none; }
+.sel-bar::-webkit-scrollbar { display: none; }
+.sel-bar button { flex: none; background: none; border: 0; color: inherit; font: 600 13px/1 system-ui, sans-serif; padding: 12px 11px; white-space: nowrap; }
+.sel-bar button:active { background: rgba(255, 255, 255, .14); }
+.sel-bar button + button { border-left: 1px solid rgba(255, 255, 255, .12); }
