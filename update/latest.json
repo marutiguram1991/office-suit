@@ -1,8 +1,8 @@
 {
-  "version": "1.7.0",
-  "dir": "v1.7.0",
-  "notes": "New look: Material You and Liquid Glass styles (Me \u2192 App style), smoother animations",
-  "date": "2026-12-14T15:38:07.461Z",
+  "version": "1.7.1",
+  "dir": "v1.7.1",
+  "notes": "Liquid Glass refined: draggable tab lens, condensing bars, rim light",
+  "date": "2026-12-14T16:16:33.899Z",
   "apk": {
     "version": "1.6.0",
     "url": "https://github.com/Marutiguram1991/office-suit/raw/main/apk/OfficeMate.apk"

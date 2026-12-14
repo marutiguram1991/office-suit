@@ -150,7 +150,7 @@ async function openRecent(meta) {
 
 /* ---------------- Shell (tabs) ---------------- */
 const NAV = [['home', 'house', 'Home'], ['files', 'folder', 'Files'], ['apps', 'layout-grid', 'Apps'], ['me', 'circle-user-round', 'Me']];
-let lastView = '', lastHomeTab = '', navIdx = -1;
+let lastView = '', lastHomeTab = '', navIdx = -1, navFromPx = null, segFrom = null;
 function renderShell() {
   if (state.tab === 'tools') state.tab = 'apps';
   if (state.tab === 'settings') state.tab = 'me';
@@ -161,8 +161,14 @@ function renderShell() {
   const anim = view !== lastView ? 'enter' : (state.tab === 'home' && state.homeTab !== lastHomeTab ? 'list' : '');
   lastView = view; lastHomeTab = state.homeTab;
   if (anim === 'enter') { screen.classList.add('enter'); setTimeout(() => screen.classList.remove('enter'), 900); }
-  document.body.classList.remove('scrolled');
-  screen.addEventListener('scroll', () => document.body.classList.toggle('scrolled', screen.scrollTop > 8), { passive: true });
+  document.body.classList.remove('scrolled', 'nav-min');
+  let lastTop = 0;
+  screen.addEventListener('scroll', () => {
+    const t = screen.scrollTop, bc = document.body.classList;
+    bc.toggle('scrolled', t > 8);
+    if (t < 60 || t - lastTop < -8) bc.remove('nav-min'); else if (t - lastTop > 8) bc.add('nav-min');
+    if (Math.abs(t - lastTop) > 8) lastTop = t;
+  }, { passive: true });
   if (state.tab === 'home') renderHome(screen);
   else if (state.tab === 'files' && state.cloud) renderCloud(screen, state.cloud);
   else if (state.tab === 'files') renderFiles(screen);
@@ -177,8 +183,41 @@ function renderShell() {
   app.appendChild(nav);
   { const idx = Math.max(0, NAV.findIndex(n => n[0] === state.tab)), ind = nav.querySelector('.nav-ind');
     ind.style.transform = `translateX(${idx * 100}%)`;
-    if (navIdx >= 0 && navIdx !== idx && ind.animate) ind.animate([{ transform: `translateX(${navIdx * 100}%) scaleX(1)` }, { transform: `translateX(${(navIdx + idx) * 50}%) scaleX(1.25)`, offset: .45 }, { transform: `translateX(${idx * 100}%) scaleX(1)` }], { duration: 520, easing: 'cubic-bezier(.3,1.25,.4,1)' });
-    navIdx = idx; }
+    if (navFromPx != null && ind.animate) { ind.animate([{ transform: `translateX(${navFromPx * 100}%)` }, { transform: `translateX(${idx * 100}%)` }], { duration: 420, easing: 'cubic-bezier(.3,1.35,.4,1)' }); navFromPx = null; }
+    else if (navIdx >= 0 && navIdx !== idx && ind.animate) ind.animate([{ transform: `translateX(${navIdx * 100}%) scaleX(1)` }, { transform: `translateX(${(navIdx + idx) * 50}%) scaleX(1.25)`, offset: .45 }, { transform: `translateX(${idx * 100}%) scaleX(1)` }], { duration: 520, easing: 'cubic-bezier(.3,1.25,.4,1)' });
+    navIdx = idx;
+    // press & drag the glass lens between tabs
+    let drag = null;
+    nav.addEventListener('pointerdown', (e) => {
+      const r = nav.getBoundingClientRect(), w = ind.getBoundingClientRect().width;
+      drag = { x0: e.clientX, r, w, moved: false, pad: ind.offsetLeft }; nav.classList.add('pressing');
+    });
+    nav.addEventListener('pointermove', (e) => {
+      if (!drag) return;
+      if (!drag.moved && Math.abs(e.clientX - drag.x0) < 8) return;
+      drag.moved = true; nav.classList.add('dragging');
+      const x = Math.min(Math.max(e.clientX - drag.r.left - drag.pad - drag.w / 2, 0), drag.r.width - 2 * drag.pad - drag.w);
+      ind.style.transform = `translateX(${x}px)`; drag.x = x;
+    });
+    const end = (e) => {
+      if (!drag) return; const d = drag; drag = null;
+      nav.classList.remove('pressing', 'dragging');
+      if (d.moved && e.type === 'pointerup') {
+        const i = Math.round(d.x / d.w), b = nav.querySelectorAll('button')[i];
+        if (i === idx) { ind.animate([{ transform: `translateX(${d.x}px)` }, { transform: `translateX(${idx * 100}%)` }], { duration: 420, easing: 'cubic-bezier(.3,1.35,.4,1)' }); ind.style.transform = `translateX(${idx * 100}%)`; }
+        else { navIdx = -1; ind.style.transform = `translateX(${d.x}px)`; state.tab = b.dataset.t; state.cloud = null; navFromPx = d.x / d.w; renderShell(); }
+      }
+    };
+    nav.addEventListener('pointerup', end); nav.addEventListener('pointercancel', end); nav.addEventListener('pointerleave', end);
+  }
+  const ht = screen.querySelector('.home-tabs'), on = ht?.querySelector('[data-ht].on');
+  if (on) {
+    const lens = document.createElement('span'); lens.className = 'seg-lens'; ht.prepend(lens);
+    const to = { l: on.offsetLeft, w: on.offsetWidth };
+    lens.style.left = to.l + 'px'; lens.style.width = to.w + 'px';
+    if (segFrom && (segFrom.l !== to.l) && lens.animate) lens.animate([{ left: segFrom.l + 'px', width: segFrom.w + 'px' }, { left: Math.min(segFrom.l, to.l) + 'px', width: (Math.abs(to.l - segFrom.l) + Math.max(to.w, segFrom.w) * .8) + 'px', offset: .45 }, { left: to.l + 'px', width: to.w + 'px' }], { duration: 480, easing: 'cubic-bezier(.3,1.3,.4,1)' });
+    segFrom = to;
+  }
   if (anim === 'list') { const fl = screen.querySelector('#files'); if (fl) { fl.classList.add('enter-list'); setTimeout(() => fl.classList.remove('enter-list'), 900); } }
   if (state.tab === 'home' || state.tab === 'files') {
     const fab = h(`<button class="fab" aria-label="Create">${icon('plus')}</button>`);
