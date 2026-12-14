@@ -10,9 +10,9 @@ on:
   workflow_dispatch:
     inputs:
       version_name:
-        description: Version name shown in the store (e.g. 1.8.1)
+        description: Version name shown in the store (e.g. 1.8.3)
         required: true
-        default: "1.8.1"
+        default: "1.8.3"
 jobs:
   bundle:
     runs-on: ubuntu-latest
