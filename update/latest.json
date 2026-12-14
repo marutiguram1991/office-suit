@@ -1,10 +1,10 @@
 {
-  "version": "1.5.1",
-  "dir": "v1.5.1",
-  "notes": "Auto-save: 'On phone' मधून उघडलेली file edit केली की काही सेकंदांत मूळ file मध्येच आपोआप save होते. Back दाबल्यावर किंवा app minimize केल्यावरही save होते (विचारत नाही). Settings → 'Save to the original file' ने बंद/चालू करता येतं.",
-  "date": "2026-12-14T11:07:06.919Z",
+  "version": "1.6.0",
+  "dir": "v1.6.0",
+  "notes": "नवीन: Google Sheets आणि Microsoft OneDrive sync — Files tab मध्ये sign in करा, तुमच्या sheets दिसतील, उघडून edit केलं की बदल आपोआप Google/OneDrive वर जातात. कोणतीही sheet ⋮ → 'Save to Google / OneDrive' ने cloud वर टाकता येते. Sign in साठी APK 1.6.0 लागते.",
+  "date": "2026-12-14T12:48:34.585Z",
   "apk": {
-    "version": "1.5.0",
+    "version": "1.6.0",
     "url": "https://github.com/Marutiguram1991/office-suit/raw/main/apk/OfficeMate.apk"
   }
 }

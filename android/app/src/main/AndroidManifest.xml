@@ -38,6 +38,13 @@
                 <data android:mimeType="text/comma-separated-values" />
                 <data android:mimeType="application/vnd.oasis.opendocument.spreadsheet" />
             </intent-filter>
+            <!-- return address after signing in to Google / Microsoft (cloud sync) -->
+            <intent-filter>
+                <action android:name="android.intent.action.VIEW" />
+                <category android:name="android.intent.category.DEFAULT" />
+                <category android:name="android.intent.category.BROWSABLE" />
+                <data android:scheme="com.officemate.app" />
+            </intent-filter>
             <intent-filter>
                 <action android:name="android.intent.action.SEND" />
                 <category android:name="android.intent.category.DEFAULT" />

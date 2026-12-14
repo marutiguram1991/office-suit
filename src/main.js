@@ -8,6 +8,7 @@ import { pickFiles, ACCEPT, kindOf, KIND_LABEL, fmtDate, fmtSize, saveToDevice, 
 import { TEMPLATES } from './templates.js';
 import { initUpdater, checkForUpdate, APP_VERSION } from './core/updater.js';
 import * as Phone from './core/devicefiles.js';
+import * as Cloud from './core/cloud.js';
 import { UPDATE_BASE } from './update-config.js';
 
 const app = document.getElementById('app');
@@ -51,6 +52,7 @@ export async function openEditor(kind, opts = {}) {
   const ctx = {
     id, name, kind,
     devicePath: opts.devicePath || opts.file?.devicePath || null, // the original file on the phone, kept in sync
+    cloud: opts.cloud || opts.file?.cloud || null, // Google Drive / OneDrive file, kept in sync
     setName(n) { ctx.name = n; },
     async persist(blob, ext) {
       // keep the canonical file in app storage so it appears in Recents
@@ -64,8 +66,22 @@ export async function openEditor(kind, opts = {}) {
         try { await writeToPath(blob, path); ctx.devicePath = path; where = 'phone'; }
         catch (e) { console.warn('write back', e); if (!ctx.warned) { ctx.warned = true; toast('Could not update the file on your phone — saved inside OfficeMate'); } }
       }
-      upsertRecent({ id, name: ctx.name, kind, size: blob.size, updated: Date.now(), devicePath: ctx.devicePath || undefined });
+      if (ctx.cloud) {
+        try { ctx.cloud = await Cloud.upload(ctx.cloud, blob, ext); where = 'cloud'; ctx.cloudWarned = false; }
+        catch (e) { console.warn('cloud sync', e); if (!ctx.cloudWarned) { ctx.cloudWarned = true; toast(e.message === 'NOT_SIGNED_IN' ? `Sign in to ${Cloud.PROVIDERS[ctx.cloud.p].short} again to sync (Files tab) — saved inside OfficeMate` : `Could not sync to ${Cloud.PROVIDERS[ctx.cloud.p].short} (${navigator.onLine ? e.message : 'offline'}) — saved inside OfficeMate`); } }
+      }
+      upsertRecent({ id, name: ctx.name, kind, size: blob.size, updated: Date.now(), devicePath: ctx.devicePath || undefined, cloud: ctx.cloud || undefined });
       return where;
+    },
+    async saveToCloud(blob, ext) {
+      const ps = Object.keys(Cloud.PROVIDERS).filter(p => Cloud.account(p));
+      if (!ps.length) { toast('Connect Google or OneDrive first: Files tab → Google Sheets / OneDrive'); return; }
+      const p = ps.length === 1 ? ps[0] : await sheet('Save to', ps.map(x => ({ icon: 'cloud-upload', label: Cloud.PROVIDERS[x].name + (Cloud.account(x).email ? ' · ' + Cloud.account(x).email : ''), value: x })));
+      if (!p) return;
+      const nm = baseName(ctx.name) + '.' + ext;
+      ctx.cloud = await withLoading('Uploading…', () => Cloud.createIn(p, blob, nm, kind));
+      await ctx.persist(blob, ext);
+      toast(`Saved to ${Cloud.PROVIDERS[p].short} — changes now sync automatically`);
     },
     close: () => closeEditor(),
     openEditor,
@@ -97,15 +113,15 @@ export async function openFile(file) {
   let kind = kindOf(file.name);
   if (kind === 'unknown' && file.type?.startsWith('image/')) kind = 'image';
   if (kind === 'unknown') { toast('Unsupported file: ' + file.name); return; }
-  const same = file.devicePath && listRecent().find(r => r.devicePath === file.devicePath);
-  return openEditor(kind, { file, name: file.name, id: same?.id, devicePath: file.devicePath });
+  const same = (file.devicePath && listRecent().find(r => r.devicePath === file.devicePath)) || (file.cloud && listRecent().find(r => r.cloud?.id === file.cloud.id));
+  return openEditor(kind, { file, name: file.name, id: same?.id, devicePath: file.devicePath, cloud: file.cloud });
 }
 
 async function openRecent(meta) {
   const blob = await getBlob(meta.id);
   if (!blob) { toast('File is no longer available'); removeRecent(meta.id); renderShell(); return; }
   const file = new File([blob], meta.name, { type: blob.type });
-  return openEditor(meta.kind, { file, id: meta.id, name: meta.name, devicePath: meta.devicePath });
+  return openEditor(meta.kind, { file, id: meta.id, name: meta.name, devicePath: meta.devicePath, cloud: meta.cloud });
 }
 
 /* ---------------- Shell (tabs) ---------------- */
@@ -117,13 +133,14 @@ function renderShell() {
   const screen = h('<div class="screen"></div>');
   app.appendChild(screen);
   if (state.tab === 'home') renderHome(screen);
+  else if (state.tab === 'files' && state.cloud) renderCloud(screen, state.cloud);
   else if (state.tab === 'files') renderFiles(screen);
   else if (state.tab === 'apps') renderTools(screen);
   else if (state.tab === 'me') renderSettings(screen);
   const nav = h(`<nav class="bottom-nav">${NAV.map(([t, ic, l]) => `<button data-t="${t}">${icon(ic)}<span>${l}</span></button>`).join('')}</nav>`);
   nav.querySelectorAll('button').forEach(b => {
     b.classList.toggle('on', b.dataset.t === state.tab);
-    b.onclick = () => { state.tab = b.dataset.t; renderShell(); };
+    b.onclick = () => { state.tab = b.dataset.t; state.cloud = null; renderShell(); };
   });
   app.appendChild(nav);
   if (state.tab === 'home' || state.tab === 'files') {
@@ -275,6 +292,7 @@ function renderFiles(screen) {
     <div class="section-title">Locations</div>
     <div class="list-group">
       <button class="list-item" id="phoneDocs">${icon('smartphone')}<div class="grow">On this phone<div class="sub">${phoneSub()}</div></div>${icon('chevron-right', 'sm')}</button>
+      ${Object.entries(Cloud.PROVIDERS).map(([p, P]) => `<button class="list-item" data-cloud="${p}">${icon(p === 'google' ? 'sheet' : 'cloud')}<div class="grow">${P.name}<div class="sub">${Cloud.account(p) ? 'Connected' + (Cloud.account(p).email ? ' · ' + esc(Cloud.account(p).email) : '') + ' · syncs automatically' : 'Tap to connect and sync your sheets'}</div></div>${icon('chevron-right', 'sm')}</button>`).join('')}
       <button class="list-item" id="openPhone">${icon('folder-open')}<div class="grow">Pick a file…<div class="sub">Open a file with the Android file picker</div></div>${icon('chevron-right', 'sm')}</button>
       <button class="list-item" id="starred">${icon('star')}<div class="grow">Starred<div class="sub">${all.filter(f => f.starred).length} files</div></div>${icon('chevron-right', 'sm')}</button>
       <div class="list-item">${icon('folder')}<div class="grow">Saved files<div class="sub">${isNative() ? 'Documents/OfficeMate' : 'Browser downloads'}</div></div></div>
@@ -287,6 +305,7 @@ function renderFiles(screen) {
   screen.querySelector('#clrF')?.addEventListener('click', () => { state.filter = 'all'; renderShell(); });
   screen.querySelector('#openPhone').onclick = async () => { const [f] = await pickFiles(ACCEPT.any); if (f) openFile(f); };
   screen.querySelector('#starred').onclick = () => { state.tab = 'home'; state.homeTab = 'star'; renderShell(); };
+  screen.querySelectorAll('[data-cloud]').forEach(b => b.onclick = () => { state.cloud = b.dataset.cloud; renderShell(); });
   screen.querySelector('#phoneDocs').onclick = () => { state.tab = 'home'; state.homeTab = 'phone'; renderShell(); };
   renderFileList(screen.querySelector('#files'));
 }
@@ -389,6 +408,63 @@ Phone.onChange(() => {
   if (state.tab === 'home' && state.homeTab === 'phone' && el) renderPhoneList(el);
   else if (state.tab === 'files') { const sub = document.querySelector('#phoneDocs .sub'); if (sub) sub.innerHTML = phoneSub(); }
 });
+
+/* ---------------- Cloud (Google Sheets / OneDrive) ---------------- */
+const cloudCache = {};
+function renderCloud(screen, p) {
+  const P = Cloud.PROVIDERS[p], acct = Cloud.account(p);
+  screen.innerHTML = `<div class="appbar" style="padding-top:calc(var(--safe-top) + 8px)"><button class="icon-btn" id="cBack">${icon('chevron-left')}</button><div class="title" style="flex:1"><b>${P.name}</b>${acct ? `<small style="display:block;opacity:.65;font-weight:500">${esc(acct.email || 'Connected')}</small>` : ''}</div>
+    ${acct ? `<button class="icon-btn" id="cRefresh" title="Refresh">${icon('refresh-cw')}</button><button class="icon-btn" id="cMore">${icon('ellipsis-vertical')}</button>` : ''}</div>
+    ${acct ? `<div class="search" style="margin:4px 16px 8px"><input id="cq" placeholder="Search sheets" value="${esc(state.cq || '')}"></div>` : ''}
+    <div class="file-list" id="cList"></div><div style="height:90px"></div>`;
+  screen.querySelector('#cBack').onclick = () => { state.cloud = null; renderShell(); };
+  const el = screen.querySelector('#cList');
+  const card = (title, text, btns) => { el.innerHTML = `<div class="empty"><div class="empty-art">${ficon('excel', false)}</div><b>${title}</b><div>${text}</div><div style="display:flex;gap:10px;justify-content:center;flex-wrap:wrap;margin-top:14px">${btns.map(([id, l, k]) => `<button class="btn ${k || ''}" id="${id}">${l}</button>`).join('')}</div></div>`; };
+  if (!acct) {
+    const id = Cloud.clientId(p);
+    card(`Connect ${P.name}`, `Sign in once. Your ${p === 'google' ? 'Google Sheets and Excel files in Google Drive' : 'Excel files in OneDrive'} then show here; open one, edit it, and every save goes back to ${P.short} automatically.${id ? '' : '<br><br><small>Setup needed first: an app ID from ' + (p === 'google' ? 'Google Cloud Console' : 'Microsoft Azure') + '.</small>'}`,
+      [['cConnect', 'Sign in', 'primary'], ['cSetup', id ? 'App ID…' : 'Enter app ID']]);
+    el.querySelector('#cSetup').onclick = async () => { const v = await prompt(`${P.name} app (client) ID`, Cloud.clientId(p), { placeholder: p === 'google' ? '1234…apps.googleusercontent.com' : '00000000-0000-0000-0000-000000000000' }); if (v != null) { Cloud.setClientId(p, v); renderShell(); } };
+    el.querySelector('#cConnect').onclick = async () => {
+      if (!Cloud.clientId(p)) return toast('Enter the app ID first');
+      if (!(await Cloud.canSignIn())) return dialog({ title: 'New app version needed', body: '<p>Signing in needs OfficeMate 1.6 (APK). Install it from the download link, then try again.</p>', buttons: [{ label: 'Later', value: null }, { label: 'Download', value: true, kind: 'primary' }] }).then(async r => { if (r) { try { const j = await (await fetch(UPDATE_BASE + 'latest.json?t=' + Date.now())).json(); window.open(j.apk.url, '_system'); } catch { toast('No internet connection'); } } });
+      try { await Cloud.signIn(p); } catch (e) { toast('Could not start sign-in: ' + e.message); }
+    };
+    return;
+  }
+  const draw = () => {
+    const c = cloudCache[p]; if (!c) return;
+    let list = c.files; const q = (state.cq || '').toLowerCase(); if (q) list = list.filter(f => f.name.toLowerCase().includes(q));
+    el.innerHTML = '';
+    el.appendChild(h(`<div class="group-h">${list.length} spreadsheets · changes sync back automatically</div>`));
+    if (!list.length) { el.appendChild(h(`<div class="empty"><b>${q ? 'No matching sheets' : 'No spreadsheets yet'}</b><div>Open any sheet in OfficeMate and use ⋮ → Save to ${P.short}.</div></div>`)); return; }
+    let lastGroup = null;
+    list.slice(0, 400).forEach(f => {
+      const g = dayGroup(f.mtime); if (g !== lastGroup) { el.appendChild(h(`<div class="group-h">${g}</div>`)); lastGroup = g; }
+      const row = h(`<div class="file-row">${ficon('excel')}<div class="meta"><div class="name">${esc(f.name)}</div><div class="sub">${f.native ? 'Google Sheet' : esc(f.folder || P.short)} · ${fmtDate(f.mtime)}${f.size ? ' · ' + fmtSize(f.size) : ''}</div></div>${icon('cloud', 'sm')}</div>`);
+      row.onclick = async () => {
+        try { const file = await withLoading('Opening from ' + P.short + '…', () => Cloud.download(p, f)); openFile(file); }
+        catch (e) { toast(e.message === 'NOT_SIGNED_IN' ? 'Please sign in again' : 'Could not open: ' + e.message); if (e.message === 'NOT_SIGNED_IN') renderShell(); }
+      };
+      el.appendChild(row);
+    });
+  };
+  const load = async (force) => {
+    if (cloudCache[p] && !force) { draw(); return; }
+    if (!cloudCache[p]) el.innerHTML = `<div class="empty"><b>Loading your sheets…</b></div>`;
+    try { cloudCache[p] = { files: await Cloud.listSheets(p), t: Date.now() }; if (state.cloud === p && document.body.contains(el)) draw(); }
+    catch (e) { if (e.message === 'NOT_SIGNED_IN') { renderShell(); return; } el.innerHTML = `<div class="empty"><b>Could not load</b><div>${esc(navigator.onLine ? e.message : 'You are offline')}</div><button class="btn primary" id="cRetry" style="margin-top:12px">Try again</button></div>`; el.querySelector('#cRetry').onclick = () => load(true); }
+  };
+  screen.querySelector('#cq').oninput = (e) => { state.cq = e.target.value; draw(); };
+  screen.querySelector('#cRefresh').onclick = () => load(true);
+  screen.querySelector('#cMore').onclick = async () => {
+    const r = await sheet(acct.email || P.name, [{ icon: 'refresh-cw', label: 'Refresh', value: 'r' }, { icon: 'key-round', label: 'App ID…', value: 'id' }, '-', { icon: 'log-out', label: 'Sign out', value: 'out', danger: true }]);
+    if (r === 'r') load(true);
+    else if (r === 'id') { const v = await prompt(`${P.name} app (client) ID`, Cloud.clientId(p)); if (v != null) Cloud.setClientId(p, v); }
+    else if (r === 'out' && await confirm('Sign out?', `${P.name} files you opened stay in OfficeMate, but stop syncing.`, 'Sign out', true)) { Cloud.signOut(p); delete cloudCache[p]; renderShell(); }
+  };
+  load(Date.now() - (cloudCache[p]?.t || 0) > 60000);
+}
 
 async function fileMenu(f) {
   const r = await sheet(f.name, [
@@ -498,6 +574,11 @@ function renderSettings(screen) {
 
 /* ---------------- Android integration ---------------- */
 async function handleIncoming(url) {
+  if (Cloud.isRedirect(url)) {
+    try { const p = await withLoading('Signing in…', () => Cloud.handleRedirect(url)); toast(`Connected to ${Cloud.PROVIDERS[p].name}`); if (!state.editor) { state.tab = 'files'; state.cloud = p; renderShell(); } }
+    catch (e) { toast('Sign-in failed: ' + e.message); }
+    return;
+  }
   if (!url || !/^(content|file):/.test(url)) return;
   try {
     const f = await withLoading('Opening…', () => readUri(url));
@@ -510,6 +591,7 @@ if (Capacitor.isNativePlatform()) {
   App.addListener('backButton', async () => {
     if (closeTopOverlay()) return;
     if (state.editor) { if (state.editor.onBack?.()) return; closeEditor(); return; }
+    if (state.cloud) { state.cloud = null; renderShell(); return; }
     if (state.tab !== 'home') { state.tab = 'home'; renderShell(); return; }
     App.exitApp();
   });
@@ -522,7 +604,7 @@ if (Capacitor.isNativePlatform()) {
 window.addEventListener('keydown', (e) => { if (e.key === 'Escape' && overlayStack.length) closeTopOverlay(); });
 
 // Expose for tools module
-window.__om = { openEditor, openFile, renderShell };
+window.__om = { openEditor, openFile, renderShell, handleIncoming };
 
 applyTheme();
 renderShell();
