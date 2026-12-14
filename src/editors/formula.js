@@ -468,6 +468,16 @@ export function formatValue(v, fmt = 'general', dec) {
     case 'date': { const dt = fromSerial(v); return dt.toLocaleDateString('en-GB'); }
     case 'time': { const dt = fromSerial(v); return dt.toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' }); }
     case 'sci': return v.toExponential(d ?? 2);
+    case 'eur': case 'gbp': return (v < 0 ? '-' : '') + (fmt === 'eur' ? '€' : '£') + Math.abs(v).toLocaleString('en-GB', { minimumFractionDigits: d ?? 2, maximumFractionDigits: d ?? 2 });
+    case 'acct': return v === 0 ? '₹ -' : '₹ ' + (v < 0 ? '(' : '') + Math.abs(v).toLocaleString('en-IN', { minimumFractionDigits: d ?? 2, maximumFractionDigits: d ?? 2 }) + (v < 0 ? ')' : '');
+    case 'frac': {
+      const sg = v < 0 ? '-' : '', a = Math.abs(v), w = Math.floor(a), f = a - w; if (f < 1e-9) return sg + w;
+      let bn = 1, bd = 1, be = 1; for (let q = 1; q <= (d && d > 1 ? 99 : 9); q++) { const p = Math.round(f * q), e = Math.abs(f - p / q); if (e < be - 1e-12) { be = e; bn = p; bd = q; } }
+      if (bn === bd) return sg + (w + 1); if (bn === 0) return sg + w; return sg + (w ? w + ' ' : '') + bn + '/' + bd;
+    }
+    case 'ldate': return fromSerial(v).toLocaleDateString('en-GB', { weekday: 'long', day: 'numeric', month: 'long', year: 'numeric' });
+    case 'dtime': { const dt = fromSerial(v); return dt.toLocaleDateString('en-GB') + ' ' + dt.toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' }); }
+    case 'text': return Number.isInteger(v) ? String(v) : String(Math.round(v * 1e9) / 1e9);
     default: {
       if (Number.isInteger(v)) return String(v);
       const s = String(Math.round(v * 1e9) / 1e9);

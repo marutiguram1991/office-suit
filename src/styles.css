@@ -614,3 +614,25 @@ body.scrolled:has(.editor)::after { opacity: 0; }
 @media (prefers-reduced-motion: reduce) {
   *, *::before, *::after { animation-duration: .01ms !important; animation-iteration-count: 1 !important; transition-duration: .01ms !important; }
 }
+
+/* Excel extras: notes, links, text direction */
+table.grid td.note { position: relative; }
+table.grid td.note::before { content: ''; position: absolute; top: 0; right: 0; border: 5px solid transparent; border-top-color: #E8453C; border-right-color: #E8453C; }
+table.grid td span.rot-up, table.grid td span.rot-down { display: inline-block; writing-mode: vertical-rl; white-space: nowrap; line-height: 1.1; }
+table.grid td span.rot-up { transform: rotate(180deg); }
+table.grid td span.rot-v { display: inline-block; writing-mode: vertical-rl; text-orientation: upright; letter-spacing: -2px; }
+.sheet-tabs .tab .lucide, .sheet-tabs .tab svg { width: 12px; height: 12px; margin-right: 3px; vertical-align: -1px; }
+
+/* Word extras: header/footer preview, drop cap, TOC, comments */
+.doc-page { position: relative; background-repeat: repeat-y; background-position: center top; background-size: 100% 1123px; }
+.doc-page:not(.mobile)[data-hdr]:not([data-hdr=""])::before { content: attr(data-hdr); position: absolute; top: 34px; left: 0; right: 0; text-align: center; font-size: 9pt; color: #777; pointer-events: none; column-span: all; }
+.doc-page:not(.mobile)[data-ftr]:not([data-ftr=""])::after { content: attr(data-ftr); position: absolute; bottom: 34px; left: 0; right: 0; text-align: center; font-size: 9pt; color: #777; pointer-events: none; }
+.doc-page span.dropcap { float: left; font-size: 3.3em; line-height: .85; font-weight: 700; margin: 4px 6px 0 0; color: #1F3864; }
+.doc-page .toc { border: 1px dashed #B4C6E7; border-radius: 6px; padding: 8px 12px; margin: 6pt 0; background: #F7F9FD; }
+.doc-page .toc a { color: #1F3864; text-decoration: none; }
+.doc-page span.om-comment { border-bottom: 2px solid #E8B400; }
+.doc-page sup.fn-ref { color: #2F5496; }
+.doc-page .footnotes hr { width: 35%; margin: 12pt 0 6pt; border: 0; border-top: 1px solid #999; }
+.doc-page pre { background: #F4F4F4; padding: 8px 10px; border-radius: 4px; white-space: pre-wrap; }
+.doc-page h4 { font-size: 12pt; color: #2F5496; margin: 8pt 0 4pt; }
+.doc-page.mobile { background-size: 100% auto; background-position: center 80px; }

@@ -90,7 +90,7 @@ export function createShell(container, opts) {
   };
 
   // Bottom tool dock (WPS-style): panel of tools above a tab strip; tap the active tab to hide/show.
-  let ribbon = null;
+  let ribbon = null, reshow = () => {};
   if (opts.tabs) {
     const names = Object.keys(opts.tabs);
     const dock = h('<div class="dock"></div>');
@@ -115,6 +115,7 @@ export function createShell(container, opts) {
     });
     tabsEl.querySelector('.dock-toggle').onclick = () => setOpen(dock.classList.contains('collapsed'));
     show(names[0]);
+    reshow = () => { const c = dock.classList.contains('collapsed'); show(current); setOpen(!c); };
   }
 
   // Soft keyboard: give the writing area the room (hide tab strip + status bar, keep one tool row)
@@ -135,7 +136,7 @@ export function createShell(container, opts) {
   window.addEventListener('resize', onResize);
   window.visualViewport?.addEventListener('resize', onResize);
   return {
-    bar, ribbon, save, markDirty, status, showName,
+    bar, ribbon, save, markDirty, status, showName, refreshRibbon: () => reshow(),
     isDirty: () => dirty, setDirty: (d) => { dirty = d; },
     exportFile: async (blob, filename) => {
       const r = await sheet(filename, [{ icon: 'download', label: 'Save to phone', value: 'save' }, { icon: 'share-2', label: 'Share', value: 'share' }]);

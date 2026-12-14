@@ -25,7 +25,18 @@ const ADJ = [
   ['warm', 'Warmth', 'thermometer', -100, 100],
   ['vig', 'Vignette', 'circle-dot', 0, 100],
   ['blur', 'Blur', 'droplets', 0, 20],
+  ['exp', 'Exposure', 'aperture', -100, 100],
+  ['hi', 'Highlights', 'sun-dim', -100, 100],
+  ['sh', 'Shadows', 'moon', -100, 100],
+  ['hue', 'Hue', 'rainbow', -180, 180],
+  ['tint', 'Tint', 'pipette', -100, 100],
+  ['fade', 'Fade', 'cloud-fog', 0, 100],
+  ['grain', 'Grain', 'sparkles', 0, 100],
+  ['sharp', 'Sharpen', 'scan-search', 0, 100],
 ];
+const ZERO = () => Object.fromEntries(ADJ.map(a => [a[0], 0]));
+const STICKERS = '😀 😂 😍 🥰 😎 🤩 😜 🥳 😇 🤔 😢 😡 👍 👏 🙏 💪 👌 ✌️ ❤️ 💖 💯 🔥 ✨ ⭐ 🌟 🎉 🎂 🎁 🌸 🌹 🌻 🍀 🌈 ☀️ 🌙 ⚡ 🎵 📌 ✅ ❌ ⚠️ ➡️ ⬅️ ⬆️ ⬇️ 👉 👈 🇮🇳 🪔 🕉️ 🙌 🤝 💐 🎈'.split(' ');
+const FONTS = [['sans', 'Sans', "system-ui, 'Noto Sans Devanagari', 'Noto Sans', sans-serif"], ['serif', 'Serif', "Georgia, 'Times New Roman', 'Noto Serif Devanagari', serif"], ['hand', 'Hand', "'Comic Sans MS', 'Segoe Print', 'Bradley Hand', cursive"], ['mono', 'Mono', "'Courier New', monospace"], ['impact', 'Impact', "Impact, 'Arial Black', sans-serif"]];
 const CROPS = [['free', 'Free', null], ['orig', 'Original', 'orig'], ['1:1', '1:1', 1], ['4:3', '4:3', 4 / 3], ['3:4', '3:4', 3 / 4], ['16:9', '16:9', 16 / 9], ['9:16', '9:16', 9 / 16], ['pass', 'Passport', 35 / 45]];
 
 const newCanvas = (w, hgt) => { const c = document.createElement('canvas'); c.width = Math.max(1, Math.round(w)); c.height = Math.max(1, Math.round(hgt)); return c; };
@@ -56,11 +67,12 @@ export async function mount(container, ctx, opts) {
   if (!/\.(jpe?g|png)$/i.test(ctx.name)) ctx.setName(baseName(ctx.name || 'Photo') + '.' + outType);
 
   let filter = 'none';
-  let adj = { bri: 0, con: 0, sat: 0, warm: 0, vig: 0, blur: 0 };
+  let adj = ZERO();
   let mode = 'view';
   let curAdj = 'bri';
-  let pen = { tool: 'pen', color: '#E5383B', size: 6 };
-  let textStyle = { color: '#FFFFFF', size: 7, bold: true, box: false, outline: true };
+  let pen = { tool: 'pen', color: '#E5383B', size: 6, fill: false };
+  let textStyle = { color: '#FFFFFF', size: 7, bold: true, box: false, outline: true, font: 'sans', shadow: false };
+  let straight = 0, compare = false;
   let crop = null, cropAspect = null;
   let activeText = null;
 
@@ -95,14 +107,15 @@ export async function mount(container, ctx, opts) {
   }
 
   /* ---------- rendering ---------- */
-  const eff = () => { const p = FILTERS.find(f => f[0] === filter)[2]; const e = { bri: 0, con: 0, sat: 0, warm: 0, vig: 0, blur: 0, gray: 0, sepia: 0 }; for (const k in e) e[k] = (p[k] || 0) + (adj[k] || 0); return e; };
+  const eff = () => { const p = FILTERS.find(f => f[0] === filter)[2]; const e = { ...ZERO(), gray: 0, sepia: 0 }; for (const k in e) e[k] = (p[k] || 0) + (adj[k] || 0); return e; };
   function paint(g, W, H, { withInk = true } = {}) {
-    const e = eff();
+    const e = compare ? { ...ZERO(), gray: 0, sepia: 0 } : eff();
     g.save(); g.clearRect(0, 0, W, H);
-    g.filter = `brightness(${Math.max(0, 1 + e.bri / 100)}) contrast(${Math.max(0, 1 + e.con / 100)}) saturate(${Math.max(0, 1 + e.sat / 100)}) grayscale(${Math.min(1, e.gray / 100)}) sepia(${Math.min(1, e.sepia / 100)})${e.blur ? ` blur(${(e.blur * W / 1000).toFixed(2)}px)` : ''}`;
+    g.filter = `brightness(${Math.max(0, 1 + e.bri / 100)}) contrast(${Math.max(0, 1 + e.con / 100)}) saturate(${Math.max(0, 1 + e.sat / 100)}) grayscale(${Math.min(1, e.gray / 100)}) sepia(${Math.min(1, e.sepia / 100)})${e.hue ? ` hue-rotate(${e.hue}deg)` : ''}${e.blur ? ` blur(${(e.blur * W / 1000).toFixed(2)}px)` : ''}`;
     g.imageSmoothingQuality = 'high';
     g.drawImage(base, 0, 0, W, H);
     g.filter = 'none';
+    if (e.exp || e.hi || e.sh || e.tint || e.fade || e.grain || e.sharp) pixelFx(g, W, H, e);
     if (e.warm) {
       g.globalCompositeOperation = 'soft-light';
       g.fillStyle = e.warm > 0 ? `rgba(255,150,40,${Math.min(1, e.warm / 100) * 0.65})` : `rgba(40,130,255,${Math.min(1, -e.warm / 100) * 0.65})`;
@@ -117,6 +130,25 @@ export async function mount(container, ctx, opts) {
     }
     if (withInk) g.drawImage(ink, 0, 0, W, H);
     g.restore();
+  }
+
+  // Per-pixel tone work the canvas filters cannot do: exposure, highlights/shadows, tint, fade, grain, sharpen.
+  function pixelFx(g, W, H, e) {
+    const im = g.getImageData(0, 0, W, H), d = im.data;
+    if (e.sharp) {
+      const src = new Uint8ClampedArray(d), a = e.sharp / 100 * 1.6, w4 = W * 4;
+      for (let y = 1; y < H - 1; y++) for (let x = 1; x < W - 1; x++) { const i = y * w4 + x * 4; for (let c = 0; c < 3; c++) { const v = src[i + c]; d[i + c] = v + a * (4 * v - src[i + c - 4] - src[i + c + 4] - src[i + c - w4] - src[i + c + w4]); } }
+    }
+    const ex = Math.pow(2, e.exp / 100), hi = e.hi / 100, sh = e.sh / 100, tint = e.tint / 100, fade = e.fade / 100, grain = e.grain / 100 * 38;
+    for (let i = 0, p = 0; i < d.length; i += 4, p++) {
+      let r = d[i] * ex, gg = d[i + 1] * ex, b = d[i + 2] * ex;
+      if (hi || sh) { const L = (0.299 * r + 0.587 * gg + 0.114 * b) / 255, k = (hi * L * L + sh * (1 - L) * (1 - L)) * 90; r += k; gg += k; b += k; }
+      if (tint) { r += tint * 18; gg -= tint * 30; b += tint * 18; }
+      if (fade) { r = r * (1 - fade * 0.28) + fade * 62; gg = gg * (1 - fade * 0.28) + fade * 62; b = b * (1 - fade * 0.28) + fade * 66; }
+      if (grain) { const n = (((p * 1103515245 + 12345) >>> 0) % 1000 / 1000 - 0.5) * grain; r += n; gg += n; b += n; }
+      d[i] = r; d[i + 1] = gg; d[i + 2] = b;
+    }
+    g.putImageData(im, 0, 0);
   }
 
   /* ---------- layout ---------- */
@@ -244,6 +276,23 @@ export async function mount(container, ctx, opts) {
     for (let i = 1; i < pts.length - 1; i++) { const mx = (pts[i].x + pts[i + 1].x) / 2, my = (pts[i].y + pts[i + 1].y) / 2; g.quadraticCurveTo(pts[i].x * s, pts[i].y * s, mx * s, my * s); }
     if (pts.length > 1) g.lineTo(pts[pts.length - 1].x * s, pts[pts.length - 1].y * s);
   }
+  const SHAPES = ['line', 'arrow', 'rect', 'circle'];
+  function shapePath(g, a, b, s, kind) {
+    g.beginPath();
+    if (kind === 'rect') g.rect(Math.min(a.x, b.x) * s, Math.min(a.y, b.y) * s, Math.abs(b.x - a.x) * s, Math.abs(b.y - a.y) * s);
+    else if (kind === 'circle') g.ellipse((a.x + b.x) / 2 * s, (a.y + b.y) / 2 * s, Math.abs(b.x - a.x) / 2 * s, Math.abs(b.y - a.y) / 2 * s, 0, 0, Math.PI * 2);
+    else { g.moveTo(a.x * s, a.y * s); g.lineTo(b.x * s, b.y * s); if (kind === 'arrow') { const an = Math.atan2(b.y - a.y, b.x - a.x), hl = Math.max(14 / disp.k, pen.size * 4 / disp.k) * s; g.moveTo(b.x * s, b.y * s); g.lineTo(b.x * s - hl * Math.cos(an - 0.45), b.y * s - hl * Math.sin(an - 0.45)); g.moveTo(b.x * s, b.y * s); g.lineTo(b.x * s - hl * Math.cos(an + 0.45), b.y * s - hl * Math.sin(an + 0.45)); } }
+  }
+  // Pixelate / blur brush: paint over faces, number plates, addresses.
+  function hideArea(pts) {
+    const W = base.width, H = base.height, mask = newCanvas(W, H), mg = mask.getContext('2d');
+    mg.lineCap = mg.lineJoin = 'round'; mg.lineWidth = pen.size * 5 / disp.k; mg.strokeStyle = '#000'; tracePath(mg, pts, 1); mg.stroke();
+    const fx = newCanvas(W, H), fg = fx.getContext('2d');
+    if (pen.tool === 'pixel') { const blk = Math.max(6, Math.round(Math.max(W, H) / 70)); const sm = newCanvas(W / blk, H / blk); sm.getContext('2d').drawImage(base, 0, 0, sm.width, sm.height); fg.imageSmoothingEnabled = false; fg.drawImage(sm, 0, 0, W, H); }
+    else { fg.filter = `blur(${Math.max(6, Math.max(W, H) / 90)}px)`; fg.drawImage(base, 0, 0); fg.filter = 'none'; }
+    fg.globalCompositeOperation = 'destination-in'; fg.drawImage(mask, 0, 0);
+    base.getContext('2d').drawImage(fx, 0, 0);
+  }
   live.addEventListener('pointerdown', (e) => {
     if (mode !== 'draw') return;
     e.preventDefault(); live.setPointerCapture(e.pointerId);
@@ -260,14 +309,19 @@ export async function mount(container, ctx, opts) {
     const g = live.getContext('2d'); g.clearRect(0, 0, live.width, live.height);
     if (!stroke) return;
     const s = live.width / base.width; // image px → live canvas px
-    g.save(); strokeStyle(g, (1 / disp.k) * s); if (pen.tool === 'eraser') g.setLineDash([6, 6]); tracePath(g, stroke.pts, s); g.stroke(); g.restore();
+    g.save(); strokeStyle(g, (1 / disp.k) * s);
+    if (SHAPES.includes(pen.tool)) { shapePath(g, stroke.pts[0], stroke.pts[stroke.pts.length - 1], s, pen.tool); if (pen.fill && (pen.tool === 'rect' || pen.tool === 'circle')) { g.fillStyle = pen.color; g.globalAlpha = 0.35; g.fill(); g.globalAlpha = 1; } g.stroke(); g.restore(); return; }
+    if (pen.tool === 'pixel' || pen.tool === 'blurb') { g.lineWidth = pen.size * 5 / disp.k * s; g.strokeStyle = 'rgba(47,107,255,.35)'; }
+    if (pen.tool === 'eraser') g.setLineDash([6, 6]); tracePath(g, stroke.pts, s); g.stroke(); g.restore();
   }
   async function endStroke(e) {
     if (!stroke || (e && e.pointerId !== stroke.id)) return;
     const st = stroke; stroke = null;
     pushUndo(true);
+    if (pen.tool === 'pixel' || pen.tool === 'blurb') { hideArea(st.pts); renderLive(); draw(); shell.markDirty(); return; }
     const g = ink.getContext('2d'); g.save();
     strokeStyle(g, 1 / disp.k);
+    if (SHAPES.includes(pen.tool)) { const a = st.pts[0], b = st.pts[st.pts.length - 1]; if (Math.hypot(b.x - a.x, b.y - a.y) < 3) { g.restore(); undoStack.pop(); renderLive(); return; } shapePath(g, a, b, 1, pen.tool); if (pen.fill && (pen.tool === 'rect' || pen.tool === 'circle')) { g.fillStyle = pen.color; g.globalAlpha = 0.35; g.fill(); g.globalAlpha = 1; } g.stroke(); g.restore(); renderLive(); draw(); shell.markDirty(); return; }
     if (pen.tool === 'eraser') { g.globalCompositeOperation = 'destination-out'; g.strokeStyle = '#000'; g.globalAlpha = 1; }
     tracePath(g, st.pts, 1); g.stroke(); g.restore();
     renderLive(); draw(); shell.markDirty();
@@ -276,7 +330,7 @@ export async function mount(container, ctx, opts) {
 
   /* ---------- text ---------- */
   const fontPx = () => base.width * textStyle.size / 100;
-  const fontCss = (px) => `${textStyle.bold ? 700 : 500} ${px}px system-ui, 'Noto Sans Devanagari', 'Noto Sans', sans-serif`;
+  const fontCss = (px) => `${textStyle.bold ? 700 : 500} ${px}px ${(FONTS.find(f => f[0] === textStyle.font) || FONTS[0])[2]}`;
   async function addText() {
     const t = await prompt('Add text', '', { placeholder: 'Type here (any language)' });
     if (!t || !t.trim()) return;
@@ -288,7 +342,7 @@ export async function mount(container, ctx, opts) {
     if (!activeText) { over.innerHTML = ''; return; }
     const k = disp.k, px = fontPx() * k;
     const lines = activeText.text.split('\n').map(esc).join('<br>');
-    over.innerHTML = `<div class="txt-item" style="left:${activeText.x * k}px;top:${activeText.y * k}px;font:${fontCss(px)};color:${textStyle.color};${textStyle.box ? `background:${textStyle.color === '#FFFFFF' ? 'rgba(0,0,0,.6)' : 'rgba(255,255,255,.85)'};` : ''}${textStyle.outline && !textStyle.box ? `text-shadow:0 0 ${Math.max(1, px / 12)}px #000,0 0 ${Math.max(1, px / 12)}px #000;` : ''}">${lines}</div>
+    over.innerHTML = `<div class="txt-item" style="left:${activeText.x * k}px;top:${activeText.y * k}px;font:${fontCss(px)};color:${textStyle.color};${textStyle.box ? `background:${textStyle.color === '#FFFFFF' ? 'rgba(0,0,0,.6)' : 'rgba(255,255,255,.85)'};` : ''}${textStyle.outline && !textStyle.box ? `text-shadow:0 0 ${Math.max(1, px / 12)}px #000,0 0 ${Math.max(1, px / 12)}px #000;` : textStyle.shadow ? `text-shadow:${px / 14}px ${px / 14}px ${px / 8}px rgba(0,0,0,.7);` : ''}">${lines}</div>
       <div class="txt-tip">Drag to move · tap ✓ Apply text when done</div>`;
   }
   let tdrag = null;
@@ -323,7 +377,8 @@ export async function mount(container, ctx, opts) {
     lines.forEach((l, i) => {
       const y = top + lh * (i + 0.5);
       if (textStyle.outline && !textStyle.box) { g.lineJoin = 'round'; g.lineWidth = Math.max(2, px / 8); g.strokeStyle = 'rgba(0,0,0,.85)'; g.strokeText(l, activeText.x, y); }
-      g.fillStyle = textStyle.color; g.fillText(l, activeText.x, y);
+      if (textStyle.shadow && !(textStyle.outline && !textStyle.box)) { g.shadowColor = 'rgba(0,0,0,.7)'; g.shadowBlur = px / 8; g.shadowOffsetX = g.shadowOffsetY = px / 14; }
+      g.fillStyle = textStyle.color; g.fillText(l, activeText.x, y); g.shadowColor = 'transparent';
     });
     g.restore();
     activeText = null; over.innerHTML = ''; draw(); shell.markDirty();
@@ -363,11 +418,65 @@ export async function mount(container, ctx, opts) {
     return new Blob([await doc.save()], { type: 'application/pdf' });
   }
 
+  /* ---------- compare / straighten / frames / compress ---------- */
+  function compareBtn(r) {
+    const b = tb(r, { icon: 'split', label: 'Hold: before' });
+    const on = (e) => { e.preventDefault(); compare = true; draw(); b.classList.add('on'); };
+    const off = () => { if (!compare) return; compare = false; draw(); b.classList.remove('on'); };
+    b.addEventListener('pointerdown', on); b.addEventListener('pointerup', off); b.addEventListener('pointerleave', off); b.addEventListener('pointercancel', off);
+    b.onclick = (e) => e.preventDefault();
+  }
+  // Rotating by an angle needs a zoom so no empty corners show (like phone photo apps).
+  const fillScale = (w, hh, rad) => { const c = Math.abs(Math.cos(rad)), s = Math.abs(Math.sin(rad)); return Math.max((w * c + hh * s) / w, (w * s + hh * c) / hh); };
+  function previewStraight() { const rad = straight * Math.PI / 180; const k = fillScale(base.width, base.height, rad); wrap.style.overflow = 'hidden'; for (const c of [view, live]) c.style.transform = straight ? `rotate(${straight}deg) scale(${k})` : ''; over.style.display = straight ? 'none' : ''; info.querySelector('.hintx').textContent = straight ? `Straighten ${straight}° — tap Apply angle` : ''; }
+  async function applyStraight() {
+    const rad = straight * Math.PI / 180;
+    await transform((src) => { const c = newCanvas(src.width, src.height), g = c.getContext('2d'), k = fillScale(src.width, src.height, rad); g.imageSmoothingQuality = 'high'; g.translate(c.width / 2, c.height / 2); g.rotate(rad); g.scale(k, k); g.drawImage(src, -src.width / 2, -src.height / 2); g.setTransform(1, 0, 0, 1, 0, 0); return c; });
+    straight = 0; previewStraight(); show(); toast('Straightened');
+  }
+  async function addFrame(col, f, polaroid) {
+    if (activeText) await commitText();
+    const pad = Math.round(Math.max(base.width, base.height) * f), bottom = polaroid ? pad * 4 : pad;
+    pushUndo(true);
+    const fb = newCanvas(base.width + pad * 2, base.height + pad + bottom), g = fb.getContext('2d'); g.fillStyle = col; g.fillRect(0, 0, fb.width, fb.height);
+    // the photo's adjustments are baked into the framed picture so the frame itself is not tinted
+    const ph = renderFull(); g.drawImage(ph, pad, pad);
+    filter = 'none'; adj = ZERO();
+    base = fb; ink = newCanvas(fb.width, fb.height); crop = null; layout(); show(); shell.markDirty(); toast('Frame added');
+  }
+  async function roundCorners() {
+    if (activeText) await commitText();
+    pushUndo(true);
+    const ph = renderFull(), c = newCanvas(ph.width, ph.height), g = c.getContext('2d'), rr = Math.min(c.width, c.height) * 0.08;
+    g.beginPath(); g.roundRect ? g.roundRect(0, 0, c.width, c.height, rr) : g.rect(0, 0, c.width, c.height); g.clip(); g.drawImage(ph, 0, 0);
+    filter = 'none'; adj = ZERO(); base = c; ink = newCanvas(c.width, c.height); outType = 'png'; ctx.setName(baseName(ctx.name) + '.png'); shell.showName(); layout(); show(); shell.markDirty(); toast('Rounded corners (saved as PNG)');
+  }
+  async function compressToKb() {
+    const v = await prompt('Target file size (KB)', '100', { type: 'number', label: 'For forms, IDs, email — e.g. 50, 100, 200' });
+    const kb = +v; if (!kb || kb < 5) return;
+    const blob = await withLoading('Compressing…', async () => {
+      if (activeText) await commitText();
+      let c = renderFull(); let best = null;
+      for (let round = 0; round < 6 && !best; round++) {
+        const j = newCanvas(c.width, c.height), g = j.getContext('2d'); g.fillStyle = '#fff'; g.fillRect(0, 0, j.width, j.height); g.drawImage(c, 0, 0);
+        let lo = 0.3, hi = 0.95;
+        for (let i = 0; i < 7; i++) { const q = (lo + hi) / 2; const b = await blobOf(j, 'image/jpeg', q); if (b.size <= kb * 1024) { best = b; lo = q; } else hi = q; }
+        if (!best) { const s = newCanvas(c.width * 0.8, c.height * 0.8); s.getContext('2d').drawImage(c, 0, 0, s.width, s.height); c = s; }
+      }
+      return best;
+    });
+    if (!blob) return toast('Could not reach that size — try a bigger number');
+    toast(`${Math.round(blob.size / 1024)} KB`);
+    await shell.exportFile(blob, baseName(ctx.name) + '.jpg');
+  }
+
   /* ---------- shell ---------- */
   function setMode(m) {
     if (m === mode) return;
     if (mode === 'text' && m !== 'text' && activeText) commitText();
+    const leavingCrop = mode === 'crop' && m !== 'crop';
     mode = m;
+    if (leavingCrop && straight) applyStraight();
     stageEl.dataset.mode = m;
     if (m !== 'crop' && m !== 'text') over.innerHTML = '';
     if (m === 'crop') startCrop();
@@ -384,6 +493,11 @@ export async function mount(container, ctx, opts) {
       tb(r, { icon: 'rotate-cw', label: 'Right', onClick: () => rotate(90) });
       tb(r, { icon: 'flip-horizontal-2', label: 'Flip H', onClick: () => flip(true) });
       tb(r, { icon: 'flip-vertical-2', label: 'Flip V', onClick: () => flip(false) });
+      const sb = h(`<div class="slider-box"><span>Straighten</span><input type="range" min="-45" max="45" step="0.5" value="${straight}"><b>${straight}°</b></div>`);
+      const sr = sb.querySelector('input');
+      sr.oninput = () => { straight = +sr.value; sb.querySelector('b').textContent = straight + '°'; previewStraight(); };
+      r.appendChild(sb);
+      tb(r, { icon: 'check', label: 'Apply angle', cls: 'accent', onClick: () => (straight ? applyStraight() : toast('Move the Straighten slider first')) });
       sep(r);
       tb(r, { icon: 'check', label: 'Apply crop', cls: 'accent', onClick: applyCrop });
       tb(r, { icon: 'maximize', label: 'Reset', onClick: () => { crop = { x: 0, y: 0, w: base.width, h: base.height }; cropAspect = null; show(); } });
@@ -391,6 +505,7 @@ export async function mount(container, ctx, opts) {
     Adjust(r) {
       ribbonTab = 'Adjust'; setMode('view');
       tb(r, { icon: 'wand-sparkles', label: 'Auto', onClick: autoEnhance });
+      compareBtn(r);
       const [key, label, , mn, mx] = ADJ.find(a => a[0] === curAdj);
       const box = h(`<div class="slider-box"><span>${label}</span><input type="range" min="${mn}" max="${mx}" step="1" value="${adj[key]}"><b>${adj[key]}</b></div>`);
       const rng = box.querySelector('input'), val = box.querySelector('b');
@@ -401,15 +516,16 @@ export async function mount(container, ctx, opts) {
       val.onclick = () => { pushUndo(false); adj[key] = 0; rng.value = 0; val.textContent = 0; draw(); };
       r.appendChild(box);
       ADJ.forEach(([k2, l2, ic]) => tb(r, { icon: ic, label: l2 + (adj[k2] ? ' •' : ''), on: k2 === curAdj, onClick: () => { curAdj = k2; show(); } }));
-      tb(r, { icon: 'rotate-ccw', label: 'Reset all', onClick: () => { pushUndo(false); adj = { bri: 0, con: 0, sat: 0, warm: 0, vig: 0, blur: 0 }; draw(); show(); } });
+      tb(r, { icon: 'rotate-ccw', label: 'Reset all', onClick: () => { pushUndo(false); adj = ZERO(); draw(); show(); } });
     },
     Filters(r) {
       ribbonTab = 'Filters'; setMode('view');
+      compareBtn(r);
       const tw = 52, th = Math.round(52 * Math.min(1.4, base.height / base.width)) || 52;
       const small = newCanvas(tw * 2, th * 2); small.getContext('2d').drawImage(base, 0, 0, small.width, small.height);
       FILTERS.forEach(([id, l, p]) => {
         const c = newCanvas(tw * 2, th * 2);
-        const saveB = base, saveF = filter, saveA = adj; base = small; filter = id; adj = { bri: 0, con: 0, sat: 0, warm: 0, vig: 0, blur: 0 };
+        const saveB = base, saveF = filter, saveA = adj; base = small; filter = id; adj = ZERO();
         paint(c.getContext('2d'), c.width, c.height, { withInk: false });
         base = saveB; filter = saveF; adj = saveA;
         const b = tb(r, { label: l, cls: 'filter-btn' + (filter === id ? ' on' : ''), onClick: async () => { pushUndo(false); filter = id; draw(); show(); shell.markDirty(); } });
@@ -418,7 +534,8 @@ export async function mount(container, ctx, opts) {
     },
     Draw(r) {
       ribbonTab = 'Draw'; setMode('draw');
-      [['pen', 'pen-line', 'Pen'], ['hl', 'highlighter', 'Marker'], ['eraser', 'eraser', 'Eraser']].forEach(([t, ic, l]) => tb(r, { icon: ic, label: l, on: pen.tool === t, onClick: () => { pen.tool = t; show(); } }));
+      [['pen', 'pen-line', 'Pen'], ['hl', 'highlighter', 'Marker'], ['eraser', 'eraser', 'Eraser'], ['line', 'minus', 'Line'], ['arrow', 'move-up-right', 'Arrow'], ['rect', 'square', 'Box'], ['circle', 'circle', 'Circle'], ['pixel', 'grid-3x3', 'Pixelate'], ['blurb', 'droplets', 'Blur brush']].forEach(([t, ic, l]) => tb(r, { icon: ic, label: l, on: pen.tool === t, onClick: () => { pen.tool = t; if (t === 'pixel' || t === 'blurb') toast('Paint over the area to hide it'); show(); } }));
+      if (pen.tool === 'rect' || pen.tool === 'circle') tb(r, { icon: pen.fill ? 'paint-bucket' : 'square-dashed', label: pen.fill ? 'Filled' : 'Outline', onClick: () => { pen.fill = !pen.fill; show(); } });
       sep(r);
       ['#E5383B', '#F5A524', '#FFD60A', '#13A35A', '#2F6BFF', '#8B5CF6', '#000000', '#FFFFFF'].forEach(c => tb(r, { html: `<span class="dot" style="background:${c}"></span>`, on: pen.color === c, onClick: () => { pen.color = c; if (pen.tool === 'eraser') pen.tool = 'pen'; show(); } }));
       tb(r, { icon: 'palette', label: 'More', onClick: async () => { const c = await pickColor('Pen colour', false); if (c) { pen.color = c; show(); } } });
@@ -438,6 +555,23 @@ export async function mount(container, ctx, opts) {
       tb(r, { icon: 'bold', label: 'Bold', on: textStyle.bold, onClick: () => { textStyle.bold = !textStyle.bold; placeText(); show(); } });
       tb(r, { icon: 'square', label: 'Box', on: textStyle.box, onClick: () => { textStyle.box = !textStyle.box; placeText(); show(); } });
       tb(r, { icon: 'circle-dashed', label: 'Outline', on: textStyle.outline, onClick: () => { textStyle.outline = !textStyle.outline; placeText(); show(); } });
+      tb(r, { icon: 'layers-2', label: 'Shadow', on: textStyle.shadow, onClick: () => { textStyle.shadow = !textStyle.shadow; if (textStyle.shadow) textStyle.outline = false; placeText(); show(); } });
+      sep(r);
+      FONTS.forEach(([id, l, css]) => tb(r, { html: `<b style="font-family:${css.replace(/"/g, "'")};font-size:16px">Aa</b>`, label: l, on: textStyle.font === id, onClick: () => { textStyle.font = id; placeText(); show(); } }));
+    },
+    Stickers(r) {
+      ribbonTab = 'Stickers'; setMode('text');
+      if (activeText) tb(r, { icon: 'check', label: 'Apply', cls: 'accent', onClick: async () => { await commitText(); show(); } });
+      tb(r, { icon: 'a-arrow-down', label: 'Smaller', onClick: () => { textStyle.size = Math.max(3, textStyle.size - 2); placeText(); } });
+      tb(r, { icon: 'a-arrow-up', label: 'Bigger', onClick: () => { textStyle.size = Math.min(40, textStyle.size + 2); placeText(); } });
+      sep(r);
+      STICKERS.forEach(s => tb(r, { html: `<span style="font-size:26px;line-height:1">${s}</span>`, onClick: async () => { if (activeText) await commitText(); Object.assign(textStyle, { size: Math.max(textStyle.size, 14), outline: false, box: false, shadow: false }); activeText = { text: s, x: base.width / 2, y: base.height / 2 }; placeText(); show(); } }));
+    },
+    Frame(r) {
+      ribbonTab = 'Frame'; setMode('view');
+      [['white', 'White', '#FFFFFF', 0.04], ['thick', 'Thick white', '#FFFFFF', 0.09], ['black', 'Black', '#000000', 0.04], ['polaroid', 'Polaroid', '#FFFFFF', 0.05], ['cream', 'Cream', '#F4ECD8', 0.06], ['color', 'Colour…', null, 0.05]].forEach(([id, l, col, f]) =>
+        tb(r, { html: `<span style="display:inline-block;width:22px;height:22px;border:${id === 'thick' ? 6 : 4}px solid ${col || 'var(--accent)'};${id === 'polaroid' ? 'border-bottom-width:9px;' : ''}border-radius:2px;background:#9aa"></span>`, label: l, onClick: async () => { let c = col; if (!c) { c = await pickColor('Frame colour', false); if (!c) return; } addFrame(c, f, id === 'polaroid'); } }));
+      tb(r, { icon: 'square-round-corner', label: 'Round corners', onClick: () => roundCorners() });
     },
     Resize(r) {
       ribbonTab = 'Resize'; setMode('view');
@@ -453,6 +587,8 @@ export async function mount(container, ctx, opts) {
       tb(r, { label: 'JPG', on: outType === 'jpg', onClick: () => { outType = 'jpg'; ctx.setName(baseName(ctx.name) + '.jpg'); shell.showName(); show(); } });
       tb(r, { label: 'PNG', on: outType === 'png', onClick: () => { outType = 'png'; ctx.setName(baseName(ctx.name) + '.png'); shell.showName(); show(); } });
       if (outType === 'jpg') [[0.95, 'Best'], [0.85, 'High'], [0.7, 'Small file']].forEach(([q, l]) => tb(r, { label: l, on: quality === q, onClick: () => { quality = q; show(); } }));
+      sep(r);
+      tb(r, { icon: 'file-down', label: 'Compress to KB', onClick: compressToKb });
     },
   };
   const show = () => { const rb = shell.ribbon; if (!rb) return; rb.innerHTML = ''; tabs[ribbonTab](rb); };

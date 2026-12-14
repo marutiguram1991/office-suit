@@ -1,7 +1,7 @@
 // Convert editor HTML into a real .docx (OOXML) using the `docx` library.
 import {
   Document, Packer, Paragraph, TextRun, HeadingLevel, AlignmentType, Table, TableRow, TableCell, WidthType,
-  ImageRun, ExternalHyperlink, LevelFormat, BorderStyle, PageBreak, ShadingType, PageOrientation,
+  ImageRun, ExternalHyperlink, LevelFormat, BorderStyle, PageBreak, ShadingType, PageOrientation, Header, Footer, PageNumber,
 } from 'docx';
 
 const PX_TO_TWIP = 15; // 1px @96dpi = 15 twips
@@ -66,6 +66,7 @@ function styleFrom(el, base) {
   if (tag === 'SUP') s.superScript = true;
   if (tag === 'SUB') s.subScript = true;
   if (tag === 'CODE') s.font = 'Courier New';
+  if (el.classList?.contains('dropcap')) { s.size = 66; s.bold = true; }
   if (tag === 'FONT') { if (el.color) s.color = hex(el.color); if (el.face) s.font = el.face.split(',')[0].replace(/['"]/g, ''); }
   const st = el.style;
   if (st) {
@@ -93,7 +94,7 @@ async function runsOf(node, style, ctx) {
       const tag = n.nodeName;
       if (tag === 'BR') out.push(new TextRun({ text: '', break: 1, ...style }));
       else if (tag === 'IMG') { const r = await imageRun(n, ctx.contentWidth); if (r) out.push(r); }
-      else if (tag === 'A' && n.getAttribute('href')) {
+      else if (tag === 'A' && n.getAttribute('href') && !n.getAttribute('href').startsWith('#')) {
         const children = await runsOf(n, { ...styleFrom(n, style), color: '1155CC', underline: {} }, ctx);
         out.push(new ExternalHyperlink({ link: n.getAttribute('href'), children: children.filter(c => c instanceof TextRun) }));
       } else if (tag === 'MARK' && n.classList.contains('om-find')) out.push(...await runsOf(n, style, ctx));
@@ -110,6 +111,9 @@ function paraOpts(el) {
   if (ta && ALIGN[ta]) o.alignment = ALIGN[ta];
   const lh = parseFloat(el.style?.lineHeight); if (lh && lh < 5) o.spacing = { line: Math.round(240 * lh) };
   const ml = parseFloat(el.style?.marginLeft || el.style?.paddingLeft); if (ml) o.indent = { left: Math.round(ml * PX_TO_TWIP) };
+  const ti = parseFloat(el.style?.textIndent); if (ti) o.indent = { ...(o.indent || {}), ...(ti > 0 ? { firstLine: Math.round(ti * PX_TO_TWIP) } : { hanging: Math.round(-ti * PX_TO_TWIP) }) };
+  const mt = parseFloat(el.style?.marginTop), mb = parseFloat(el.style?.marginBottom);
+  if (!isNaN(mt) || !isNaN(mb)) o.spacing = { ...(o.spacing || {}), ...(!isNaN(mt) ? { before: Math.round(mt * PX_TO_TWIP) } : {}), ...(!isNaN(mb) ? { after: Math.round(mb * PX_TO_TWIP) } : {}) };
   return o;
 }
 
@@ -188,7 +192,12 @@ async function tableOf(tbl, ctx) {
   return new Table({ rows, width: { size: 100, type: WidthType.PERCENTAGE }, borders: { top: b, bottom: b, left: b, right: b, insideHorizontal: b, insideVertical: b } });
 }
 
-export async function htmlToDocx(html, { size = 'A4', orient = 'portrait', margin = 96, title = 'Document', author = '' } = {}) {
+const hfPara = (text, align, extra = {}) => {
+  const parts = String(text || '').split(/(\{page\}|\{pages\})/);
+  const children = parts.filter(Boolean).map(p => (p === '{page}' ? new TextRun({ children: [PageNumber.CURRENT], ...extra }) : p === '{pages}' ? new TextRun({ children: [PageNumber.TOTAL_PAGES], ...extra }) : new TextRun({ text: p, ...extra })));
+  return new Paragraph({ alignment: ALIGN[align] || AlignmentType.CENTER, children });
+};
+export async function htmlToDocx(html, { size = 'A4', orient = 'portrait', margin = 96, title = 'Document', author = '', header = '', footer = '', pageNum = '', watermark = '', pageColor = '', columns = 1, keywords = '' } = {}) {
   const SIZES = { A4: [11906, 16838], Letter: [12240, 15840], Legal: [12240, 20160], A5: [8391, 11906] };
   let [w, hgt] = SIZES[size] || SIZES.A4;
   const root = document.createElement('div'); root.innerHTML = html;
@@ -196,7 +205,8 @@ export async function htmlToDocx(html, { size = 'A4', orient = 'portrait', margi
   const ctx = { contentWidth: orient === 'landscape' ? (hgt / 15) - 2 * margin : contentWidth, listInstance: 0 };
   const children = await blocksOf(root, ctx, null);
   const doc = new Document({
-    creator: author || 'OfficeMate', title, description: 'Created with OfficeMate',
+    creator: author || 'OfficeMate', title, description: 'Created with OfficeMate', ...(keywords ? { keywords } : {}),
+    ...(pageColor && hex(pageColor) && hex(pageColor) !== 'FFFFFF' ? { background: { color: hex(pageColor) } } : {}),
     styles: {
       default: { document: { run: { font: 'Calibri', size: 22 }, paragraph: { spacing: { after: 160, line: 276 } } } },
       paragraphStyles: [
@@ -207,7 +217,9 @@ export async function htmlToDocx(html, { size = 'A4', orient = 'portrait', margi
     },
     numbering: { config: [{ reference: 'om-num', levels: Array.from({ length: 9 }, (_, i) => ({ level: i, format: [LevelFormat.DECIMAL, LevelFormat.LOWER_LETTER, LevelFormat.LOWER_ROMAN][i % 3], text: `%${i + 1}.`, alignment: AlignmentType.START, style: { paragraph: { indent: { left: 720 * (i + 1), hanging: 360 } } } })) }] },
     sections: [{
-      properties: { page: { size: { width: w, height: hgt, orientation: orient === 'landscape' ? PageOrientation.LANDSCAPE : PageOrientation.PORTRAIT }, margin: { top: margin * PX_TO_TWIP, bottom: margin * PX_TO_TWIP, left: margin * PX_TO_TWIP, right: margin * PX_TO_TWIP } } },
+      properties: { page: { size: { width: w, height: hgt, orientation: orient === 'landscape' ? PageOrientation.LANDSCAPE : PageOrientation.PORTRAIT }, margin: { top: margin * PX_TO_TWIP, bottom: margin * PX_TO_TWIP, left: margin * PX_TO_TWIP, right: margin * PX_TO_TWIP, header: Math.round(margin * PX_TO_TWIP / 2), footer: Math.round(margin * PX_TO_TWIP / 2) } }, ...(columns > 1 ? { column: { count: columns, space: 720 } } : {}) },
+      ...(header || watermark ? { headers: { default: new Header({ children: [...(header ? [hfPara(header, 'center', { color: '595959', size: 18 })] : []), ...(watermark ? [new Paragraph({ alignment: AlignmentType.CENTER, children: [new TextRun({ text: watermark, size: 96, bold: true, color: 'E3E3E3' })] })] : [])] }) } } : {}),
+      ...(footer || pageNum ? { footers: { default: new Footer({ children: [...(footer ? [hfPara(footer, 'center', { color: '595959', size: 18 })] : []), ...(pageNum ? [hfPara(pageNum === 'xofy' ? 'Page {page} of {pages}' : '{page}', pageNum === 'right' ? 'right' : pageNum === 'left' ? 'left' : 'center', { size: 18 })] : [])] }) } } : {}),
       children: children.length ? children : [new Paragraph('')],
     }],
   });
