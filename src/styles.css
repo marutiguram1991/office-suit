@@ -513,3 +513,14 @@ table.grid td.fh.on::after { content: '⧩'; color: #fff; background: var(--acce
 body::after { content: ''; position: fixed; left: 0; right: 0; top: 0; height: var(--safe-top); background: var(--surface); box-shadow: 0 1px 0 var(--surface-2); z-index: 50; pointer-events: none; opacity: 0; transition: opacity .15s; }
 body.scrolled::after { opacity: 1; }
 body.scrolled:has(.editor)::after { opacity: 0; }
+
+/* Excel on phones: while typing, the input box sits at the bottom, just above the keyboard */
+.editor.typing > .grid-box { order: 1; }
+.editor.typing > .fx-bar { order: 2; border-top: 1px solid var(--border); border-bottom: 0; box-shadow: 0 -2px 8px rgba(0,0,0,.06); }
+.editor.typing > .fx-bar input { font-size: 16px; padding: 10px 12px; }
+.editor.typing > .fx-acc { order: 3; }
+.editor.typing > .statusbar, .editor.typing > .sheet-tabs, .editor.typing > .dock { display: none; }
+.editor { padding-bottom: var(--kb, 0px); }
+/* Dialogs with a text box open at the bottom, above the keyboard */
+.scrim.typing-sheet { align-items: flex-end; padding: 0; padding-bottom: var(--kb, 0px); }
+.scrim.typing-sheet .dialog { max-width: 560px; border-radius: 20px 20px 0 0; padding-bottom: calc(16px + env(safe-area-inset-bottom, 0px)); max-height: 70vh; }

@@ -79,6 +79,7 @@ export function dialog({ title, body = '', buttons = [{ label: 'OK', value: true
     const el = h(`<div class="scrim center"><div class="dialog">${title ? `<h3>${esc(title)}</h3>` : ''}<div class="dbody"></div><div class="dialog-actions"></div></div></div>`);
     const bodyEl = el.querySelector('.dbody');
     if (typeof body === 'string') bodyEl.innerHTML = body; else bodyEl.appendChild(body);
+    if (bodyEl.querySelector('input:not([type=checkbox]):not([type=radio]):not([type=color]):not([type=range]), textarea')) el.classList.add('typing-sheet');
     let remove;
     const finish = (v) => { remove(); resolve(v); };
     const acts = el.querySelector('.dialog-actions');
@@ -167,4 +168,11 @@ export function onEnter(input, fn) {
   if (input.parentNode) input.parentNode.insertBefore(form, input);
   form.appendChild(input);
   return form;
+}
+
+/* Keyboard height (for WebViews that do not resize when the keyboard opens) */
+if (typeof window !== 'undefined' && window.visualViewport) {
+  const vv = window.visualViewport;
+  const upd = () => { const kb = Math.max(0, Math.round(window.innerHeight - vv.height - vv.offsetTop)); document.documentElement.style.setProperty('--kb', (kb > 60 ? kb : 0) + 'px'); };
+  vv.addEventListener('resize', upd); vv.addEventListener('scroll', upd);
 }

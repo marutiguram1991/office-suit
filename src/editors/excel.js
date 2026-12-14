@@ -735,8 +735,9 @@ export async function mount(container, ctx, opts) {
   const onSel = () => { if (activeInput()) updateAcc(); };
   document.addEventListener('selectionchange', onSel);
   container.addEventListener('input', (e) => { if (e.target === fxIn || e.target.classList?.contains('cell-input')) updateAcc(); });
-  container.addEventListener('focusin', (e) => { if (e.target === fxIn || e.target.classList?.contains('cell-input')) { if (padMode) e.target.setAttribute('inputmode', 'none'); updateAcc(); } });
-  container.addEventListener('focusout', () => setTimeout(() => { if (!activeInput() || (document.activeElement !== fxIn && !document.activeElement?.classList?.contains('cell-input'))) { acc.style.display = 'none'; if (padMode && !activeInput()) { padMode = false; accPad.style.display = 'none'; accKeys.querySelector('.mode').textContent = '123'; } } }, 180));
+  const coarse = matchMedia('(pointer: coarse)').matches;
+  container.addEventListener('focusin', (e) => { if (e.target === fxIn || e.target.classList?.contains('cell-input')) { if (padMode) e.target.setAttribute('inputmode', 'none'); if (coarse) { container.classList.add('typing'); if (e.target !== fxIn) fxIn.value = e.target.value; } updateAcc(); } });
+  container.addEventListener('focusout', () => setTimeout(() => { if (!activeInput() || (document.activeElement !== fxIn && !document.activeElement?.classList?.contains('cell-input'))) { acc.style.display = 'none'; container.classList.remove('typing'); if (padMode && !activeInput()) { padMode = false; accPad.style.display = 'none'; accKeys.querySelector('.mode').textContent = '123'; } } }, 180));
 
   /* ---------- conditional formatting ---------- */
   const inG = (g, r, c) => r >= g.r1 && r <= g.r2 && c >= g.c1 && c <= g.c2;
