@@ -1,0 +1,9 @@
+{
+  "appId": "com.officemate.app",
+  "appName": "OfficeMate",
+  "webDir": "dist",
+  "android": { "allowMixedContent": false, "captureInput": true, "webContentsDebuggingEnabled": false },
+  "plugins": {
+    "StatusBar": { "overlaysWebView": false, "style": "LIGHT", "backgroundColor": "#FFFFFF" }
+  }
+}

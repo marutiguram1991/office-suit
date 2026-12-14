@@ -1,0 +1,159 @@
+// Shared editor chrome: app bar, ribbon tabs, save/export menu, autosave.
+import { icon, h, esc, prompt, sheet, toast, withLoading } from '../core/ui.js';
+import { saveToDevice, shareFile, baseName, extOf } from '../core/io.js';
+import { getSettings } from '../core/store.js';
+
+const ACCENT = { word: 'var(--word)', excel: 'var(--excel)', ppt: 'var(--ppt)', pdf: 'var(--pdf)' };
+
+/**
+ * opts: { kind, ctx, tabs: {name: renderFn(ribbonEl)}, actions: [extra appbar buttons html], undo, redo,
+ *         build(): Promise<{blob, ext}>, exports: [{label, icon, run}], extraMenu: [...] }
+ */
+export function createShell(container, opts) {
+  const { ctx, kind } = opts;
+  container.style.setProperty('--accent', ACCENT[kind]);
+  let dirty = false, autosaveTimer = null;
+  const LBL = { word: 'W', excel: 'S', ppt: 'P', pdf: 'PDF' };
+  const bar = h(`<div class="appbar editor-bar">
+    <button class="icon-btn" data-a="back">${icon('chevron-left')}</button>
+    <div class="fticon xs ${kind}">${LBL[kind] || ''}</div>
+    <div class="title editable"><span class="nm"></span><small class="st"></small></div>
+    ${opts.undo ? `<button class="icon-btn" data-a="undo">${icon('undo-2')}</button><button class="icon-btn" data-a="redo">${icon('redo-2')}</button>` : ''}
+    ${(opts.actions || []).join('')}
+    ${opts.build ? `<button class="icon-btn" data-a="save">${icon('save')}</button><button class="icon-btn" data-a="share">${icon('share-2')}</button>` : ''}
+    <button class="icon-btn" data-a="more">${icon('ellipsis-vertical')}</button></div>`);
+  container.appendChild(bar);
+  const nm = bar.querySelector('.nm'), st = bar.querySelector('.st');
+  const showName = () => { nm.textContent = baseName(ctx.name); };
+  showName();
+  const status = (s) => { st.textContent = s; };
+
+  bar.querySelector('[data-a=back]').onclick = () => ctx.close();
+  bar.querySelector('.title').onclick = async () => {
+    const n = await prompt('Rename file', baseName(ctx.name));
+    if (n && n.trim()) { ctx.setName(n.trim() + (extOf(ctx.name) ? '.' + extOf(ctx.name) : '')); showName(); markDirty(); }
+  };
+  if (opts.undo) {
+    bar.querySelector('[data-a=undo]').onclick = opts.undo;
+    bar.querySelector('[data-a=redo]').onclick = opts.redo;
+  }
+
+  async function save(silent = false) {
+    if (!opts.build) return;
+    const { blob, ext } = await opts.build();
+    await ctx.persist(blob, ext);
+    showName();
+    dirty = false; status(silent ? 'Auto-saved' : 'Saved');
+    if (!silent) toast('Saved in OfficeMate');
+    return { blob, ext };
+  }
+  function markDirty() {
+    dirty = true; status('Edited');
+    if (getSettings().autosave && opts.build) {
+      clearTimeout(autosaveTimer);
+      autosaveTimer = setTimeout(() => save(true).catch(() => status('Auto-save failed')), 4000);
+    }
+  }
+  if (opts.build) bar.querySelector('[data-a=share]').onclick = async () => {
+    try { const out = await withLoading('Preparing…', () => save(true)); await shareFile(out.blob, ctx.name); } catch (e) { toast('Failed: ' + (e.message || e)); }
+  };
+  if (opts.build) bar.querySelector('[data-a=save]').onclick = () => withLoading('Saving…', () => save()).catch(e => toast('Save failed: ' + e.message));
+
+  bar.querySelector('[data-a=more]').onclick = async () => {
+    const items = [
+      opts.build && { icon: 'download', label: 'Save to phone', value: 'device' },
+      opts.build && { icon: 'share-2', label: 'Share', value: 'share' },
+      ...(opts.exports || []).map((e, i) => ({ icon: e.icon || 'file-output', label: e.label, value: 'x' + i })),
+      (opts.extraMenu || []).length ? '-' : null,
+      ...(opts.extraMenu || []).map((e, i) => ({ icon: e.icon, label: e.label, value: 'm' + i })),
+    ];
+    const r = await sheet(baseName(ctx.name), items);
+    if (!r) return;
+    try {
+      if (r === 'device') {
+        const out = await withLoading('Saving…', () => save(true));
+        const s = await saveToDevice(out.blob, ctx.name); toast(`Saved to ${s.where}/${s.name}`);
+      } else if (r === 'share') {
+        const out = await withLoading('Preparing…', () => save(true));
+        await shareFile(out.blob, ctx.name);
+      } else if (r[0] === 'x') {
+        await opts.exports[+r.slice(1)].run();
+      } else if (r[0] === 'm') {
+        await opts.extraMenu[+r.slice(1)].run();
+      }
+    } catch (e) { console.error(e); toast('Failed: ' + (e.message || e)); }
+  };
+
+  // Bottom tool dock (WPS-style): panel of tools above a tab strip; tap the active tab to hide/show.
+  let ribbon = null;
+  if (opts.tabs) {
+    const names = Object.keys(opts.tabs);
+    const dock = h('<div class="dock"></div>');
+    const tabsEl = h(`<div class="ribbon-tabs"><button class="dock-toggle" title="Show / hide tools">${icon('chevron-down', 'sm')}</button>${names.map((n, i) => `<button class="${i ? '' : 'on'}" data-t="${esc(n)}">${esc(n)}</button>`).join('')}</div>`);
+    ribbon = h('<div class="ribbon"></div>');
+    dock.append(ribbon, tabsEl);
+    container.appendChild(dock);
+    let current = names[0];
+    const setOpen = (open) => {
+      dock.classList.toggle('collapsed', !open);
+      tabsEl.querySelector('.dock-toggle').innerHTML = icon(open ? 'chevron-down' : 'chevron-up', 'sm');
+    };
+    const show = (n) => {
+      current = n;
+      tabsEl.querySelectorAll('button[data-t]').forEach(b => b.classList.toggle('on', b.dataset.t === n));
+      ribbon.innerHTML = ''; opts.tabs[n](ribbon); ribbon.scrollLeft = 0;
+      setOpen(true);
+    };
+    tabsEl.querySelectorAll('button').forEach(b => b.onmousedown = (e) => e.preventDefault());
+    tabsEl.querySelectorAll('button[data-t]').forEach(b => b.onclick = () => {
+      if (b.dataset.t === current && !dock.classList.contains('collapsed')) setOpen(false); else show(b.dataset.t);
+    });
+    tabsEl.querySelector('.dock-toggle').onclick = () => setOpen(dock.classList.contains('collapsed'));
+    show(names[0]);
+  }
+
+  // Soft keyboard: give the writing area the room (hide tab strip + status bar, keep one tool row)
+  const baseH = { v: window.innerHeight };
+  const onResize = () => {
+    const vh = window.visualViewport ? window.visualViewport.height : window.innerHeight;
+    if (window.innerHeight > baseH.v) baseH.v = window.innerHeight;
+    const open = baseH.v - vh > 150 || (document.activeElement && container.contains(document.activeElement) && baseH.v - window.innerHeight > 150);
+    container.classList.toggle('kb-open', !!open);
+    if (open) setTimeout(() => {
+      const s = getSelection();
+      if (s.rangeCount && container.contains(s.anchorNode)) {
+        const r = s.getRangeAt(0).getBoundingClientRect(); const n = s.anchorNode.nodeType === 1 ? s.anchorNode : s.anchorNode.parentElement;
+        if (!r.height || r.bottom > vh - 60 || r.top < 60) n?.scrollIntoView({ block: 'center' });
+      } else document.activeElement?.scrollIntoView?.({ block: 'nearest' });
+    }, 120);
+  };
+  window.addEventListener('resize', onResize);
+  window.visualViewport?.addEventListener('resize', onResize);
+  return {
+    bar, ribbon, save, markDirty, status, showName,
+    isDirty: () => dirty, setDirty: (d) => { dirty = d; },
+    exportFile: async (blob, filename) => {
+      const r = await sheet(filename, [{ icon: 'download', label: 'Save to phone', value: 'save' }, { icon: 'share-2', label: 'Share', value: 'share' }]);
+      if (r === 'save') { const s = await saveToDevice(blob, filename); toast(`Saved to ${s.where}/${s.name}`); }
+      else if (r === 'share') await shareFile(blob, filename);
+    },
+    destroy() { clearTimeout(autosaveTimer); window.removeEventListener('resize', onResize); window.visualViewport?.removeEventListener('resize', onResize); },
+  };
+}
+
+/** Ribbon button helper. Prevents focus loss from editors (mousedown preventDefault). */
+export function tb(parent, { icon: ic, label, title, on, onClick, html, cls = '' }) {
+  const b = h(`<button class="tbtn ${on ? 'on' : ''} ${cls}" title="${esc(title || label || '')}">${html || ''}${ic ? icon(ic) : ''}${label ? `<span>${esc(label)}</span>` : ''}</button>`);
+  b.addEventListener('mousedown', e => e.preventDefault());
+  b.addEventListener('pointerdown', e => { if (e.pointerType === 'mouse') e.preventDefault(); });
+  b.onclick = onClick;
+  parent.appendChild(b);
+  return b;
+}
+export function sep(parent) { parent.appendChild(h('<div class="sep"></div>')); }
+export function sel(parent, options, value, onChange, width) {
+  const s = h(`<select ${width ? `style="width:${width}px"` : ''}>${options.map(o => { const [v, l] = Array.isArray(o) ? o : [o, o]; return `<option value="${esc(v)}" ${String(v) === String(value) ? 'selected' : ''}>${esc(l)}</option>`; }).join('')}</select>`);
+  s.onchange = () => onChange(s.value);
+  parent.appendChild(s);
+  return s;
+}

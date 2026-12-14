@@ -1,0 +1,430 @@
+import './styles.css';
+import { Capacitor } from '@capacitor/core';
+import { App } from '@capacitor/app';
+import { StatusBar, Style } from '@capacitor/status-bar';
+import { icon, h, esc, toast, sheet, confirm, prompt, closeTopOverlay, overlayStack, dialog, withLoading } from './core/ui.js';
+import { listRecent, removeRecent, patchRecent, getBlob, getSettings, setSetting, clearRecent, newId, upsertRecent, putBlob } from './core/store.js';
+import { pickFiles, ACCEPT, kindOf, KIND_LABEL, fmtDate, fmtSize, saveToDevice, shareFile, readUri, extOf, baseName, isNative, FileInfo } from './core/io.js';
+import { TEMPLATES } from './templates.js';
+import { initUpdater, checkForUpdate, APP_VERSION } from './core/updater.js';
+
+const app = document.getElementById('app');
+const state = { tab: 'home', homeTab: 'recent', filter: 'all', query: '', editor: null };
+
+/* ---------------- Theme ---------------- */
+export function applyTheme() {
+  const t = getSettings().theme;
+  const dark = t === 'dark' || (t === 'system' && matchMedia('(prefers-color-scheme: dark)').matches);
+  document.documentElement.classList.toggle('dark', dark);
+  if (isNative()) {
+    StatusBar.setStyle({ style: dark ? Style.Dark : Style.Light }).catch(() => {});
+    StatusBar.setBackgroundColor({ color: dark ? '#1C1D21' : '#FFFFFF' }).catch(() => {});
+  }
+}
+matchMedia('(prefers-color-scheme: dark)').addEventListener?.('change', applyTheme);
+
+/* ---------------- Helpers ---------------- */
+const KIND_NAME = { word: 'Document', excel: 'Spreadsheet', ppt: 'Presentation', pdf: 'PDF' };
+function ficon(kind, sm = true) { return `<div class="fticon ${kind} ${sm ? 'sm' : ''}">${KIND_LABEL[kind] || '?'}</div>`; }
+
+/* ---------------- Editors ---------------- */
+async function loadEditor(kind) {
+  if (kind === 'word') return import('./editors/word.js');
+  if (kind === 'excel') return import('./editors/excel.js');
+  if (kind === 'ppt') return import('./editors/ppt.js');
+  if (kind === 'pdf') return import('./editors/pdf.js');
+  throw new Error('Unsupported file type');
+}
+
+/** Open an editor. opts: { file: File, id, name, template } */
+export async function openEditor(kind, opts = {}) {
+  if (kind === 'image') { return (await import('./tools/pdftools.js')).runTool('img2pdf', { files: [opts.file] }); }
+  if (kind === 'unknown') { toast('This file type is not supported'); return; }
+  const mod = await withLoading('Opening…', () => loadEditor(kind));
+  const id = opts.id || newId();
+  const name = opts.name || (opts.file ? opts.file.name : `${KIND_NAME[kind]} ${new Date().toLocaleDateString([], { day: 'numeric', month: 'short' })}`);
+  app.innerHTML = '';
+  const container = h('<div class="editor"></div>');
+  app.appendChild(container);
+  const ctx = {
+    id, name, kind,
+    setName(n) { ctx.name = n; },
+    async persist(blob, ext) {
+      // keep the canonical file in app storage so it appears in Recents
+      if (!/\.[a-z0-9]+$/i.test(ctx.name) || extOf(ctx.name) !== ext) ctx.name = baseName(ctx.name) + '.' + ext;
+      await putBlob(id, blob);
+      upsertRecent({ id, name: ctx.name, kind, size: blob.size, updated: Date.now() });
+    },
+    close: () => closeEditor(),
+    openEditor,
+  };
+  try {
+    state.editor = await mod.mount(container, ctx, opts);
+  } catch (e) {
+    console.error(e);
+    toast('Could not open file: ' + (e.message || e));
+    renderShell();
+  }
+}
+
+async function closeEditor() {
+  const ed = state.editor;
+  if (ed?.isDirty?.()) {
+    const r = await dialog({ title: 'Save changes?', body: '<p>Your changes haven\'t been saved yet.</p>', buttons: [{ label: 'Discard', value: 'discard' }, { label: 'Cancel', value: null }, { label: 'Save', value: 'save', kind: 'primary' }] });
+    if (!r) return;
+    if (r === 'save') { try { await ed.save(); } catch (e) { toast('Save failed: ' + e.message); return; } }
+  }
+  ed?.destroy?.();
+  state.editor = null;
+  renderShell();
+}
+
+export async function openFile(file) {
+  const kind = kindOf(file.name);
+  if (kind === 'unknown') { toast('Unsupported file: ' + file.name); return; }
+  return openEditor(kind, { file, name: file.name });
+}
+
+async function openRecent(meta) {
+  const blob = await getBlob(meta.id);
+  if (!blob) { toast('File is no longer available'); removeRecent(meta.id); renderShell(); return; }
+  const file = new File([blob], meta.name, { type: blob.type });
+  return openEditor(meta.kind, { file, id: meta.id, name: meta.name });
+}
+
+/* ---------------- Shell (tabs) ---------------- */
+const NAV = [['home', 'house', 'Home'], ['files', 'folder', 'Files'], ['apps', 'layout-grid', 'Apps'], ['me', 'circle-user-round', 'Me']];
+function renderShell() {
+  if (state.tab === 'tools') state.tab = 'apps';
+  if (state.tab === 'settings') state.tab = 'me';
+  app.innerHTML = '';
+  const screen = h('<div class="screen"></div>');
+  app.appendChild(screen);
+  if (state.tab === 'home') renderHome(screen);
+  else if (state.tab === 'files') renderFiles(screen);
+  else if (state.tab === 'apps') renderTools(screen);
+  else if (state.tab === 'me') renderSettings(screen);
+  const nav = h(`<nav class="bottom-nav">${NAV.map(([t, ic, l]) => `<button data-t="${t}">${icon(ic)}<span>${l}</span></button>`).join('')}</nav>`);
+  nav.querySelectorAll('button').forEach(b => {
+    b.classList.toggle('on', b.dataset.t === state.tab);
+    b.onclick = () => { state.tab = b.dataset.t; renderShell(); };
+  });
+  app.appendChild(nav);
+  if (state.tab === 'home' || state.tab === 'files') {
+    const fab = h(`<button class="fab" aria-label="Create">${icon('plus')}</button>`);
+    fab.onclick = createMenu; app.appendChild(fab);
+  }
+}
+
+/** WPS-style "New" panel: big coloured circles, then quick PDF actions and templates. */
+function createMenu() {
+  return new Promise((resolve) => {
+    const el = h(`<div class="scrim"><div class="sheet new-panel"><div class="grab"></div>
+      <div class="np-title">New</div>
+      <div class="np-grid">
+        <button data-k="word">${ficon('word', false)}<span>Document</span></button>
+        <button data-k="excel">${ficon('excel', false)}<span>Spreadsheet</span></button>
+        <button data-k="ppt">${ficon('ppt', false)}<span>Presentation</span></button>
+        <button data-k="pdf">${ficon('pdf', false)}<span>PDF</span></button>
+      </div>
+      <div class="np-sub">Quick actions</div>
+      <div class="np-actions">
+        <button data-k="scan"><i style="background:#0FA968">${icon('scan-line')}</i>Scan to PDF</button>
+        <button data-k="img2pdf"><i style="background:#8B5CF6">${icon('images')}</i>Images to PDF</button>
+        <button data-k="open"><i style="background:#F5A524">${icon('folder-open')}</i>Open file</button>
+      </div>
+      <div class="np-sub">Templates</div>
+      <div class="tpl-row">${['word', 'excel', 'ppt'].flatMap(k => TEMPLATES[k].filter(t => t.id !== 'blank').slice(0, 3).map(t => tplThumb(k, t))).join('')}</div>
+    </div></div>`);
+    let remove;
+    const finish = async (k, b) => {
+      remove(); resolve(k);
+      if (!k) return;
+      if (k === 'tpl') { const t = TEMPLATES[b.dataset.k].find(x => x.id === b.dataset.t); return openEditor(b.dataset.k, { template: t, name: t.name }); }
+      if (k === 'open') { const [f] = await pickFiles(ACCEPT.any); if (f) openFile(f); return; }
+      if (k === 'img2pdf' || k === 'scan') return (await import('./tools/pdftools.js')).runTool('img2pdf', { camera: k === 'scan' });
+      if (k === 'pdf') return pdfMenu();
+      pickTemplate(k);
+    };
+    el.querySelectorAll('.np-grid button, .np-actions button').forEach(b => b.onclick = () => finish(b.dataset.k, b));
+    el.querySelectorAll('.tpl').forEach(b => b.onclick = () => finish('tpl', b));
+    el.onclick = (e) => { if (e.target === el) finish(null); };
+    document.getElementById('overlay-root').appendChild(el);
+    remove = (() => { const entry = { el, close: () => finish(null) }; overlayStack.push(entry); return () => { const i = overlayStack.indexOf(entry); if (i >= 0) overlayStack.splice(i, 1); el.remove(); }; })();
+  });
+}
+
+async function pdfMenu() {
+  const r = await sheet('PDF', [{ icon: 'folder-open', label: 'Open a PDF', value: 'open' }, { icon: 'images', label: 'Create PDF from images', value: 'img2pdf' }, { icon: 'scan-line', label: 'Scan with camera', value: 'scan' }, { icon: 'layout-grid', label: 'All PDF tools', value: 'tools' }]);
+  if (r === 'open') { const [f] = await pickFiles(ACCEPT.pdf); if (f) openFile(f); }
+  else if (r === 'img2pdf' || r === 'scan') (await import('./tools/pdftools.js')).runTool('img2pdf', { camera: r === 'scan' });
+  else if (r === 'tools') { state.tab = 'apps'; renderShell(); }
+}
+
+async function pickTemplate(kind) {
+  const list = TEMPLATES[kind];
+  const r = await sheet(`New ${KIND_NAME[kind].toLowerCase()}`, list.map(t => ({ icon: t.icon || 'file', label: t.name, value: t.id })));
+  if (!r) return;
+  const t = list.find(x => x.id === r);
+  openEditor(kind, { template: t, name: t.id === 'blank' ? undefined : t.name });
+}
+
+function tplThumb(kind, t) {
+  const wide = kind === 'ppt';
+  const bars = wide ? '<i class="h" style="margin:auto 0 4px"></i><i style="width:70%"></i>' : '<i class="h"></i><i></i><i></i><i style="width:80%"></i><i></i><i style="width:60%"></i>';
+  return `<button class="tpl" data-k="${kind}" data-t="${t.id}"><div class="thumb ${wide ? 'wide' : ''}" style="--accent:${t.color || 'var(--' + kind + ')'};${t.bg ? 'background:' + t.bg : ''}">${t.id === 'blank' ? `<div style="margin:auto;color:var(--muted)">${icon('plus')}</div>` : bars}</div><span>${esc(t.name)}</span></button>`;
+}
+
+const QUICK = [
+  ['pdftools', 'PDF Tools', 'file-text', '#E5383B'],
+  ['scan', 'Scan', 'scan-line', '#0FA968'],
+  ['pdf2word', 'PDF to Word', 'file-type', '#2F6BFF'],
+  ['merge', 'Merge PDF', 'combine', '#F2662B'],
+  ['img2pdf', 'Image to PDF', 'images', '#8B5CF6'],
+  ['sign', 'Sign', 'signature', '#0EA5B7'],
+  ['compress', 'Compress', 'minimize-2', '#14A35A'],
+  ['all', 'All apps', 'layout-grid', '#5B6475'],
+];
+
+async function runToolById(id) {
+  const mod = await import('./tools/pdftools.js');
+  if (id === 'scan') return mod.runTool('img2pdf', { camera: true });
+  if (id === 'sign') { const [f] = await pickFiles(ACCEPT.pdf); if (f) openEditor('pdf', { file: f, name: f.name, mode: 'sign' }); return; }
+  mod.runTool(id, {});
+}
+
+function topBar(title, extra = '') {
+  const author = getSettings().author;
+  const initial = (author || 'O').trim()[0].toUpperCase();
+  return `<div class="topbar" style="padding-top:calc(var(--safe-top) + 10px)">
+    <div class="tb-row"><button class="avatar" id="avatarBtn">${esc(initial)}</button><div class="tb-title">${esc(title)}</div>${extra}
+    <button class="icon-btn" id="themeBtn">${icon(document.documentElement.classList.contains('dark') ? 'sun' : 'moon')}</button></div>
+    <div class="searchbar">${icon('search', 'sm')}<input id="q" placeholder="Search documents" value="${esc(state.query)}"></div></div>`;
+}
+function bindTopBar(screen, onSearch) {
+  screen.querySelector('#themeBtn').onclick = () => {
+    const dark = document.documentElement.classList.contains('dark');
+    setSetting('theme', dark ? 'light' : 'dark'); applyTheme(); renderShell();
+  };
+  screen.querySelector('#avatarBtn').onclick = () => { state.tab = 'me'; renderShell(); };
+  const q = screen.querySelector('#q');
+  q.oninput = () => { state.query = q.value; onSearch(); };
+}
+
+function renderHome(screen) {
+  if (!['recent', 'star'].includes(state.homeTab)) state.homeTab = 'recent';
+  screen.innerHTML = `${topBar('OfficeMate')}
+    <div class="quick">${QUICK.map(([id, l, ic, c]) => `<button class="q-item" data-id="${id}"><i style="background:${c}">${icon(ic)}</i><span>${l}</span></button>`).join('')}</div>
+    <div class="home-tabs">
+      <button data-ht="recent" class="${state.homeTab === 'recent' ? 'on' : ''}">Recent</button>
+      <button data-ht="star" class="${state.homeTab === 'star' ? 'on' : ''}">Starred</button>
+      <span style="flex:1"></span>
+      <button class="filter-btn" id="filterBtn">${icon('list-filter', 'sm')}<span>${{ all: 'All', word: 'Docs', excel: 'Sheets', ppt: 'Slides', pdf: 'PDFs' }[state.filter] || 'All'}</span></button>
+    </div>
+    <div class="file-list" id="files"></div>`;
+  bindTopBar(screen, () => renderFileList(screen.querySelector('#files')));
+  screen.querySelectorAll('.q-item').forEach(b => b.onclick = () => {
+    const id = b.dataset.id;
+    if (id === 'all' || id === 'pdftools') { state.tab = 'apps'; renderShell(); return; }
+    runToolById(id);
+  });
+  screen.querySelectorAll('[data-ht]').forEach(b => b.onclick = () => { state.homeTab = b.dataset.ht; renderShell(); });
+  screen.querySelector('#filterBtn').onclick = async () => {
+    const r = await sheet('Show', [['all', 'All files', 'files'], ['word', 'Documents', 'file-text'], ['excel', 'Spreadsheets', 'sheet'], ['ppt', 'Presentations', 'presentation'], ['pdf', 'PDFs', 'file']].map(([v, l, ic]) => ({ value: v, label: l + (state.filter === v ? '  ✓' : ''), icon: ic })));
+    if (r) { state.filter = r; renderShell(); }
+  };
+  renderFileList(screen.querySelector('#files'), state.homeTab === 'star');
+}
+
+function renderFiles(screen) {
+  const all = listRecent();
+  const count = (k) => all.filter(f => f.kind === k).length;
+  const cats = [['word', 'Documents', 'file-text'], ['excel', 'Spreadsheets', 'sheet'], ['ppt', 'Presentations', 'presentation'], ['pdf', 'PDF', 'file']];
+  screen.innerHTML = `${topBar('Files')}
+    <div class="cat-grid">${cats.map(([k, l]) => `<button class="cat" data-k="${k}">${ficon(k, false)}<div><b>${l}</b><span>${count(k)} files</span></div></button>`).join('')}</div>
+    <div class="section-title">Locations</div>
+    <div class="list-group">
+      <button class="list-item" id="openPhone">${icon('smartphone')}<div class="grow">Phone storage<div class="sub">Browse and open a file from your phone</div></div>${icon('chevron-right', 'sm')}</button>
+      <button class="list-item" id="starred">${icon('star')}<div class="grow">Starred<div class="sub">${all.filter(f => f.starred).length} files</div></div>${icon('chevron-right', 'sm')}</button>
+      <div class="list-item">${icon('folder')}<div class="grow">Saved files<div class="sub">${isNative() ? 'Documents/OfficeMate' : 'Browser downloads'}</div></div></div>
+    </div>
+    <div class="section-title">${state.filter === 'all' ? 'All files' : { word: 'Documents', excel: 'Spreadsheets', ppt: 'Presentations', pdf: 'PDF' }[state.filter]}${state.filter !== 'all' ? '<button id="clrF">Show all</button>' : ''}</div>
+    <div class="file-list" id="files"></div>`;
+  bindTopBar(screen, () => renderFileList(screen.querySelector('#files')));
+  screen.querySelectorAll('.cat').forEach(b => b.onclick = () => { state.filter = state.filter === b.dataset.k ? 'all' : b.dataset.k; renderShell(); });
+  screen.querySelectorAll('.cat').forEach(b => b.classList.toggle('on', b.dataset.k === state.filter));
+  screen.querySelector('#clrF')?.addEventListener('click', () => { state.filter = 'all'; renderShell(); });
+  screen.querySelector('#openPhone').onclick = async () => { const [f] = await pickFiles(ACCEPT.any); if (f) openFile(f); };
+  screen.querySelector('#starred').onclick = () => { state.tab = 'home'; state.homeTab = 'star'; renderShell(); };
+  renderFileList(screen.querySelector('#files'));
+}
+
+function dayGroup(t) {
+  const d = new Date(t), now = new Date();
+  const days = Math.floor((new Date(now.toDateString()) - new Date(d.toDateString())) / 864e5);
+  return days <= 0 ? 'Today' : days === 1 ? 'Yesterday' : days < 7 ? 'This week' : days < 31 ? 'This month' : 'Earlier';
+}
+
+function renderFileList(el, starredOnly = false) {
+  if (!el) return;
+  let list = listRecent();
+  if (starredOnly || state.filter === 'star') list = list.filter(f => f.starred);
+  if (state.filter !== 'all' && state.filter !== 'star') list = list.filter(f => f.kind === state.filter);
+  if (state.query) list = list.filter(f => f.name.toLowerCase().includes(state.query.toLowerCase()));
+  if (!list.length) {
+    el.innerHTML = `<div class="empty"><div class="empty-art">${ficon('word', false)}${ficon('excel', false)}${ficon('pdf', false)}</div>
+      <b>${state.query ? 'No matching files' : starredOnly ? 'No starred files' : 'No recent files'}</b>
+      <div>${state.query ? 'Try another name.' : 'Tap + to create a document, or open one from your phone.'}</div>
+      ${state.query ? '' : '<button class="btn primary" id="emptyOpen" style="margin-top:14px">Open a file</button>'}</div>`;
+    el.querySelector('#emptyOpen')?.addEventListener('click', async () => { const [f] = await pickFiles(ACCEPT.any); if (f) openFile(f); });
+    return;
+  }
+  el.innerHTML = '';
+  let lastGroup = null;
+  list.forEach(f => {
+    const g = dayGroup(f.updated || f.opened);
+    if (g !== lastGroup) { el.appendChild(h(`<div class="group-h">${g}</div>`)); lastGroup = g; }
+    const row = h(`<div class="file-row">${ficon(f.kind)}<div class="meta"><div class="name">${esc(f.name)}</div>
+      <div class="sub">${fmtDate(f.updated || f.opened)} · ${fmtSize(f.size)}</div></div>
+      <button class="icon-btn starb ${f.starred ? 'starred' : ''}">${icon('star', 'sm')}</button>
+      <button class="icon-btn more">${icon('ellipsis-vertical', 'sm')}</button></div>`);
+    row.onclick = (e) => { if (!e.target.closest('.icon-btn')) openRecent(f); };
+    row.querySelector('.more').onclick = () => fileMenu(f);
+    row.querySelector('.starb').onclick = () => { patchRecent(f.id, { starred: !f.starred }); renderShell(); };
+    el.appendChild(row);
+  });
+}
+
+async function fileMenu(f) {
+  const r = await sheet(f.name, [
+    { icon: 'folder-open', label: 'Open', value: 'open' },
+    { icon: 'download', label: 'Save to device', value: 'save' },
+    { icon: 'share-2', label: 'Share', value: 'share' },
+    { icon: 'pencil', label: 'Rename', value: 'rename' },
+    { icon: 'copy', label: 'Make a copy', value: 'copy' },
+    { icon: 'star', label: f.starred ? 'Remove star' : 'Star', value: 'star' },
+    '-',
+    { icon: 'trash-2', label: 'Remove from OfficeMate', value: 'del', danger: true },
+  ]);
+  if (!r) return;
+  const blob = r !== 'open' && r !== 'rename' && r !== 'star' && r !== 'del' ? await getBlob(f.id) : null;
+  try {
+    if (r === 'open') openRecent(f);
+    else if (r === 'save') { const s = await saveToDevice(blob, f.name); toast(`Saved to ${s.where}/${s.name}`); }
+    else if (r === 'share') await shareFile(blob, f.name);
+    else if (r === 'rename') {
+      const n = await prompt('Rename', baseName(f.name));
+      if (n) { patchRecent(f.id, { name: n.trim() + '.' + extOf(f.name) }); renderShell(); }
+    } else if (r === 'copy') {
+      const id = newId(); await putBlob(id, blob);
+      upsertRecent({ ...f, id, name: baseName(f.name) + ' (copy).' + extOf(f.name), updated: Date.now(), starred: false });
+      renderShell();
+    } else if (r === 'star') { patchRecent(f.id, { starred: !f.starred }); renderShell(); }
+    else if (r === 'del') {
+      if (await confirm('Remove file?', `"${f.name}" will be removed from OfficeMate. Copies you saved to your phone are not affected.`, 'Remove', true)) { await removeRecent(f.id); renderShell(); }
+    }
+  } catch (e) { toast('Failed: ' + e.message); }
+}
+
+/* ---------------- Tools tab ---------------- */
+export const TOOL_LIST = [
+  ['merge', 'Merge PDF', 'combine', '#D93025'],
+  ['split', 'Split PDF', 'scissors', '#E8710A'],
+  ['img2pdf', 'Images to PDF', 'images', '#8E44AD'],
+  ['scan', 'Scan to PDF', 'scan-line', '#0B8043'],
+  ['rotate', 'Rotate pages', 'rotate-cw', '#1A73E8'],
+  ['delete', 'Delete pages', 'file-minus', '#C5221F'],
+  ['reorder', 'Reorder pages', 'arrow-down-up', '#12807C'],
+  ['extract', 'Extract pages', 'file-output', '#B06000'],
+  ['watermark', 'Watermark', 'stamp', '#5E35B1'],
+  ['pagenum', 'Page numbers', 'list-ordered', '#3949AB'],
+  ['compress', 'Compress PDF', 'minimize-2', '#00897B'],
+  ['pdf2img', 'PDF to images', 'image', '#AD1457'],
+  ['pdf2word', 'PDF to Word', 'file-text', '#2B579A'],
+  ['office2pdf', 'Office to PDF', 'file-type', '#C43E1C'],
+  ['sign', 'Sign PDF', 'signature', '#37474F'],
+  ['meta', 'Edit info', 'info', '#546E7A'],
+];
+const TOOL_GROUPS = [
+  ['PDF editing', ['merge', 'split', 'rotate', 'delete', 'reorder', 'extract', 'sign', 'watermark', 'pagenum', 'meta']],
+  ['Convert', ['pdf2word', 'office2pdf', 'pdf2img', 'img2pdf', 'scan', 'compress']],
+];
+function renderTools(screen) {
+  const byId = Object.fromEntries(TOOL_LIST.map(t => [t[0], t]));
+  screen.innerHTML = `<div class="topbar" style="padding-top:calc(var(--safe-top) + 10px)"><div class="tb-row"><div class="tb-title" style="font-size:22px">Apps</div></div>
+    <div class="hint" style="margin:2px 0 4px">Everything runs on your phone. Files never leave your device.</div></div>
+    <div class="apps-banner"><div><b>Create</b><span>New document, sheet or slides</span></div><button class="btn" id="newBtn">${icon('plus', 'sm')} New</button></div>
+    ${TOOL_GROUPS.map(([g, ids]) => `<div class="section-title">${g}</div><div class="tools-grid">${ids.map(id => { const [, l, ic, c] = byId[id]; return `<button class="tool" data-id="${id}"><div class="ti" style="background:${c}">${icon(ic)}</div><span>${l}</span></button>`; }).join('')}</div>`).join('')}
+    <div style="height:90px"></div>`;
+  screen.querySelector('#newBtn').onclick = createMenu;
+  screen.querySelectorAll('.tool').forEach(b => b.onclick = () => runToolById(b.dataset.id));
+}
+
+/* ---------------- Settings ---------------- */
+function renderSettings(screen) {
+  const s = getSettings();
+  const all = listRecent();
+  screen.innerHTML = `<div class="me-card" style="padding-top:calc(var(--safe-top) + 22px)">
+      <button class="avatar big" id="meAvatar">${esc((s.author || 'O').trim()[0].toUpperCase())}</button>
+      <div style="flex:1;min-width:0"><div class="me-name">${esc(s.author || 'Set your name')}</div><div class="me-sub">Offline office · no account needed</div></div>
+    </div>
+    <div class="me-stats">${[['word', 'Docs'], ['excel', 'Sheets'], ['ppt', 'Slides'], ['pdf', 'PDFs']].map(([k, l]) => `<div><b>${all.filter(f => f.kind === k).length}</b><span>${l}</span></div>`).join('')}</div>
+    <div class="section-title">Appearance</div>
+    <div class="list-group"><div class="list-item">${icon('palette')}<div class="grow">Theme</div>
+      <div class="seg">${[['light', 'Light'], ['dark', 'Dark'], ['system', 'Auto']].map(([v, l]) => `<button data-th="${v}" class="${s.theme === v ? 'on' : ''}">${l}</button>`).join('')}</div></div></div>
+    <div class="section-title">Editing</div>
+    <div class="list-group">
+      <button class="list-item" id="author">${icon('user')}<div class="grow">Author name<div class="sub">${esc(s.author || 'Not set')}</div></div></button>
+      <div class="list-item">${icon('save')}<div class="grow">Auto-save<div class="sub">Save changes inside the app every few seconds</div></div><button class="switch ${s.autosave ? 'on' : ''}" data-sw="autosave"></button></div>
+      <div class="list-item">${icon('file')}<div class="grow">Page view for documents<div class="sub">On tablets. Phones always open in reflow view; switch under Layout</div></div><button class="switch ${s.pageView ? 'on' : ''}" data-sw="pageView"></button></div>
+      <div class="list-item">${icon('spell-check')}<div class="grow">Spell check</div><button class="switch ${s.spell ? 'on' : ''}" data-sw="spell"></button></div>
+    </div>
+    <div class="section-title">Storage</div>
+    <div class="list-group">
+      <div class="list-item">${icon('folder')}<div class="grow">Saved files location<div class="sub">${isNative() ? 'Documents/OfficeMate' : 'Browser downloads'}</div></div></div>
+      <button class="list-item" id="clear" style="color:#D93025">${icon('trash-2')}<div class="grow">Clear recent files</div></button>
+    </div>
+    <div class="section-title">About</div>
+    <div class="list-group">
+      <div class="list-item">${icon('info')}<div class="grow">OfficeMate<div class="sub">Version ${APP_VERSION} · Word, Excel, PowerPoint & PDF</div></div></div>
+      <button class="list-item" id="updBtn">${icon('refresh-cw')}<div class="grow">Check for updates<div class="sub">Updates download automatically when you're online</div></div>${icon('chevron-right', 'sm')}</button>
+      <div class="list-item">${icon('shield-check')}<div class="grow">Privacy<div class="sub">Works fully offline. No account, no uploads, no tracking.</div></div></div>
+    </div><div style="height:90px"></div>`;
+  screen.querySelectorAll('[data-th]').forEach(b => b.onclick = () => { setSetting('theme', b.dataset.th); applyTheme(); renderShell(); });
+  screen.querySelectorAll('[data-sw]').forEach(b => b.onclick = () => { setSetting(b.dataset.sw, !getSettings()[b.dataset.sw]); renderShell(); });
+  screen.querySelector('#updBtn').onclick = () => checkForUpdate(true);
+  screen.querySelector('#meAvatar').onclick = () => screen.querySelector('#author').click();
+  screen.querySelector('#author').onclick = async () => { const n = await prompt('Author name', s.author, { placeholder: 'Your name' }); if (n != null) { setSetting('author', n.trim()); renderShell(); } };
+  screen.querySelector('#clear').onclick = async () => { if (await confirm('Clear recent files?', 'All files stored inside OfficeMate will be removed. Files saved to your phone are kept.', 'Clear', true)) { await clearRecent(); toast('Cleared'); } };
+}
+
+/* ---------------- Android integration ---------------- */
+async function handleIncoming(url) {
+  if (!url || !/^(content|file):/.test(url)) return;
+  try {
+    const f = await withLoading('Opening…', () => readUri(url));
+    if (state.editor) { state.editor.destroy?.(); state.editor = null; }
+    openFile(f);
+  } catch (e) { toast('Could not open file: ' + e.message); }
+}
+
+if (Capacitor.isNativePlatform()) {
+  App.addListener('backButton', async () => {
+    if (closeTopOverlay()) return;
+    if (state.editor) { if (state.editor.onBack?.()) return; closeEditor(); return; }
+    if (state.tab !== 'home') { state.tab = 'home'; renderShell(); return; }
+    App.exitApp();
+  });
+  App.addListener('appUrlOpen', (e) => handleIncoming(e.url));
+  App.getLaunchUrl().then(r => r?.url && handleIncoming(r.url)).catch(() => {});
+  FileInfo.addListener('shared', (e) => handleIncoming(e.uri)).catch?.(() => {});
+  FileInfo.takeShared().then(r => r?.uri && handleIncoming(r.uri)).catch(() => {});
+}
+window.addEventListener('keydown', (e) => { if (e.key === 'Escape' && overlayStack.length) closeTopOverlay(); });
+
+// Expose for tools module
+window.__om = { openEditor, openFile, renderShell };
+
+applyTheme();
+renderShell();
+initUpdater({ canRestart: () => !state.editor }).catch(e => console.warn('updater', e));

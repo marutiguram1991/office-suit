@@ -1,0 +1,7 @@
+<?xml version='1.0' encoding='utf-8'?>
+<resources>
+    <string name="app_name">OfficeMate</string>
+    <string name="title_activity_main">OfficeMate</string>
+    <string name="package_name">com.officemate.app</string>
+    <string name="custom_url_scheme">com.officemate.app</string>
+</resources>
