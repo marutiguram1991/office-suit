@@ -36,3 +36,11 @@ including Download, WhatsApp and Documents folders, and to save edits back to th
 original file. The Storage Access Framework cannot provide a list of all documents across
 these folders or write back to files opened from other apps, so broad file access is
 required for the core functionality."
+
+## Graphics (in docs/store/)
+- App icon: `icon-512.png` (512×512)
+- Feature graphic: `feature-graphic-1024x500.png`
+- Phone screenshots: `screenshot-1.png` … `screenshot-6.png` (1080×1920)
+
+Note: mention Google Drive / OneDrive in the description only after the client IDs are built
+into the app (src/cloud-config.js); until then the app shows "coming soon" for them.

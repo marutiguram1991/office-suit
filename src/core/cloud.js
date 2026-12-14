@@ -31,6 +31,9 @@ export function clientId(p) {
   try { const o = JSON.parse(localStorage.getItem('om.cloud.ids') || '{}'); if (o[p]) return o[p]; } catch { /* ignore */ }
   return CLOUD_IDS[p] || '';
 }
+/** True when the ID ships inside the app (cloud-config.js): users then just tap Sign in. */
+export const builtIn = (p) => !!CLOUD_IDS[p];
+export const pickerBuiltIn = () => !!(GOOGLE.apiKey && GOOGLE.projectNumber);
 export function setClientId(p, id) {
   const o = JSON.parse(localStorage.getItem('om.cloud.ids') || '{}'); o[p] = (id || '').trim(); localStorage.setItem('om.cloud.ids', JSON.stringify(o));
 }

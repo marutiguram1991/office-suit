@@ -6,7 +6,9 @@ import { icon, h, esc, toast, sheet, confirm, prompt, closeTopOverlay, overlaySt
 import { listRecent, removeRecent, patchRecent, getBlob, getSettings, setSetting, clearRecent, newId, upsertRecent, putBlob } from './core/store.js';
 import { pickFiles, ACCEPT, kindOf, KIND_LABEL, fmtDate, fmtSize, saveToDevice, shareFile, readUri, extOf, baseName, isNative, FileInfo, writeToPath } from './core/io.js';
 import { TEMPLATES } from './templates.js';
-import { initUpdater, checkForUpdate, APP_VERSION } from './core/updater.js';
+import { initUpdater, checkForUpdate, APP_VERSION, isPlayBuild } from './core/updater.js';
+let PLAY = false; isPlayBuild().then(v => { PLAY = v; });
+const PRIVACY_URL = 'https://marutiguram1991.github.io/office-suit/privacy-policy.html';
 import * as Phone from './core/devicefiles.js';
 import * as Cloud from './core/cloud.js';
 import { UPDATE_BASE } from './update-config.js';
@@ -369,7 +371,10 @@ function renderPhoneList(el) {
   }
   if (!c.granted) {
     el.innerHTML = card('See all documents on this phone', 'Allow OfficeMate to read your files. Word, Excel, PowerPoint and PDF files from Downloads, WhatsApp and other folders will then appear here and stay up to date by themselves.<br><br><small>On the next screen, turn on <b>Allow access to manage all files</b>, then come back.</small>', 'Allow access', 'pAllow');
-    el.querySelector('#pAllow').onclick = async () => { await Phone.requestAccess(); };
+    el.querySelector('#pAllow').onclick = async () => {
+      const ok = await dialog({ title: 'Allow access to your files', body: '<p>OfficeMate needs <b>All files access</b> to find your Word, Excel, PowerPoint and PDF documents in every folder (Downloads, WhatsApp, Documents…) and to save your edits back to the same file.</p><p>Your files stay on this phone. OfficeMate does not upload or share them unless you choose to.</p>', buttons: [{ label: 'Not now', value: null }, { label: 'Continue', value: true, kind: 'primary' }] });
+      if (ok) await Phone.requestAccess();
+    };
     return;
   }
   let list = c.files;
@@ -421,10 +426,16 @@ function renderCloud(screen, p) {
   const el = screen.querySelector('#cList');
   const card = (title, text, btns) => { el.innerHTML = `<div class="empty"><div class="empty-art">${ficon('excel', false)}</div><b>${title}</b><div>${text}</div><div style="display:flex;gap:10px;justify-content:center;flex-wrap:wrap;margin-top:14px">${btns.map(([id, l, k]) => `<button class="btn ${k || ''}" id="${id}">${l}</button>`).join('')}</div></div>`; };
   if (!acct) {
-    const id = Cloud.clientId(p);
-    card(`Connect ${P.name}`, `Sign in once. Your ${p === 'google' ? 'Google Sheets and Excel files in Google Drive' : 'Excel files in OneDrive'} then show here; open one, edit it, and every save goes back to ${P.short} automatically.${id ? '' : '<br><br><small>Setup needed first: an app ID from ' + (p === 'google' ? 'Google Cloud Console' : 'Microsoft Azure') + '.</small>'}`,
-      [['cConnect', 'Sign in', 'primary'], ['cSetup', id ? 'App ID…' : 'Enter app ID']]);
-    el.querySelector('#cSetup').onclick = async () => { const v = await prompt(`${P.name} app (client) ID`, Cloud.clientId(p), { placeholder: p === 'google' ? '1234…apps.googleusercontent.com' : '00000000-0000-0000-0000-000000000000' }); if (v != null) { Cloud.setClientId(p, v); renderShell(); } };
+    const id = Cloud.clientId(p), dev = !Cloud.builtIn(p) && !PLAY;
+    const what = p === 'google' ? 'Google Sheets and Excel files in Google Drive' : 'Excel files in OneDrive';
+    if (!id) {
+      if (!dev) { card(`${P.name}`, `${P.name} sync is coming soon in an update.`, []); return; }
+      card(`Connect ${P.name}`, `Sign in once. Your ${what} then show here.<br><br><small>Setup needed first: an app ID from ${p === 'google' ? 'Google Cloud Console' : 'Microsoft Azure'}.</small>`, [['cConnect', 'Sign in', 'primary'], ['cSetup', 'Enter app ID']]);
+    } else card(`Connect ${P.name}`, `Sign in once. Your ${what} then show here; open one, edit it, and every save goes back to ${P.short} automatically.<br><br><small>OfficeMate only opens the files you choose. Your sign-in stays on this phone. <a href="#" id="cPriv">Privacy policy</a></small>`,
+      dev ? [['cConnect', 'Sign in', 'primary'], ['cSetup', 'App ID…']] : [['cConnect', `Sign in with ${p === 'google' ? 'Google' : 'Microsoft'}`, 'primary']]);
+    el.querySelector('#cPriv')?.addEventListener('click', (e) => { e.preventDefault(); window.open(PRIVACY_URL, '_system'); });
+    const setup = el.querySelector('#cSetup');
+    if (setup) setup.onclick = async () => { const v = await prompt(`${P.name} app (client) ID`, Cloud.clientId(p), { placeholder: p === 'google' ? '1234…apps.googleusercontent.com' : '00000000-0000-0000-0000-000000000000' }); if (v != null) { Cloud.setClientId(p, v); renderShell(); } };
     el.querySelector('#cConnect').onclick = async () => {
       if (!Cloud.clientId(p)) return toast('Enter the app ID first');
       if (!(await Cloud.canSignIn())) return dialog({ title: 'New app version needed', body: '<p>Signing in needs OfficeMate 1.6 (APK). Install it from the download link, then try again.</p>', buttons: [{ label: 'Later', value: null }, { label: 'Download', value: true, kind: 'primary' }] }).then(async r => { if (r) { try { const j = await (await fetch(UPDATE_BASE + 'latest.json?t=' + Date.now())).json(); window.open(j.apk.url, '_system'); } catch { toast('No internet connection'); } } });
@@ -443,7 +454,8 @@ function renderCloud(screen, p) {
           const f = await Cloud.pickGoogleSheet(); if (!f) return;
           const file = await withLoading('Opening from Google…', () => Cloud.download('google', f)); delete cloudCache.google; openFile(file);
         } catch (e) {
-          if (e.message === 'NO_PICKER_KEYS') { const k = Cloud.googlePickerKeys(); const o = await form('Google Picker setup', [{ key: 'apiKey', label: 'API key', value: k.apiKey }, { key: 'projectNumber', label: 'Project number', value: k.projectNumber }], 'Save'); if (o) Cloud.setGooglePickerKeys(o.apiKey, o.projectNumber); }
+          if (e.message === 'NO_PICKER_KEYS' && (PLAY || Cloud.pickerBuiltIn())) toast('Choosing from Google Drive is coming soon');
+          else if (e.message === 'NO_PICKER_KEYS') { const k = Cloud.googlePickerKeys(); const o = await form('Google Picker setup', [{ key: 'apiKey', label: 'API key', value: k.apiKey }, { key: 'projectNumber', label: 'Project number', value: k.projectNumber }], 'Save'); if (o) Cloud.setGooglePickerKeys(o.apiKey, o.projectNumber); }
           else toast('Could not open Google Drive: ' + e.message);
         }
       };
@@ -471,7 +483,7 @@ function renderCloud(screen, p) {
   screen.querySelector('#cq').oninput = (e) => { state.cq = e.target.value; draw(); };
   screen.querySelector('#cRefresh').onclick = () => load(true);
   screen.querySelector('#cMore').onclick = async () => {
-    const r = await sheet(acct.email || P.name, [{ icon: 'refresh-cw', label: 'Refresh', value: 'r' }, { icon: 'key-round', label: 'App ID…', value: 'id' }, '-', { icon: 'log-out', label: 'Sign out', value: 'out', danger: true }]);
+    const r = await sheet(acct.email || P.name, [{ icon: 'refresh-cw', label: 'Refresh', value: 'r' }, ...(!Cloud.builtIn(p) && !PLAY ? [{ icon: 'key-round', label: 'App ID…', value: 'id' }] : []), '-', { icon: 'log-out', label: 'Sign out', value: 'out', danger: true }]);
     if (r === 'r') load(true);
     else if (r === 'id') { const v = await prompt(`${P.name} app (client) ID`, Cloud.clientId(p)); if (v != null) Cloud.setClientId(p, v); }
     else if (r === 'out' && await confirm('Sign out?', `${P.name} files you opened stay in OfficeMate, but stop syncing.`, 'Sign out', true)) { Cloud.signOut(p); delete cloudCache[p]; renderShell(); }
@@ -575,11 +587,12 @@ function renderSettings(screen) {
     <div class="list-group">
       <div class="list-item">${icon('info')}<div class="grow">OfficeMate<div class="sub">Version ${APP_VERSION} · Word, Excel, PowerPoint & PDF</div></div></div>
       <button class="list-item" id="updBtn">${icon('refresh-cw')}<div class="grow">Check for updates<div class="sub">Updates download automatically when you're online</div></div>${icon('chevron-right', 'sm')}</button>
-      <div class="list-item">${icon('shield-check')}<div class="grow">Privacy<div class="sub">Works fully offline. No account, no uploads, no tracking.</div></div></div>
+      <button class="list-item" id="privBtn">${icon('shield-check')}<div class="grow">Privacy policy<div class="sub">Works offline. No ads, no tracking. Files go to Google/OneDrive only when you connect them.</div></div>${icon('chevron-right', 'sm')}</button>
     </div><div style="height:90px"></div>`;
   screen.querySelectorAll('[data-th]').forEach(b => b.onclick = () => { setSetting('theme', b.dataset.th); applyTheme(); renderShell(); });
   screen.querySelectorAll('[data-sw]').forEach(b => b.onclick = () => { setSetting(b.dataset.sw, !getSettings()[b.dataset.sw]); renderShell(); });
   screen.querySelector('#updBtn').onclick = () => checkForUpdate(true);
+  screen.querySelector('#privBtn').onclick = () => window.open(PRIVACY_URL, '_system');
   screen.querySelector('#meAvatar').onclick = () => screen.querySelector('#author').click();
   screen.querySelector('#author').onclick = async () => { const n = await prompt('Author name', s.author, { placeholder: 'Your name' }); if (n != null) { setSetting('author', n.trim()); renderShell(); } };
   screen.querySelector('#clear').onclick = async () => { if (await confirm('Clear recent files?', 'All files stored inside OfficeMate will be removed. Files saved to your phone are kept.', 'Clear', true)) { await clearRecent(); toast('Cleared'); } };
