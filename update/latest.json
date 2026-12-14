@@ -1,8 +1,8 @@
 {
-  "version": "1.6.2",
-  "dir": "v1.6.2",
-  "notes": "Privacy policy link, file-access explanation, simpler cloud sign-in",
-  "date": "2026-12-14T13:07:23.271Z",
+  "version": "1.6.3",
+  "dir": "v1.6.3",
+  "notes": "Status bar no longer overlaps text while scrolling",
+  "date": "2026-12-14T14:53:20.273Z",
   "apk": {
     "version": "1.6.0",
     "url": "https://github.com/Marutiguram1991/office-suit/raw/main/apk/OfficeMate.apk"

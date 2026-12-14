@@ -134,6 +134,8 @@ function renderShell() {
   app.innerHTML = '';
   const screen = h('<div class="screen"></div>');
   app.appendChild(screen);
+  document.body.classList.remove('scrolled');
+  screen.addEventListener('scroll', () => document.body.classList.toggle('scrolled', screen.scrollTop > 8), { passive: true });
   if (state.tab === 'home') renderHome(screen);
   else if (state.tab === 'files' && state.cloud) renderCloud(screen, state.cloud);
   else if (state.tab === 'files') renderFiles(screen);

@@ -508,3 +508,8 @@ table.grid td.fh.on::after { content: '⧩'; color: #fff; background: var(--acce
 .flt-list label { display: flex; gap: 8px; align-items: center; padding: 7px 0; border-bottom: 1px solid var(--border); }
 .flt-list label:last-child { border-bottom: 0; } .flt-list span { flex: 1; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; } .flt-list small { color: var(--muted); }
 .icon-btn.spin svg { animation: spin 1s linear infinite; }
+
+/* Keep scrolled content from showing through the status bar (edge-to-edge phones) */
+body::after { content: ''; position: fixed; left: 0; right: 0; top: 0; height: var(--safe-top); background: var(--surface); box-shadow: 0 1px 0 var(--surface-2); z-index: 50; pointer-events: none; opacity: 0; transition: opacity .15s; }
+body.scrolled::after { opacity: 1; }
+body.scrolled:has(.editor)::after { opacity: 0; }
