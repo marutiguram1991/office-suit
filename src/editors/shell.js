@@ -3,7 +3,7 @@ import { icon, h, esc, prompt, sheet, toast, withLoading } from '../core/ui.js';
 import { saveToDevice, shareFile, baseName, extOf } from '../core/io.js';
 import { getSettings } from '../core/store.js';
 
-const ACCENT = { word: 'var(--word)', excel: 'var(--excel)', ppt: 'var(--ppt)', pdf: 'var(--pdf)' };
+const ACCENT = { word: 'var(--word)', excel: 'var(--excel)', ppt: 'var(--ppt)', pdf: 'var(--pdf)', image: 'var(--image)' };
 
 /**
  * opts: { kind, ctx, tabs: {name: renderFn(ribbonEl)}, actions: [extra appbar buttons html], undo, redo,
@@ -13,7 +13,7 @@ export function createShell(container, opts) {
   const { ctx, kind } = opts;
   container.style.setProperty('--accent', ACCENT[kind]);
   let dirty = false, autosaveTimer = null;
-  const LBL = { word: 'W', excel: 'S', ppt: 'P', pdf: 'PDF' };
+  const LBL = { word: 'W', excel: 'S', ppt: 'P', pdf: 'PDF', image: 'IMG' };
   const bar = h(`<div class="appbar editor-bar">
     <button class="icon-btn" data-a="back">${icon('chevron-left')}</button>
     <div class="fticon xs ${kind}">${LBL[kind] || ''}</div>

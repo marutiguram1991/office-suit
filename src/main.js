@@ -24,7 +24,7 @@ export function applyTheme() {
 matchMedia('(prefers-color-scheme: dark)').addEventListener?.('change', applyTheme);
 
 /* ---------------- Helpers ---------------- */
-const KIND_NAME = { word: 'Document', excel: 'Spreadsheet', ppt: 'Presentation', pdf: 'PDF' };
+const KIND_NAME = { word: 'Document', excel: 'Spreadsheet', ppt: 'Presentation', pdf: 'PDF', image: 'Photo' };
 function ficon(kind, sm = true) { return `<div class="fticon ${kind} ${sm ? 'sm' : ''}">${KIND_LABEL[kind] || '?'}</div>`; }
 
 /* ---------------- Editors ---------------- */
@@ -33,12 +33,12 @@ async function loadEditor(kind) {
   if (kind === 'excel') return import('./editors/excel.js');
   if (kind === 'ppt') return import('./editors/ppt.js');
   if (kind === 'pdf') return import('./editors/pdf.js');
+  if (kind === 'image') return import('./editors/image.js');
   throw new Error('Unsupported file type');
 }
 
 /** Open an editor. opts: { file: File, id, name, template } */
 export async function openEditor(kind, opts = {}) {
-  if (kind === 'image') { return (await import('./tools/pdftools.js')).runTool('img2pdf', { files: [opts.file] }); }
   if (kind === 'unknown') { toast('This file type is not supported'); return; }
   const mod = await withLoading('Opening…', () => loadEditor(kind));
   const id = opts.id || newId();
@@ -80,7 +80,8 @@ async function closeEditor() {
 }
 
 export async function openFile(file) {
-  const kind = kindOf(file.name);
+  let kind = kindOf(file.name);
+  if (kind === 'unknown' && file.type?.startsWith('image/')) kind = 'image';
   if (kind === 'unknown') { toast('Unsupported file: ' + file.name); return; }
   return openEditor(kind, { file, name: file.name });
 }
@@ -130,7 +131,8 @@ function createMenu() {
       <div class="np-sub">Quick actions</div>
       <div class="np-actions">
         <button data-k="scan"><i style="background:#0FA968">${icon('scan-line')}</i>Scan to PDF</button>
-        <button data-k="img2pdf"><i style="background:#8B5CF6">${icon('images')}</i>Images to PDF</button>
+        <button data-k="imgedit"><i style="background:#8B5CF6">${icon('image')}</i>Edit photo</button>
+        <button data-k="img2pdf"><i style="background:#D946EF">${icon('images')}</i>Images to PDF</button>
         <button data-k="open"><i style="background:#F5A524">${icon('folder-open')}</i>Open file</button>
       </div>
       <div class="np-sub">Templates</div>
@@ -142,6 +144,7 @@ function createMenu() {
       if (!k) return;
       if (k === 'tpl') { const t = TEMPLATES[b.dataset.k].find(x => x.id === b.dataset.t); return openEditor(b.dataset.k, { template: t, name: t.name }); }
       if (k === 'open') { const [f] = await pickFiles(ACCEPT.any); if (f) openFile(f); return; }
+      if (k === 'imgedit') return editPhoto();
       if (k === 'img2pdf' || k === 'scan') return (await import('./tools/pdftools.js')).runTool('img2pdf', { camera: k === 'scan' });
       if (k === 'pdf') return pdfMenu();
       pickTemplate(k);
@@ -177,16 +180,26 @@ function tplThumb(kind, t) {
 
 const QUICK = [
   ['pdftools', 'PDF Tools', 'file-text', '#E5383B'],
+  ['imgedit', 'Edit Photo', 'image', '#8B5CF6'],
   ['scan', 'Scan', 'scan-line', '#0FA968'],
   ['pdf2word', 'PDF to Word', 'file-type', '#2F6BFF'],
   ['merge', 'Merge PDF', 'combine', '#F2662B'],
-  ['img2pdf', 'Image to PDF', 'images', '#8B5CF6'],
+  ['img2pdf', 'Image to PDF', 'images', '#D946EF'],
   ['sign', 'Sign', 'signature', '#0EA5B7'],
-  ['compress', 'Compress', 'minimize-2', '#14A35A'],
   ['all', 'All apps', 'layout-grid', '#5B6475'],
 ];
 
+async function editPhoto() {
+  const src = await sheet('Edit photo', [{ icon: 'images', label: 'Choose from gallery', value: 'gallery' }, { icon: 'camera', label: 'Take a photo', value: 'camera' }]);
+  if (!src) return;
+  let f;
+  if (src === 'camera') f = await new Promise(res => { const i = document.createElement('input'); i.type = 'file'; i.accept = 'image/*'; i.capture = 'environment'; i.onchange = () => res(i.files[0]); i.click(); });
+  else [f] = await pickFiles(ACCEPT.image);
+  if (f) openEditor('image', { file: f, name: f.name && !/^image\.(jpe?g|png)$/i.test(f.name) ? f.name : `Photo ${new Date().toLocaleDateString([], { day: 'numeric', month: 'short' })}.jpg` });
+}
+
 async function runToolById(id) {
+  if (id === 'imgedit') return editPhoto();
   const mod = await import('./tools/pdftools.js');
   if (id === 'scan') return mod.runTool('img2pdf', { camera: true });
   if (id === 'sign') { const [f] = await pickFiles(ACCEPT.pdf); if (f) openEditor('pdf', { file: f, name: f.name, mode: 'sign' }); return; }
@@ -219,7 +232,7 @@ function renderHome(screen) {
       <button data-ht="recent" class="${state.homeTab === 'recent' ? 'on' : ''}">Recent</button>
       <button data-ht="star" class="${state.homeTab === 'star' ? 'on' : ''}">Starred</button>
       <span style="flex:1"></span>
-      <button class="filter-btn" id="filterBtn">${icon('list-filter', 'sm')}<span>${{ all: 'All', word: 'Docs', excel: 'Sheets', ppt: 'Slides', pdf: 'PDFs' }[state.filter] || 'All'}</span></button>
+      <button class="filter-btn" id="filterBtn">${icon('list-filter', 'sm')}<span>${{ all: 'All', word: 'Docs', excel: 'Sheets', ppt: 'Slides', pdf: 'PDFs', image: 'Photos' }[state.filter] || 'All'}</span></button>
     </div>
     <div class="file-list" id="files"></div>`;
   bindTopBar(screen, () => renderFileList(screen.querySelector('#files')));
@@ -230,7 +243,7 @@ function renderHome(screen) {
   });
   screen.querySelectorAll('[data-ht]').forEach(b => b.onclick = () => { state.homeTab = b.dataset.ht; renderShell(); });
   screen.querySelector('#filterBtn').onclick = async () => {
-    const r = await sheet('Show', [['all', 'All files', 'files'], ['word', 'Documents', 'file-text'], ['excel', 'Spreadsheets', 'sheet'], ['ppt', 'Presentations', 'presentation'], ['pdf', 'PDFs', 'file']].map(([v, l, ic]) => ({ value: v, label: l + (state.filter === v ? '  ✓' : ''), icon: ic })));
+    const r = await sheet('Show', [['all', 'All files', 'files'], ['word', 'Documents', 'file-text'], ['excel', 'Spreadsheets', 'sheet'], ['ppt', 'Presentations', 'presentation'], ['pdf', 'PDFs', 'file'], ['image', 'Photos', 'image']].map(([v, l, ic]) => ({ value: v, label: l + (state.filter === v ? '  ✓' : ''), icon: ic })));
     if (r) { state.filter = r; renderShell(); }
   };
   renderFileList(screen.querySelector('#files'), state.homeTab === 'star');
@@ -239,7 +252,7 @@ function renderHome(screen) {
 function renderFiles(screen) {
   const all = listRecent();
   const count = (k) => all.filter(f => f.kind === k).length;
-  const cats = [['word', 'Documents', 'file-text'], ['excel', 'Spreadsheets', 'sheet'], ['ppt', 'Presentations', 'presentation'], ['pdf', 'PDF', 'file']];
+  const cats = [['word', 'Documents', 'file-text'], ['excel', 'Spreadsheets', 'sheet'], ['ppt', 'Presentations', 'presentation'], ['pdf', 'PDF', 'file'], ['image', 'Photos', 'image']];
   screen.innerHTML = `${topBar('Files')}
     <div class="cat-grid">${cats.map(([k, l]) => `<button class="cat" data-k="${k}">${ficon(k, false)}<div><b>${l}</b><span>${count(k)} files</span></div></button>`).join('')}</div>
     <div class="section-title">Locations</div>
@@ -248,7 +261,7 @@ function renderFiles(screen) {
       <button class="list-item" id="starred">${icon('star')}<div class="grow">Starred<div class="sub">${all.filter(f => f.starred).length} files</div></div>${icon('chevron-right', 'sm')}</button>
       <div class="list-item">${icon('folder')}<div class="grow">Saved files<div class="sub">${isNative() ? 'Documents/OfficeMate' : 'Browser downloads'}</div></div></div>
     </div>
-    <div class="section-title">${state.filter === 'all' ? 'All files' : { word: 'Documents', excel: 'Spreadsheets', ppt: 'Presentations', pdf: 'PDF' }[state.filter]}${state.filter !== 'all' ? '<button id="clrF">Show all</button>' : ''}</div>
+    <div class="section-title">${state.filter === 'all' ? 'All files' : { word: 'Documents', excel: 'Spreadsheets', ppt: 'Presentations', pdf: 'PDF', image: 'Photos' }[state.filter]}${state.filter !== 'all' ? '<button id="clrF">Show all</button>' : ''}</div>
     <div class="file-list" id="files"></div>`;
   bindTopBar(screen, () => renderFileList(screen.querySelector('#files')));
   screen.querySelectorAll('.cat').forEach(b => b.onclick = () => { state.filter = state.filter === b.dataset.k ? 'all' : b.dataset.k; renderShell(); });
@@ -328,6 +341,7 @@ async function fileMenu(f) {
 
 /* ---------------- Tools tab ---------------- */
 export const TOOL_LIST = [
+  ['imgedit', 'Edit photo', 'image', '#8B5CF6'],
   ['merge', 'Merge PDF', 'combine', '#D93025'],
   ['split', 'Split PDF', 'scissors', '#E8710A'],
   ['img2pdf', 'Images to PDF', 'images', '#8E44AD'],
@@ -346,8 +360,9 @@ export const TOOL_LIST = [
   ['meta', 'Edit info', 'info', '#546E7A'],
 ];
 const TOOL_GROUPS = [
+  ['Photos', ['imgedit', 'img2pdf', 'scan', 'pdf2img']],
   ['PDF editing', ['merge', 'split', 'rotate', 'delete', 'reorder', 'extract', 'sign', 'watermark', 'pagenum', 'meta']],
-  ['Convert', ['pdf2word', 'office2pdf', 'pdf2img', 'img2pdf', 'scan', 'compress']],
+  ['Convert', ['pdf2word', 'office2pdf', 'compress']],
 ];
 function renderTools(screen) {
   const byId = Object.fromEntries(TOOL_LIST.map(t => [t[0], t]));
@@ -368,7 +383,7 @@ function renderSettings(screen) {
       <button class="avatar big" id="meAvatar">${esc((s.author || 'O').trim()[0].toUpperCase())}</button>
       <div style="flex:1;min-width:0"><div class="me-name">${esc(s.author || 'Set your name')}</div><div class="me-sub">Offline office · no account needed</div></div>
     </div>
-    <div class="me-stats">${[['word', 'Docs'], ['excel', 'Sheets'], ['ppt', 'Slides'], ['pdf', 'PDFs']].map(([k, l]) => `<div><b>${all.filter(f => f.kind === k).length}</b><span>${l}</span></div>`).join('')}</div>
+    <div class="me-stats">${[['word', 'Docs'], ['excel', 'Sheets'], ['ppt', 'Slides'], ['pdf', 'PDFs'], ['image', 'Photos']].map(([k, l]) => `<div><b>${all.filter(f => f.kind === k).length}</b><span>${l}</span></div>`).join('')}</div>
     <div class="section-title">Appearance</div>
     <div class="list-group"><div class="list-item">${icon('palette')}<div class="grow">Theme</div>
       <div class="seg">${[['light', 'Light'], ['dark', 'Dark'], ['system', 'Auto']].map(([v, l]) => `<button data-th="${v}" class="${s.theme === v ? 'on' : ''}">${l}</button>`).join('')}</div></div></div>

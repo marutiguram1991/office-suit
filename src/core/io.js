@@ -21,7 +21,7 @@ export const ACCEPT = {
   ppt: '.pptx,application/vnd.openxmlformats-officedocument.presentationml.presentation',
   pdf: '.pdf,application/pdf',
   image: 'image/*',
-  any: '.docx,.txt,.html,.md,.xlsx,.xls,.xlsm,.csv,.ods,.tsv,.pptx,.pdf,application/pdf,application/vnd.openxmlformats-officedocument.wordprocessingml.document,application/vnd.openxmlformats-officedocument.spreadsheetml.sheet,application/vnd.openxmlformats-officedocument.presentationml.presentation,text/csv,text/plain',
+  any: 'image/*,.docx,.txt,.html,.md,.xlsx,.xls,.xlsm,.csv,.ods,.tsv,.pptx,.pdf,application/pdf,application/vnd.openxmlformats-officedocument.wordprocessingml.document,application/vnd.openxmlformats-officedocument.spreadsheetml.sheet,application/vnd.openxmlformats-officedocument.presentationml.presentation,text/csv,text/plain',
 };
 
 export function extOf(name = '') {
