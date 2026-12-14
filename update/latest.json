@@ -1,6 +1,10 @@
 {
-  "version": "1.4.0",
-  "dir": "v1.4.0",
-  "notes": "Excel मोठं update: Borders, Merge & Center, formula keypad + function सूचना, Conditional formatting, Dropdown list (data validation), column/row hide + ओढून आकार बदल + pinch zoom, 60+ नवीन formulas (FILTER, SORT, UNIQUE, XLOOKUP, AVERAGEIFS, MAXIFS, SUBTOTAL, DATEDIF, EOMONTH…), checkbox filter, 14 chart प्रकार, Print/PDF setup (landscape, fit to page). Excel file उघडताना bold/font/borders आता टिकतात.",
-  "date": "2026-12-14T10:19:57.056Z"
+  "version": "1.5.0",
+  "dir": "v1.5.0",
+  "notes": "नवीन: 'On phone' — फोनमधले सगळे Word, Excel, PowerPoint, PDF (Download, WhatsApp, Documents) आपोआप दिसतात आणि app उघडल्यावर स्वतः update होतात. यासाठी एकदा नवीन APK (1.5.0) install करावं लागेल.",
+  "date": "2026-12-14T11:00:00.425Z",
+  "apk": {
+    "version": "1.5.0",
+    "url": "https://github.com/Marutiguram1991/office-suit/raw/main/apk/OfficeMate.apk"
+  }
 }

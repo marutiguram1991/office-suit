@@ -9,6 +9,7 @@ public class MainActivity extends BridgeActivity {
     @Override
     public void onCreate(Bundle savedInstanceState) {
         registerPlugin(FileInfoPlugin.class);
+        registerPlugin(com.officemate.app.files.DeviceFilesPlugin.class);
         super.onCreate(savedInstanceState);
         FileInfoPlugin.pendingShared = FileInfoPlugin.sharedUri(getIntent());
     }

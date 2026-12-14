@@ -7,6 +7,8 @@ import { listRecent, removeRecent, patchRecent, getBlob, getSettings, setSetting
 import { pickFiles, ACCEPT, kindOf, KIND_LABEL, fmtDate, fmtSize, saveToDevice, shareFile, readUri, extOf, baseName, isNative, FileInfo } from './core/io.js';
 import { TEMPLATES } from './templates.js';
 import { initUpdater, checkForUpdate, APP_VERSION } from './core/updater.js';
+import * as Phone from './core/devicefiles.js';
+import { UPDATE_BASE } from './update-config.js';
 
 const app = document.getElementById('app');
 const state = { tab: 'home', homeTab: 'recent', filter: 'all', query: '', editor: null };
@@ -225,17 +227,18 @@ function bindTopBar(screen, onSearch) {
 }
 
 function renderHome(screen) {
-  if (!['recent', 'star'].includes(state.homeTab)) state.homeTab = 'recent';
+  if (!['recent', 'star', 'phone'].includes(state.homeTab)) state.homeTab = 'recent';
   screen.innerHTML = `${topBar('OfficeMate')}
     <div class="quick">${QUICK.map(([id, l, ic, c]) => `<button class="q-item" data-id="${id}"><i style="background:${c}">${icon(ic)}</i><span>${l}</span></button>`).join('')}</div>
     <div class="home-tabs">
       <button data-ht="recent" class="${state.homeTab === 'recent' ? 'on' : ''}">Recent</button>
       <button data-ht="star" class="${state.homeTab === 'star' ? 'on' : ''}">Starred</button>
+      <button data-ht="phone" class="${state.homeTab === 'phone' ? 'on' : ''}">On phone</button>
       <span style="flex:1"></span>
       <button class="filter-btn" id="filterBtn">${icon('list-filter', 'sm')}<span>${{ all: 'All', word: 'Docs', excel: 'Sheets', ppt: 'Slides', pdf: 'PDFs', image: 'Photos' }[state.filter] || 'All'}</span></button>
     </div>
     <div class="file-list" id="files"></div>`;
-  bindTopBar(screen, () => renderFileList(screen.querySelector('#files')));
+  bindTopBar(screen, () => state.homeTab === 'phone' ? renderPhoneList(screen.querySelector('#files')) : renderFileList(screen.querySelector('#files')));
   screen.querySelectorAll('.q-item').forEach(b => b.onclick = () => {
     const id = b.dataset.id;
     if (id === 'all' || id === 'pdftools') { state.tab = 'apps'; renderShell(); return; }
@@ -246,7 +249,8 @@ function renderHome(screen) {
     const r = await sheet('Show', [['all', 'All files', 'files'], ['word', 'Documents', 'file-text'], ['excel', 'Spreadsheets', 'sheet'], ['ppt', 'Presentations', 'presentation'], ['pdf', 'PDFs', 'file'], ['image', 'Photos', 'image']].map(([v, l, ic]) => ({ value: v, label: l + (state.filter === v ? '  ✓' : ''), icon: ic })));
     if (r) { state.filter = r; renderShell(); }
   };
-  renderFileList(screen.querySelector('#files'), state.homeTab === 'star');
+  if (state.homeTab === 'phone') { renderPhoneList(screen.querySelector('#files')); Phone.refresh(false); }
+  else renderFileList(screen.querySelector('#files'), state.homeTab === 'star');
 }
 
 function renderFiles(screen) {
@@ -254,10 +258,11 @@ function renderFiles(screen) {
   const count = (k) => all.filter(f => f.kind === k).length;
   const cats = [['word', 'Documents', 'file-text'], ['excel', 'Spreadsheets', 'sheet'], ['ppt', 'Presentations', 'presentation'], ['pdf', 'PDF', 'file'], ['image', 'Photos', 'image']];
   screen.innerHTML = `${topBar('Files')}
-    <div class="cat-grid">${cats.map(([k, l]) => `<button class="cat" data-k="${k}">${ficon(k, false)}<div><b>${l}</b><span>${count(k)} files</span></div></button>`).join('')}</div>
+    <div class="cat-grid">${cats.map(([k, l]) => `<button class="cat" data-k="${k}">${ficon(k, false)}<div><b>${l}</b><span>${count(k) + phoneCount(k)} files</span></div></button>`).join('')}</div>
     <div class="section-title">Locations</div>
     <div class="list-group">
-      <button class="list-item" id="openPhone">${icon('smartphone')}<div class="grow">Phone storage<div class="sub">Browse and open a file from your phone</div></div>${icon('chevron-right', 'sm')}</button>
+      <button class="list-item" id="phoneDocs">${icon('smartphone')}<div class="grow">On this phone<div class="sub">${phoneSub()}</div></div>${icon('chevron-right', 'sm')}</button>
+      <button class="list-item" id="openPhone">${icon('folder-open')}<div class="grow">Pick a file…<div class="sub">Open a file with the Android file picker</div></div>${icon('chevron-right', 'sm')}</button>
       <button class="list-item" id="starred">${icon('star')}<div class="grow">Starred<div class="sub">${all.filter(f => f.starred).length} files</div></div>${icon('chevron-right', 'sm')}</button>
       <div class="list-item">${icon('folder')}<div class="grow">Saved files<div class="sub">${isNative() ? 'Documents/OfficeMate' : 'Browser downloads'}</div></div></div>
     </div>
@@ -269,6 +274,7 @@ function renderFiles(screen) {
   screen.querySelector('#clrF')?.addEventListener('click', () => { state.filter = 'all'; renderShell(); });
   screen.querySelector('#openPhone').onclick = async () => { const [f] = await pickFiles(ACCEPT.any); if (f) openFile(f); };
   screen.querySelector('#starred').onclick = () => { state.tab = 'home'; state.homeTab = 'star'; renderShell(); };
+  screen.querySelector('#phoneDocs').onclick = () => { state.tab = 'home'; state.homeTab = 'phone'; renderShell(); };
   renderFileList(screen.querySelector('#files'));
 }
 
@@ -307,6 +313,69 @@ function renderFileList(el, starredOnly = false) {
     el.appendChild(row);
   });
 }
+
+/* ---------------- Phone files (auto-synced) ---------------- */
+const phoneCount = (k) => { const c = Phone.cached(); return c.granted ? c.files.filter(f => f.kind === k).length : 0; };
+function phoneSub() {
+  const sup = Phone.support(), c = Phone.cached();
+  if (sup === 'web') return 'Available in the Android app';
+  if (sup === 'old-apk') return 'Needs the new app version';
+  return c.granted ? `${c.files.length} documents · updates automatically` : 'Tap to show all documents on your phone';
+}
+let phoneShown = 300;
+function renderPhoneList(el) {
+  if (!el) return;
+  const sup = Phone.support(), c = Phone.cached();
+  const card = (title, text, btn, id) => `<div class="empty"><div class="empty-art">${ficon('word', false)}${ficon('excel', false)}${ficon('pdf', false)}</div><b>${title}</b><div>${text}</div>${btn ? `<button class="btn primary" id="${id}" style="margin-top:14px">${btn}</button>` : ''}</div>`;
+  if (sup === 'web') { el.innerHTML = card('Phone files', 'In the Android app, every document on your phone shows up here automatically.', 'Open a file', 'pOpen'); el.querySelector('#pOpen').onclick = async () => { const [f] = await pickFiles(ACCEPT.any); if (f) openFile(f); }; return; }
+  if (sup === 'old-apk') {
+    el.innerHTML = card('Install the new app version', 'To show all documents on your phone automatically, OfficeMate needs a one-time app update (APK). Your files and settings are kept.', 'Download new version', 'pApk');
+    el.querySelector('#pApk').onclick = async () => {
+      try { const j = await (await fetch(UPDATE_BASE + 'latest.json?t=' + Date.now(), { cache: 'no-store' })).json(); if (j.apk?.url) window.open(j.apk.url, '_system'); else toast('Not available yet'); } catch { toast('No internet connection'); }
+    };
+    return;
+  }
+  if (!c.granted) {
+    el.innerHTML = card('See all documents on this phone', 'Allow OfficeMate to read your files. Word, Excel, PowerPoint and PDF files from Downloads, WhatsApp and other folders will then appear here and stay up to date by themselves.<br><br><small>On the next screen, turn on <b>Allow access to manage all files</b>, then come back.</small>', 'Allow access', 'pAllow');
+    el.querySelector('#pAllow').onclick = async () => { await Phone.requestAccess(); };
+    return;
+  }
+  let list = c.files;
+  if (state.filter !== 'all' && state.filter !== 'star') list = list.filter(f => f.kind === state.filter);
+  if (state.query) { const q = state.query.toLowerCase(); list = list.filter(f => f.name.toLowerCase().includes(q)); }
+  el.innerHTML = '';
+  const head = h(`<div class="group-h" style="display:flex;align-items:center;gap:8px"><span style="flex:1">${list.length} documents on this phone</span><button class="icon-btn" id="pRescan" title="Refresh">${icon('refresh-cw', 'sm')}</button></div>`);
+  head.querySelector('#pRescan').onclick = async (e) => { e.currentTarget.classList.add('spin'); await Phone.refresh(true); toast('Phone files updated'); };
+  el.appendChild(head);
+  if (!list.length) { el.appendChild(h(`<div class="empty"><b>${state.query ? 'No matching files' : 'No documents found'}</b></div>`)); return; }
+  let lastGroup = null;
+  list.slice(0, phoneShown).forEach(f => {
+    const g = dayGroup(f.mtime);
+    if (g !== lastGroup) { el.appendChild(h(`<div class="group-h">${g}</div>`)); lastGroup = g; }
+    const row = h(`<div class="file-row">${ficon(f.kind)}<div class="meta"><div class="name">${esc(f.name)}</div>
+      <div class="sub">${esc(Phone.folderLabel(f.folder))} · ${fmtDate(f.mtime)} · ${fmtSize(f.size)}</div></div>
+      <button class="icon-btn more">${icon('ellipsis-vertical', 'sm')}</button></div>`);
+    row.onclick = (e) => { if (!e.target.closest('.icon-btn')) openPhoneFile(f); };
+    row.querySelector('.more').onclick = async () => {
+      const r = await sheet(f.name, [{ icon: 'folder-open', label: 'Open', value: 'open' }, { icon: 'share-2', label: 'Share', value: 'share' }, { icon: 'info', label: `${Phone.folderLabel(f.folder)} · ${fmtSize(f.size)}`, value: 'info' }]);
+      if (r === 'open') openPhoneFile(f);
+      else if (r === 'share') { try { const file = await Phone.readDeviceFile(f); await shareFile(file, f.name); } catch (e) { toast('Failed: ' + e.message); } }
+      else if (r === 'info') toast(f.path);
+    };
+    el.appendChild(row);
+  });
+  if (list.length > phoneShown) { const more = h(`<button class="btn" style="margin:12px auto;display:block">Show more (${list.length - phoneShown})</button>`); more.onclick = () => { phoneShown += 300; renderPhoneList(el); }; el.appendChild(more); }
+}
+async function openPhoneFile(f) {
+  try { const file = await withLoading('Opening…', () => Phone.readDeviceFile(f)); openFile(file); }
+  catch (e) { toast('Could not open: ' + e.message); Phone.refresh(true); }
+}
+Phone.onChange(() => {
+  if (state.editor) return;
+  const el = document.querySelector('#files');
+  if (state.tab === 'home' && state.homeTab === 'phone' && el) renderPhoneList(el);
+  else if (state.tab === 'files') { const sub = document.querySelector('#phoneDocs .sub'); if (sub) sub.innerHTML = phoneSub(); }
+});
 
 async function fileMenu(f) {
   const r = await sheet(f.name, [
@@ -443,3 +512,4 @@ window.__om = { openEditor, openFile, renderShell };
 applyTheme();
 renderShell();
 initUpdater({ canRestart: () => !state.editor }).catch(e => console.warn('updater', e));
+Phone.startAutoSync();
