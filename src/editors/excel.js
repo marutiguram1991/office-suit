@@ -1878,7 +1878,7 @@ export async function mount(container, ctx, opts) {
   else shell.setDirty(true);
 
   return {
-    save: () => { commitEdit(); return shell.save(); }, isDirty: shell.isDirty,
+    save: (silent) => { commitEdit(); return shell.save(silent); }, isDirty: shell.isDirty,
     onBack: () => { if (editing) { cancelEdit(); return true; } if (rangeMode) { toggleRange(); return true; } return false; },
     destroy() { shell.destroy(); document.removeEventListener('keydown', onKey); document.removeEventListener('selectionchange', onSel); document.removeEventListener('pointerdown', onDocDown, true); boxRO.disconnect(); },
   };

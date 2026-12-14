@@ -344,7 +344,7 @@ export async function mount(container, ctx, opts) {
   if (opts.mode === 'sign') { shell.bar.querySelector('[data-a=draw]').click(); setTool('sign'); }
 
   return {
-    save: () => shell.save(), isDirty: shell.isDirty,
+    save: (silent) => shell.save(silent), isDirty: shell.isDirty,
     onBack: () => { if (searchHost.firstChild) { searchHost.innerHTML = ''; clearHits(); return true; } if (annBar.style.display !== 'none') { annBar.style.display = 'none'; zoomBar.style.display = ''; setTool('hand'); return true; } return false; },
     destroy() { shell.destroy(); io?.disconnect(); ro.disconnect(); doc.destroy(); },
   };

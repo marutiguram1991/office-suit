@@ -1,8 +1,8 @@
 {
-  "version": "1.5.0",
-  "dir": "v1.5.0",
-  "notes": "नवीन: 'On phone' — फोनमधले सगळे Word, Excel, PowerPoint, PDF (Download, WhatsApp, Documents) आपोआप दिसतात आणि app उघडल्यावर स्वतः update होतात. यासाठी एकदा नवीन APK (1.5.0) install करावं लागेल.",
-  "date": "2026-12-14T11:00:00.425Z",
+  "version": "1.5.1",
+  "dir": "v1.5.1",
+  "notes": "Auto-save: 'On phone' मधून उघडलेली file edit केली की काही सेकंदांत मूळ file मध्येच आपोआप save होते. Back दाबल्यावर किंवा app minimize केल्यावरही save होते (विचारत नाही). Settings → 'Save to the original file' ने बंद/चालू करता येतं.",
+  "date": "2026-12-14T11:07:06.919Z",
   "apk": {
     "version": "1.5.0",
     "url": "https://github.com/Marutiguram1991/office-suit/raw/main/apk/OfficeMate.apk"

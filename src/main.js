@@ -4,7 +4,7 @@ import { App } from '@capacitor/app';
 import { StatusBar, Style } from '@capacitor/status-bar';
 import { icon, h, esc, toast, sheet, confirm, prompt, closeTopOverlay, overlayStack, dialog, withLoading } from './core/ui.js';
 import { listRecent, removeRecent, patchRecent, getBlob, getSettings, setSetting, clearRecent, newId, upsertRecent, putBlob } from './core/store.js';
-import { pickFiles, ACCEPT, kindOf, KIND_LABEL, fmtDate, fmtSize, saveToDevice, shareFile, readUri, extOf, baseName, isNative, FileInfo } from './core/io.js';
+import { pickFiles, ACCEPT, kindOf, KIND_LABEL, fmtDate, fmtSize, saveToDevice, shareFile, readUri, extOf, baseName, isNative, FileInfo, writeToPath } from './core/io.js';
 import { TEMPLATES } from './templates.js';
 import { initUpdater, checkForUpdate, APP_VERSION } from './core/updater.js';
 import * as Phone from './core/devicefiles.js';
@@ -50,12 +50,22 @@ export async function openEditor(kind, opts = {}) {
   app.appendChild(container);
   const ctx = {
     id, name, kind,
+    devicePath: opts.devicePath || opts.file?.devicePath || null, // the original file on the phone, kept in sync
     setName(n) { ctx.name = n; },
     async persist(blob, ext) {
       // keep the canonical file in app storage so it appears in Recents
       if (!/\.[a-z0-9]+$/i.test(ctx.name) || extOf(ctx.name) !== ext) ctx.name = baseName(ctx.name) + '.' + ext;
       await putBlob(id, blob);
-      upsertRecent({ id, name: ctx.name, kind, size: blob.size, updated: Date.now() });
+      let where = 'app';
+      if (ctx.devicePath && isNative() && getSettings().saveOriginal !== false) {
+        // also write the changes into the phone's own copy; a converted format (.doc → .docx, .csv → .xlsx) goes next to it
+        let path = ctx.devicePath;
+        if (extOf(path) !== ext) path = path.replace(/\.[^./]+$/, '') + '.' + ext;
+        try { await writeToPath(blob, path); ctx.devicePath = path; where = 'phone'; }
+        catch (e) { console.warn('write back', e); if (!ctx.warned) { ctx.warned = true; toast('Could not update the file on your phone — saved inside OfficeMate'); } }
+      }
+      upsertRecent({ id, name: ctx.name, kind, size: blob.size, updated: Date.now(), devicePath: ctx.devicePath || undefined });
+      return where;
     },
     close: () => closeEditor(),
     openEditor,
@@ -71,7 +81,9 @@ export async function openEditor(kind, opts = {}) {
 
 async function closeEditor() {
   const ed = state.editor;
-  if (ed?.isDirty?.()) {
+  if (ed?.isDirty?.() && getSettings().autosave) {
+    try { await withLoading('Saving…', () => ed.save(true)); } catch (e) { toast('Save failed: ' + e.message); return; }
+  } else if (ed?.isDirty?.()) {
     const r = await dialog({ title: 'Save changes?', body: '<p>Your changes haven\'t been saved yet.</p>', buttons: [{ label: 'Discard', value: 'discard' }, { label: 'Cancel', value: null }, { label: 'Save', value: 'save', kind: 'primary' }] });
     if (!r) return;
     if (r === 'save') { try { await ed.save(); } catch (e) { toast('Save failed: ' + e.message); return; } }
@@ -85,14 +97,15 @@ export async function openFile(file) {
   let kind = kindOf(file.name);
   if (kind === 'unknown' && file.type?.startsWith('image/')) kind = 'image';
   if (kind === 'unknown') { toast('Unsupported file: ' + file.name); return; }
-  return openEditor(kind, { file, name: file.name });
+  const same = file.devicePath && listRecent().find(r => r.devicePath === file.devicePath);
+  return openEditor(kind, { file, name: file.name, id: same?.id, devicePath: file.devicePath });
 }
 
 async function openRecent(meta) {
   const blob = await getBlob(meta.id);
   if (!blob) { toast('File is no longer available'); removeRecent(meta.id); renderShell(); return; }
   const file = new File([blob], meta.name, { type: blob.type });
-  return openEditor(meta.kind, { file, id: meta.id, name: meta.name });
+  return openEditor(meta.kind, { file, id: meta.id, name: meta.name, devicePath: meta.devicePath });
 }
 
 /* ---------------- Shell (tabs) ---------------- */
@@ -459,7 +472,8 @@ function renderSettings(screen) {
     <div class="section-title">Editing</div>
     <div class="list-group">
       <button class="list-item" id="author">${icon('user')}<div class="grow">Author name<div class="sub">${esc(s.author || 'Not set')}</div></div></button>
-      <div class="list-item">${icon('save')}<div class="grow">Auto-save<div class="sub">Save changes inside the app every few seconds</div></div><button class="switch ${s.autosave ? 'on' : ''}" data-sw="autosave"></button></div>
+      <div class="list-item">${icon('save')}<div class="grow">Auto-save<div class="sub">Save changes automatically a few seconds after you edit</div></div><button class="switch ${s.autosave ? 'on' : ''}" data-sw="autosave"></button></div>
+      <div class="list-item">${icon('smartphone')}<div class="grow">Save to the original file<div class="sub">Files opened from your phone are updated in place as you edit</div></div><button class="switch ${s.saveOriginal !== false ? 'on' : ''}" data-sw="saveOriginal"></button></div>
       <div class="list-item">${icon('file')}<div class="grow">Page view for documents<div class="sub">On tablets. Phones always open in reflow view; switch under Layout</div></div><button class="switch ${s.pageView ? 'on' : ''}" data-sw="pageView"></button></div>
       <div class="list-item">${icon('spell-check')}<div class="grow">Spell check</div><button class="switch ${s.spell ? 'on' : ''}" data-sw="spell"></button></div>
     </div>
@@ -500,6 +514,7 @@ if (Capacitor.isNativePlatform()) {
     App.exitApp();
   });
   App.addListener('appUrlOpen', (e) => handleIncoming(e.url));
+  App.addListener('pause', () => { const ed = state.editor; if (ed?.isDirty?.() && getSettings().autosave) ed.save(true).catch(() => {}); });
   App.getLaunchUrl().then(r => r?.url && handleIncoming(r.url)).catch(() => {});
   FileInfo.addListener('shared', (e) => handleIncoming(e.uri)).catch?.(() => {});
   FileInfo.takeShared().then(r => r?.uri && handleIncoming(r.uri)).catch(() => {});

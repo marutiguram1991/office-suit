@@ -41,10 +41,10 @@ export function createShell(container, opts) {
   async function save(silent = false) {
     if (!opts.build) return;
     const { blob, ext } = await opts.build();
-    await ctx.persist(blob, ext);
+    const where = await ctx.persist(blob, ext);
     showName();
-    dirty = false; status(silent ? 'Auto-saved' : 'Saved');
-    if (!silent) toast('Saved in OfficeMate');
+    dirty = false; status(where === 'phone' ? (silent ? 'Auto-saved to phone' : 'Saved to phone') : silent ? 'Auto-saved' : 'Saved');
+    if (!silent) toast(where === 'phone' ? 'Saved — the file on your phone is updated' : 'Saved in OfficeMate');
     return { blob, ext };
   }
   function markDirty() {

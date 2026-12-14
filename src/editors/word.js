@@ -361,7 +361,7 @@ export async function mount(container, ctx, opts) {
   setTimeout(() => { if (!opts.file) { page.focus(); } }, 100);
 
   return {
-    save: () => shell.save(), isDirty: shell.isDirty,
+    save: (silent) => shell.save(silent), isDirty: shell.isDirty,
     onBack: () => { if (findHost.firstChild) { findHost.querySelector('[data-a=close]').click(); return true; } if (readMode && opts.file) { toggleRead(); return true; } return false; },
     destroy() { shell.destroy(); ro.disconnect(); resizeObs.disconnect(); document.removeEventListener('selectionchange', saveSel); },
   };

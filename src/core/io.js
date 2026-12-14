@@ -100,6 +100,12 @@ export async function saveToDevice(blob, filename) {
   }
 }
 
+/** Overwrite a file on the phone by its absolute path (a document opened from "On phone"). */
+export async function writeToPath(blob, path) {
+  const data = await blobToBase64(blob);
+  await Filesystem.writeFile({ path: 'file://' + path, data });
+}
+
 /** Share a file through the Android share sheet (or Web Share / download). */
 export async function shareFile(blob, filename) {
   filename = safeName(filename);

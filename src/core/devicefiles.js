@@ -64,7 +64,9 @@ export async function readDeviceFile(f) {
   const res = await fetch(Capacitor.convertFileSrc('file://' + f.path));
   if (!res.ok) throw new Error('HTTP ' + res.status);
   const blob = await res.blob();
-  return new File([blob], f.name, { type: blob.type, lastModified: f.mtime });
+  const file = new File([blob], f.name, { type: blob.type, lastModified: f.mtime });
+  file.devicePath = f.path;
+  return file;
 }
 
 /** Friendly folder label: "Download", "WhatsApp", "Documents/Office"… */
