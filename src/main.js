@@ -1,3 +1,4 @@
+import '@fontsource-variable/inter';
 import './styles.css';
 import './themes.css';
 import { Capacitor } from '@capacitor/core';
@@ -21,11 +22,11 @@ const state = { tab: 'home', homeTab: 'recent', filter: 'all', sort: 'recent', q
 export function applyTheme() {
   const t = getSettings().theme;
   const dark = t === 'dark' || (t === 'system' && matchMedia('(prefers-color-scheme: dark)').matches);
-  const ui = getSettings().uiStyle === 'glass' ? 'glass' : 'material';
+  const us = getSettings().uiStyle, ui = us === 'glass' || us === 'material' ? us : 'modern';
   const root = document.documentElement;
   root.classList.toggle('dark', dark);
-  root.classList.toggle('ui-glass', ui === 'glass'); root.classList.toggle('ui-material', ui === 'material');
-  const bar = ui === 'glass' ? (dark ? '#10121E' : '#E3E8FB') : (dark ? '#111318' : '#F7F6FD');
+  root.classList.toggle('ui-glass', ui === 'glass'); root.classList.toggle('ui-material', ui === 'material'); root.classList.toggle('ui-modern', ui === 'modern');
+  const bar = ui === 'glass' ? (dark ? '#10121E' : '#E3E8FB') : ui === 'modern' ? (dark ? '#0B0C11' : '#F4F5F9') : (dark ? '#111318' : '#F7F6FD');
   document.querySelector('meta[name=theme-color]')?.setAttribute('content', bar);
   if (isNative()) {
     StatusBar.setStyle({ style: dark ? Style.Dark : Style.Light }).catch(() => {});
@@ -220,7 +221,7 @@ function renderShell() {
   }
   if (anim === 'list') { const fl = screen.querySelector('#files'); if (fl) { fl.classList.add('enter-list'); setTimeout(() => fl.classList.remove('enter-list'), 900); } }
   if (state.tab === 'home' || state.tab === 'files') {
-    const fab = h(`<button class="fab" aria-label="Create">${icon('plus')}</button>`);
+    const fab = h(`<button class="fab" aria-label="Create">${icon('plus')}<span class="fab-l">New</span></button>`);
     fab.onclick = createMenu; if (anim !== 'enter') fab.style.animation = 'none'; app.appendChild(fab);
   }
 }
@@ -314,11 +315,12 @@ async function runToolById(id) {
   mod.runTool(id, {});
 }
 
+function greeting() { const hr = new Date().getHours(); return hr < 5 ? 'Good night' : hr < 12 ? 'Good morning' : hr < 17 ? 'Good afternoon' : 'Good evening'; }
 function topBar(title, extra = '') {
   const author = getSettings().author;
   const initial = (author || 'O').trim()[0].toUpperCase();
   return `<div class="topbar" style="padding-top:calc(var(--safe-top) + 10px)">
-    <div class="tb-row"><button class="avatar" id="avatarBtn">${esc(initial)}</button><div class="tb-title">${esc(title)}</div>${extra}
+    <div class="tb-row"><button class="avatar" id="avatarBtn">${esc(initial)}</button><div class="tb-title"><small class="tb-greet">${greeting()}</small>${esc(title)}</div>${extra}
     <button class="icon-btn" id="themeBtn">${icon(document.documentElement.classList.contains('dark') ? 'sun' : 'moon')}</button></div>
     <div class="searchbar">${icon('search', 'sm')}<input id="q" placeholder="Search documents" value="${esc(state.query)}"><button class="clr-q" id="clrQ" aria-label="Clear search" style="${state.query ? '' : 'display:none'}">${icon('x', 'sm')}</button></div></div>`;
 }
@@ -336,7 +338,7 @@ function bindTopBar(screen, onSearch) {
 function renderHome(screen) {
   if (!['recent', 'star', 'phone'].includes(state.homeTab)) state.homeTab = 'recent';
   screen.innerHTML = `${topBar('OfficeMate')}
-    <div class="quick">${QUICK.map(([id, l, ic, c]) => `<button class="q-item" data-id="${id}"><i style="background:${c}">${icon(ic)}</i><span>${l}</span></button>`).join('')}</div>
+    <div class="quick">${QUICK.map(([id, l, ic, c]) => `<button class="q-item" data-id="${id}"><i style="background:${c};--c:${c}">${icon(ic)}</i><span>${l}</span></button>`).join('')}</div>
     <div class="home-tabs">
       <button data-ht="recent" class="${state.homeTab === 'recent' ? 'on' : ''}">Recent</button>
       <button data-ht="star" class="${state.homeTab === 'star' ? 'on' : ''}">Starred</button>
@@ -634,7 +636,7 @@ function renderTools(screen) {
   screen.innerHTML = `<div class="topbar" style="padding-top:calc(var(--safe-top) + 10px)"><div class="tb-row"><div class="tb-title" style="font-size:22px">Apps</div></div>
     <div class="hint" style="margin:2px 0 4px">Everything runs on your phone. Files never leave your device.</div></div>
     <div class="apps-banner"><div><b>Create</b><span>New document, sheet or slides</span></div><button class="btn" id="newBtn">${icon('plus', 'sm')} New</button></div>
-    ${TOOL_GROUPS.map(([g, ids]) => `<div class="section-title">${g}</div><div class="tools-grid">${ids.map(id => { const [, l, ic, c] = byId[id]; return `<button class="tool" data-id="${id}"><div class="ti" style="background:${c}">${icon(ic)}</div><span>${l}</span></button>`; }).join('')}</div>`).join('')}
+    ${TOOL_GROUPS.map(([g, ids]) => `<div class="section-title">${g}</div><div class="tools-grid">${ids.map(id => { const [, l, ic, c] = byId[id]; return `<button class="tool" data-id="${id}"><div class="ti" style="background:${c};--c:${c}">${icon(ic)}</div><span>${l}</span></button>`; }).join('')}</div>`).join('')}
     <div style="height:90px"></div>`;
   screen.querySelector('#newBtn').onclick = createMenu;
   screen.querySelectorAll('.tool').forEach(b => b.onclick = () => runToolById(b.dataset.id));
@@ -654,8 +656,9 @@ function renderSettings(screen) {
       <div class="seg">${[['light', 'Light'], ['dark', 'Dark'], ['system', 'Auto']].map(([v, l]) => `<button data-th="${v}" class="${s.theme === v ? 'on' : ''}">${l}</button>`).join('')}</div></div></div>
     <div class="section-title">App style</div>
     <div class="style-pick">
-      <button data-ui="material" class="${s.uiStyle !== 'glass' ? 'on' : ''}"><div class="pv mat"><i></i><i></i><i></i><b></b></div>Material You<small>Latest Android design</small></button>
-      <button data-ui="glass" class="${s.uiStyle === 'glass' ? 'on' : ''}"><div class="pv gls"><i></i><i></i><b></b></div>Liquid Glass<small>iOS-style glass effect</small></button>
+      <button data-ui="modern" class="${s.uiStyle !== 'glass' && s.uiStyle !== 'material' ? 'on' : ''}"><div class="pv mdn"><i></i><i></i><i></i><b></b></div>Modern<small>Clean &amp; minimal</small></button>
+      <button data-ui="material" class="${s.uiStyle === 'material' ? 'on' : ''}"><div class="pv mat"><i></i><i></i><i></i><b></b></div>Material You<small>Android style</small></button>
+      <button data-ui="glass" class="${s.uiStyle === 'glass' ? 'on' : ''}"><div class="pv gls"><i></i><i></i><b></b></div>Liquid Glass<small>iOS glass</small></button>
     </div>
     <div class="section-title">Editing</div>
     <div class="list-group">
@@ -677,7 +680,7 @@ function renderSettings(screen) {
       <button class="list-item" id="privBtn">${icon('shield-check')}<div class="grow">Privacy policy<div class="sub">Works offline. No ads, no tracking. Files go to Google/OneDrive only when you connect them.</div></div>${icon('chevron-right', 'sm')}</button>
     </div><div style="height:90px"></div>`;
   screen.querySelectorAll('[data-ui]').forEach(b => b.onclick = () => {
-    if (getSettings().uiStyle === b.dataset.ui || (!getSettings().uiStyle && b.dataset.ui === 'material')) return;
+    if (getSettings().uiStyle === b.dataset.ui || (!getSettings().uiStyle && b.dataset.ui === 'modern')) return;
     const go = () => { setSetting('uiStyle', b.dataset.ui); applyTheme(); const st = screen.scrollTop; renderShell(); document.querySelector('.screen').scrollTop = st; };
     if (document.startViewTransition) document.startViewTransition(go); else go();
   });
