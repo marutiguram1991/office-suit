@@ -37,6 +37,16 @@ export const TEMPLATES = {
 <h2>Agenda</h2><ol><li></li><li></li></ol>
 <h2>Discussion</h2><p></p>
 <h2>Action items</h2><ul class="checklist"><li>☐ Task — Owner — Due date</li><li>☐ Task — Owner — Due date</li></ul>` },
+    { id: 'quotation', name: 'Quotation', icon: 'file-spreadsheet', color: '#0F766E', html: () => `
+<h1>QUOTATION / ESTIMATE</h1>
+<p><b>From:</b> Your Business Name · Phone · Email<br><b>To:</b> Client Name<br><b>Quote #:</b> QT-001 &nbsp; <b>Date:</b> ${today()}</p>
+<table><tbody><tr><th>#</th><th>Item / Service</th><th>Qty</th><th>Rate (₹)</th><th>Amount (₹)</th></tr>
+<tr><td>1</td><td>Item or service description</td><td>1</td><td>0.00</td><td>0.00</td></tr>
+<tr><td>2</td><td></td><td></td><td></td><td></td></tr>
+<tr><td colspan="4" style="text-align:right"><b>Subtotal</b></td><td>0.00</td></tr>
+<tr><td colspan="4" style="text-align:right"><b>GST (18%)</b></td><td>0.00</td></tr>
+<tr><td colspan="4" style="text-align:right"><b>Grand Total</b></td><td><b>0.00</b></td></tr></tbody></table>
+<p><b>Terms:</b> Valid for 15 days. Payment due upon delivery.</p>` },
     { id: 'invoice', name: 'Invoice', icon: 'receipt', color: '#00B050', html: () => `
 <h1 style="text-align:right">INVOICE</h1>
 <p><b>Your Business Name</b><br>Address · Phone · GSTIN</p>
@@ -49,6 +59,12 @@ export const TEMPLATES = {
   ],
   excel: [
     { id: 'blank', name: 'Blank sheet', icon: 'sheet' },
+    { id: 'ledger', name: 'Expense ledger', icon: 'indian-rupee', color: '#0F766E', rows: [
+      ['Expense & GST Ledger'], [], ['Date', 'Particulars', 'Category', 'Amount (₹)', 'GST (₹)', 'Total (₹)'],
+      ['01-12-2026', 'Office supplies', 'Admin', 1200, '=D4*0.18', '=D4+E4'],
+      ['05-12-2026', 'Internet & phone', 'Utilities', 999, '=D5*0.18', '=D5+E5'],
+      ['10-12-2026', 'Travel / fuel', 'Travel', 1500, 0, '=D6+E6'],
+      ['Total', '', '', '=SUM(D4:D6)', '=SUM(E4:E6)', '=SUM(F4:F6)']], bold: [0, 2, 6], fmt: { D: 'num2', E: 'num2', F: 'num2' }, widths: { A: 100, B: 160, C: 100, D: 100, E: 90, F: 105 } },
     { id: 'budget', name: 'Monthly budget', icon: 'wallet', color: '#1E7145', rows: [
       ['Monthly Budget'], [], ['Category', 'Planned (₹)', 'Actual (₹)', 'Difference'],
       ['Rent', 15000, 15000, '=B4-C4'], ['Groceries', 8000, 7200, '=B5-C5'], ['Electricity', 1500, 1750, '=B6-C6'],

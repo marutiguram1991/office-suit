@@ -19,6 +19,7 @@ const T = {
   watermark: ['Watermark', 'Stamp text such as CONFIDENTIAL across every page.', false],
   pagenum: ['Page numbers', 'Add page numbers to the footer or header.', false],
   compress: ['Compress PDF', 'Shrink large scanned PDFs by re-compressing page images. Text in the result will not be selectable.', false],
+  grayscale: ['Grayscale PDF', 'Convert color PDFs or scans to crisp Black & White / Grayscale for smaller size and clean printing.', false],
   pdf2img: ['PDF to images', 'Save every page as a JPG/PNG image.', false],
   pdf2word: ['PDF to Word', 'Extract the text of a PDF into an editable document.', false],
   office2pdf: ['Office to PDF', 'Convert Word, Excel or PowerPoint files to PDF.', false],
@@ -180,6 +181,29 @@ export async function runTool(id, opts = {}) {
         p.drawText(t, { x, y, size: 10, font, color: rgb(0.25, 0.25, 0.25) });
       });
       blob = await out(src); name = base + ' (numbered).pdf';
+    } else if (id === 'grayscale') {
+      const r = await form('Grayscale options', [{ key: 'mode', label: 'Style', type: 'select', value: 'gray', options: [['gray', 'Grayscale (smooth)'], ['bw', 'High-contrast Black & White']] }, { key: 'q', label: 'Quality', type: 'select', value: '1.5', options: [['1.2', 'Compact'], ['1.5', 'Standard'], ['2.0', 'High (sharp)']] }], 'Convert');
+      if (!r) return;
+      blob = await withLoading('Converting to grayscale…', async () => {
+        const doc = await openPdf(new Uint8Array(await f.arrayBuffer())); const o = await PDFDocument.create();
+        for (let i = 1; i <= doc.numPages; i++) {
+          const page = await doc.getPage(i); const vp1 = page.getViewport({ scale: 1 });
+          const c = await renderPageCanvas(doc, i, +r.q);
+          const g = c.getContext('2d', { willReadFrequently: true });
+          const img = g.getImageData(0, 0, c.width, c.height), d = img.data;
+          const bw = r.mode === 'bw';
+          for (let j = 0; j < d.length; j += 4) {
+            const lum = 0.299 * d[j] + 0.587 * d[j + 1] + 0.114 * d[j + 2];
+            const v = bw ? (lum > 165 ? 255 : lum < 90 ? 0 : Math.max(0, Math.min(255, (lum - 90) * 3.4))) : lum;
+            d[j] = d[j + 1] = d[j + 2] = v;
+          }
+          g.putImageData(img, 0, 0);
+          const jpg = await o.embedJpg(await (await fetch(c.toDataURL('image/jpeg', 0.8))).arrayBuffer());
+          o.addPage([vp1.width, vp1.height]).drawImage(jpg, { x: 0, y: 0, width: vp1.width, height: vp1.height });
+        }
+        return out(o);
+      });
+      name = base + ' (grayscale).pdf';
     } else if (id === 'compress') {
       const r = await form('Compression', [{ key: 'lvl', label: 'Level', type: 'select', value: 'med', options: [['low', 'Light (best quality)'], ['med', 'Recommended'], ['high', 'Strong (smallest file)']] }], 'Compress');
       if (!r) return;

@@ -1,8 +1,8 @@
 {
-  "version": "1.8.3",
-  "dir": "v1.8.3",
-  "notes": "Start-up logo is back as before. Tap Download to install app version 1.8.3.",
-  "date": "2026-12-14T23:53:19.480Z",
+  "version": "1.9.0",
+  "dir": "v1.9.0",
+  "notes": "Sort files by name or size, clear search button, Grayscale PDF tool, Quotation and Expense ledger templates, cache size in settings.",
+  "date": "2026-12-15T01:07:06.014Z",
   "apk": {
     "version": "1.8.3",
     "url": "https://github.com/Marutiguram1991/office-suit/raw/main/apk/OfficeMate.apk"
