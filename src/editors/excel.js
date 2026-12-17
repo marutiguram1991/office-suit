@@ -31,6 +31,8 @@ function parseInput(raw) {
 function newSheet(name) { return { name, cells: {}, colW: {}, rowH: {}, rows: MIN_ROWS, cols: MIN_COLS, freezeR: false, freezeC: false, merges: [], hidR: {}, hidC: {}, cf: [], dv: [], print: {} }; }
 const fixSheet = (s) => { s.merges ||= []; s.hidR ||= {}; s.hidC ||= {}; s.cf ||= []; s.dv ||= []; s.print ||= {}; return s; };
 const META = '_officemate';
+// Copied cells live here, outside any one workbook, so they can be pasted into another sheet or another file.
+let clip = null;
 const BSTYLES = ['thin', 'medium', 'thick', 'double', 'dashed', 'dotted', 'hair', 'mediumDashed'];
 
 /* ---------- import ---------- */
@@ -172,7 +174,8 @@ export async function mount(container, ctx, opts) {
   let touchUI = false, showBar = false, fillMode = false;
   let zoom = 1, showFormulas = false;
   const undoStack = [], redoStack = [];
-  let clip = null;
+  const clipHere = () => !!clip && wb.sheets.includes(clip.sheet);
+  const clipVal = (i, j) => { if (clipHere()) { const v = valueOf(clip.sheet, clip.r + i, clip.c + j); return isErr(v) ? v.code : v; } return clip.vals[i][j]; };
 
   /* ---------- computation ---------- */
   let cache = new Map();
@@ -1415,27 +1418,33 @@ export async function mount(container, ctx, opts) {
   function copy(cut) {
     const g = selRange(); const cells = [];
     for (let r = g.r1; r <= g.r2; r++) { const row = []; for (let c = g.c1; c <= g.c2; c++) row.push(JSON.parse(JSON.stringify(S.cells[key(r, c)] || null))); cells.push(row); }
-    clip = { cells, r: g.r1, c: g.c1, cut, sheet: S };
+    const vals = cells.map((row, i) => row.map((_, j) => { const v = valueOf(S, g.r1 + i, g.c1 + j); return isErr(v) ? v.code : v; }));
     const tsv = cells.map((row, i) => row.map((_, j) => display(g.r1 + i, g.c1 + j).text).join('\t')).join('\n');
+    clip = { cells, vals, tsv, r: g.r1, c: g.c1, cut, sheet: S };
     navigator.clipboard?.writeText(tsv).catch(() => {});
     toast(cut ? 'Cut' : 'Copied'); placeSoon();
   }
   async function paste(valuesOnly = false) {
     snapshot();
+    // Text copied in another app since our last copy wins over our own copied cells.
+    let sys = null;
+    try { sys = await Promise.race([navigator.clipboard.readText(), new Promise(r => setTimeout(() => r(null), 400))]); } catch { sys = null; }
+    if (clip && sys != null && sys.trim() && sys.replace(/\r/g, '').trim() !== clip.tsv.trim()) clip = null;
     if (clip) {
       const dr = cur.r - clip.r, dc = cur.c - clip.c;
       clip.cells.forEach((row, i) => row.forEach((cl, j) => {
         const k = key(cur.r + i, cur.c + j);
         if (!cl) { delete S.cells[k]; return; }
         let v = cl.v;
-        if (valuesOnly) { v = valueOf(clip.sheet, clip.r + i, clip.c + j); if (isErr(v)) v = v.code; }
+        if (valuesOnly) v = clipVal(i, j);
         else if (typeof v === 'string' && v[0] === '=' && !clip.cut) v = shiftFormula(v, dr, dc);
-        S.cells[k] = { v, s: { ...(cl.s || {}) } };
+        S.cells[k] = { v, s: { ...(cl.s || {}) }, ...(cl.n ? { n: cl.n } : {}), ...(cl.l ? { l: cl.l } : {}) };
       }));
-      if (clip.cut) { clip.cells.forEach((row, i) => row.forEach((_, j) => { const rr = clip.r + i, cc = clip.c + j; if (clip.sheet !== S || rr < cur.r || rr >= cur.r + clip.cells.length || cc < cur.c || cc >= cur.c + row.length) delete clip.sheet.cells[key(rr, cc)]; })); clip = null; }
+      if (clip.cut && !clipHere()) clip = { ...clip, cut: false }; // moved from another file: that file is already closed, keep it as a copy
+      else if (clip.cut) { clip.cells.forEach((row, i) => row.forEach((_, j) => { const rr = clip.r + i, cc = clip.c + j; if (clip.sheet !== S || rr < cur.r || rr >= cur.r + clip.cells.length || cc < cur.c || cc >= cur.c + row.length) delete clip.sheet.cells[key(rr, cc)]; })); clip = null; }
     } else {
-      let text = '';
-      try { text = await navigator.clipboard.readText(); } catch { return toast('Nothing to paste'); }
+      const text = sys;
+      if (!text) return toast('Nothing to paste. Copy cells first');
       text.replace(/\r/g, '').split('\n').filter((l, i, a) => l || i < a.length - 1).forEach((line, i) => line.split('\t').forEach((v, j) => setCell(cur.r + i, cur.c + j, v, { record: false })));
     }
     refresh(); changed();
@@ -2157,11 +2166,11 @@ export async function mount(container, ctx, opts) {
     clip.cells.forEach((row, i) => row.forEach((cl, j) => {
       const tr = w === 'tr', r = cur.r + (tr ? j : i), c = cur.c + (tr ? i : j), k = key(r, c);
       const dst = S.cells[k] || (S.cells[k] = { v: '', s: {} });
-      if (w === 'tr') { if (!cl) { delete S.cells[k]; return; } let v = cl.v; if (typeof v === 'string' && v[0] === '=') { v = valueOf(clip.sheet, clip.r + i, clip.c + j); if (isErr(v)) v = v.code; } S.cells[k] = { v, s: { ...(cl.s || {}) }, ...(cl.n ? { n: cl.n } : {}) }; return; }
+      if (w === 'tr') { if (!cl) { delete S.cells[k]; return; } let v = cl.v; if (typeof v === 'string' && v[0] === '=') { v = clipVal(i, j); } S.cells[k] = { v, s: { ...(cl.s || {}) }, ...(cl.n ? { n: cl.n } : {}) }; return; }
       if (w === 'fmt') dst.s = { ...(cl?.s || {}) };
       else if (w === 'n') { if (cl?.n) dst.n = cl.n; }
       else if (w === 'f') { if (cl) dst.v = typeof cl.v === 'string' && cl.v[0] === '=' ? shiftFormula(cl.v, dr, dc) : cl.v; }
-      else if (w === 'add' || w === 'mul') { const a = valueOf(clip.sheet, clip.r + i, clip.c + j), b = valueOf(S, r, c); if (typeof a === 'number') dst.v = w === 'add' ? (typeof b === 'number' ? b : 0) + a : (typeof b === 'number' ? b * a : b); }
+      else if (w === 'add' || w === 'mul') { const a = clipVal(i, j), b = valueOf(S, r, c); if (typeof a === 'number') dst.v = w === 'add' ? (typeof b === 'number' ? b : 0) + a : (typeof b === 'number' ? b * a : b); }
       if (dst.v === '' && !Object.keys(dst.s || {}).length && !dst.n && !dst.l) delete S.cells[k];
     }));
     refresh(); changed();

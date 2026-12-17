@@ -1,8 +1,8 @@
 {
-  "version": "1.9.1",
-  "dir": "v1.9.1",
-  "notes": "New Modern look: Inter font, soft colour icons, card lists, floating navigation bar, gradient New button. Change style in Me > App style.",
-  "date": "2026-12-15T01:18:07.237Z",
+  "version": "1.9.2",
+  "dir": "v1.9.2",
+  "notes": "Excel: copy cells and paste them into another sheet or another Excel file. Text copied in other apps also pastes.",
+  "date": "2026-12-17T23:06:55.641Z",
   "apk": {
     "version": "1.8.3",
     "url": "https://github.com/Marutiguram1991/office-suit/raw/main/apk/OfficeMate.apk"
