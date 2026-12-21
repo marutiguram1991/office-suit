@@ -1,8 +1,8 @@
 {
-  "version": "2.3.0",
-  "dir": "v2.3.0",
-  "notes": "v2.3.0: Latest AI features \u2014 Multi-turn Chat history, Voice Input (EN/MR/HI), Read Aloud TTS, Multimodal Photo OCR/Vision, Gemini 2.5 Flash/Pro & GPT-4o presets, AI PDF Summarize/Ask, AI PPT Notes & Outline, AI Excel Formula Helper",
-  "date": "2026-12-21T12:32:27.233Z",
+  "version": "2.3.1",
+  "dir": "v2.3.1",
+  "notes": "v2.3.1: PowerPoint AI speaker notes now open the notes panel reliably; stability fixes",
+  "date": "2026-12-21T12:54:48.334Z",
   "apk": {
     "version": "1.8.3",
     "url": "https://github.com/Marutiguram1991/office-suit/raw/main/apk/OfficeMate.apk"
