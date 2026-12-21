@@ -1,6 +1,6 @@
 {
-  "version": "2.1.0",
-  "dir": "v2.1.0",
-  "notes": "v2.1.0: 38 new Excel formulas (XIRR, XNPV, CORREL, SLOPE, FORECAST, REGEX), 5 new PDF tools (PDF to Text/CSV, Flatten, Split N, Unlock), Word TOC & blocks, PPT notes export, realistic Liquid Glass & smoother animations, Bulk Select, Backup ZIP & EN/MR/HI language",
-  "date": "2026-12-21T08:35:50.102Z"
+  "version": "2.1.1",
+  "dir": "v2.1.1",
+  "notes": "v2.1.1: Fixed Files tab category cards (Documents, Spreadsheets, Presentations, PDF, Photos) so tapping them immediately opens & filters your matching phone files",
+  "date": "2026-12-21T09:39:14.489Z"
 }
