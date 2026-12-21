@@ -1,6 +1,12 @@
 {
-  "version": "2.1.1",
-  "dir": "v2.1.1",
-  "notes": "v2.1.1: Fixed Files tab category cards (Documents, Spreadsheets, Presentations, PDF, Photos) so tapping them immediately opens & filters your matching phone files",
-  "date": "2026-12-21T09:39:14.489Z"
+  "version": "2.3.0",
+  "dir": "v2.3.0",
+  "notes": "v2.3.0: Latest AI features \u2014 Multi-turn Chat history, Voice Input (EN/MR/HI), Read Aloud TTS, Multimodal Photo OCR/Vision, Gemini 2.5 Flash/Pro & GPT-4o presets, AI PDF Summarize/Ask, AI PPT Notes & Outline, AI Excel Formula Helper",
+  "date": "2026-12-21T12:32:27.233Z",
+  "apk": {
+    "version": "1.8.3",
+    "url": "https://github.com/Marutiguram1991/office-suit/raw/main/apk/OfficeMate.apk"
+  },
+  "minApk": "1.8.3",
+  "apkUrl": "https://github.com/Marutiguram1991/office-suit/raw/main/apk/OfficeMate.apk"
 }
