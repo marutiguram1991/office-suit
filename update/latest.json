@@ -1,12 +1,6 @@
 {
-  "version": "2.0.0",
-  "dir": "v2.0.0",
-  "notes": "v2.0.0: PowerPoint Pro \u2013 transitions, animations, charts, icons, slide sorter, presenter tools (pen, laser, timer), footer & slide numbers, find & replace; PDF crop pages & pages-per-sheet",
-  "date": "2026-12-21T02:01:57.011Z",
-  "apk": {
-    "version": "1.8.3",
-    "url": "https://github.com/Marutiguram1991/office-suit/raw/main/apk/OfficeMate.apk"
-  },
-  "minApk": "1.8.3",
-  "apkUrl": "https://github.com/Marutiguram1991/office-suit/raw/main/apk/OfficeMate.apk"
+  "version": "2.1.0",
+  "dir": "v2.1.0",
+  "notes": "v2.1.0: 38 new Excel formulas (XIRR, XNPV, CORREL, SLOPE, FORECAST, REGEX), 5 new PDF tools (PDF to Text/CSV, Flatten, Split N, Unlock), Word TOC & blocks, PPT notes export, realistic Liquid Glass & smoother animations, Bulk Select, Backup ZIP & EN/MR/HI language",
+  "date": "2026-12-21T08:35:50.102Z"
 }
