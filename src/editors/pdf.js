@@ -36,6 +36,7 @@ export async function mount(container, ctx, opts) {
       { label: night ? 'Day mode' : 'Night mode', icon: 'moon', run: () => { night = !night; scroll.classList.toggle('night', night); } },
       { label: 'Page thumbnails', icon: 'layout-grid', run: thumbnails },
       { label: 'Fill form', icon: 'clipboard-pen-line', run: fillForm },
+      { label: 'AI Summarize / Ask PDF', icon: 'sparkles', run: aiPdf },
       { label: 'Read aloud', icon: 'volume-2', run: readAloud },
       { label: 'Document info', icon: 'info', run: info },
     ],
@@ -291,6 +292,42 @@ export async function mount(container, ctx, opts) {
     });
     const o = await form(`Fill form (${usable.length} fields)`, spec, 'Save values');
     if (!o) return; formVals = o; shell.markDirty(); toast('Form values will be saved into the PDF');
+  }
+  async function aiPdf() {
+    const { askAi, showAiResult } = await import('../core/ai.js');
+    const mode = await sheet('AI PDF Assistant', [
+      { icon: 'list-checks', label: 'Summarize this PDF', value: 'sum' },
+      { icon: 'message-square-text', label: 'Ask a question about this PDF…', value: 'ask' },
+      { icon: 'languages', label: 'Translate summary to Marathi', value: 'mr' },
+      { icon: 'languages', label: 'Translate summary to Hindi', value: 'hi' },
+    ]);
+    if (!mode) return;
+    let q = '';
+    if (mode === 'ask') {
+      const a = await prompt('Ask about this PDF', '', { placeholder: 'e.g. What is the due date or total amount?' });
+      if (!a || !a.trim()) return;
+      q = a.trim();
+    }
+    try {
+      const r = await withLoading('Reading PDF for AI…', async () => {
+        const parts = [];
+        for (let i = 1; i <= Math.min(pdf.numPages, 15); i++) {
+          const pg = await pdf.getPage(i);
+          const tc = await pg.getTextContent();
+          parts.push(`[Page ${i}] ` + tc.items.map(it => it.str).join(' '));
+        }
+        const txt = parts.join('\n').slice(0, 12000);
+        if (!txt.trim()) throw new Error('No readable text found (try Photo OCR in AI Assistant for scanned PDFs)');
+        const prompts = {
+          sum: `Summarize this PDF into clear key points:\n\n${txt}`,
+          ask: `Answer this question using only the PDF text below.\nQuestion: ${q}\n\nPDF:\n${txt}`,
+          mr: `Summarize this PDF in clear, natural Marathi:\n\n${txt}`,
+          hi: `Summarize this PDF in clear, natural Hindi:\n\n${txt}`,
+        };
+        return askAi(prompts[mode]);
+      });
+      await showAiResult(r.offline ? 'AI PDF (Offline Helper)' : 'AI PDF Assistant', r.text);
+    } catch (e) { toast('AI PDF error: ' + e.message); }
   }
   let speaking = false;
   async function readAloud() {

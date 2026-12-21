@@ -26,6 +26,11 @@ const T = {
   crop: ['Crop pages', 'Trim white margins from every page (or selected pages).', false],
   nup: ['Pages per sheet', 'Put 2 or 4 pages on each sheet to save paper when printing.', false],
   meta: ['Edit PDF info', 'Change title, author, subject and keywords.', false],
+  pdf2txt: ['PDF to Text', 'Extract all readable text from a PDF into a clean .txt file.', false],
+  pdf2csv: ['PDF to CSV / Excel', 'Extract tabular rows from a PDF into a .csv file you can open in Sheets/Excel.', false],
+  flatten: ['Flatten PDF', 'Lock form fields and annotations into flat pages for safe sharing.', false],
+  splitn: ['Split by N pages', 'Split a PDF into equal multi-page chunks (bundled as a ZIP).', false],
+  unlock: ['Unlock PDF', 'Remove password protection using the current password.', false],
 };
 
 export async function runTool(id, opts = {}) {
@@ -284,6 +289,88 @@ export async function runTool(id, opts = {}) {
         throw new Error('Choose a .docx, .xlsx or .pptx file');
       });
       name = base + '.pdf';
+    } else if (id === 'pdf2txt') {
+      const txt = await withLoading('Extracting text…', async () => {
+        const doc = await openPdf(new Uint8Array(await f.arrayBuffer()));
+        const parts = [];
+        for (let i = 1; i <= doc.numPages; i++) {
+          const pg = await doc.getPage(i);
+          const tc = await pg.getTextContent();
+          const line = tc.items.map(it => it.str + (it.hasEOL ? '\n' : ' ')).join('').replace(/ +/g, ' ').replace(/\n /g, '\n').trim();
+          parts.push(`--- Page ${i} ---\n${line}`);
+        }
+        return parts.join('\n\n');
+      });
+      blob = new Blob([txt], { type: 'text/plain;charset=utf-8' });
+      name = base + '.txt';
+    } else if (id === 'pdf2csv') {
+      const csv = await withLoading('Extracting tables…', async () => {
+        const doc = await openPdf(new Uint8Array(await f.arrayBuffer()));
+        const rowsAll = [];
+        const csvEsc = v => { const st = String(v ?? '').trim(); return /[",\n]/.test(st) ? `"${st.replace(/"/g, '""')}"` : st; };
+        for (let i = 1; i <= doc.numPages; i++) {
+          const pg = await doc.getPage(i);
+          const tc = await pg.getTextContent();
+          const byY = new Map();
+          for (const it of tc.items) {
+            if (!it.str || !it.str.trim()) continue;
+            const y = Math.round((it.transform?.[5] ?? 0) / 4) * 4;
+            const x = it.transform?.[4] ?? 0;
+            if (!byY.has(y)) byY.set(y, []);
+            byY.get(y).push({ x, str: it.str.trim() });
+          }
+          const ys = [...byY.keys()].sort((a, b) => b - a);
+          if (i > 1) rowsAll.push([`--- Page ${i} ---`]);
+          for (const y of ys) {
+            const cols = byY.get(y).sort((a, b) => a.x - b.x).map(c => csvEsc(c.str));
+            if (cols.length) rowsAll.push(cols);
+          }
+        }
+        return rowsAll.map(r => r.join(',')).join('\n');
+      });
+      blob = new Blob(['\uFEFF' + csv], { type: 'text/csv;charset=utf-8' });
+      name = base + '.csv';
+    } else if (id === 'flatten') {
+      blob = await withLoading('Flattening PDF…', async () => {
+        const src = await loadPdf(f);
+        try { src.getForm().flatten(); } catch {}
+        return out(src);
+      });
+      name = base + ' (flattened).pdf';
+    } else if (id === 'splitn') {
+      const r = await form('Split by N pages', [{ key: 'n', label: 'Pages per PDF file', type: 'number', value: 2, min: 1 }], 'Split');
+      if (!r) return;
+      const chunk = Math.max(1, Math.floor(+r.n || 1));
+      blob = await withLoading('Splitting PDF…', async () => {
+        const src = await loadPdf(f), total = src.getPageCount();
+        const zip = new JSZip();
+        let part = 1;
+        for (let i = 0; i < total; i += chunk) {
+          const nd = await PDFDocument.create();
+          const idx = [];
+          for (let j = i; j < Math.min(total, i + chunk); j++) idx.push(j);
+          (await nd.copyPages(src, idx)).forEach(pg => nd.addPage(pg));
+          zip.file(`${base}-part${part++}.pdf`, await nd.save());
+        }
+        return zip.generateAsync({ type: 'blob' });
+      });
+      name = base + '-split.zip'; isZip = true;
+    } else if (id === 'unlock') {
+      const r = await form('Unlock PDF', [{ key: 'pw', label: 'Current PDF password', type: 'password', value: '' }], 'Unlock');
+      if (!r) return;
+      blob = await withLoading('Unlocking PDF…', async () => {
+        const doc = await openPdf(new Uint8Array(await f.arrayBuffer()), r.pw);
+        const nd = await PDFDocument.create();
+        for (let i = 1; i <= doc.numPages; i++) {
+          const c = await renderPageCanvas(doc, i, 2.0);
+          const jpg = await new Promise(res => c.toBlob(b => b.arrayBuffer().then(res), 'image/jpeg', 0.92));
+          const img = await nd.embedJpg(jpg);
+          const pg = nd.addPage([c.width * 0.5, c.height * 0.5]);
+          pg.drawImage(img, { x: 0, y: 0, width: pg.getWidth(), height: pg.getHeight() });
+        }
+        return out(nd);
+      });
+      name = base + ' (unlocked).pdf';
     } else if (id === 'meta') {
       const src = await loadPdf(f);
       const r = await form('PDF info', [{ key: 't', label: 'Title', value: src.getTitle() || '' }, { key: 'a', label: 'Author', value: src.getAuthor() || '' }, { key: 's', label: 'Subject', value: src.getSubject() || '' }, { key: 'k', label: 'Keywords (comma separated)', value: (src.getKeywords() || '') }], 'Save');

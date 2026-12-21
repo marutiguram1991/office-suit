@@ -10,13 +10,24 @@ import { pickFiles, ACCEPT, kindOf, KIND_LABEL, fmtDate, fmtSize, saveToDevice, 
 import { TEMPLATES } from './templates.js';
 import { initUpdater, checkForUpdate, APP_VERSION, isPlayBuild } from './core/updater.js';
 let PLAY = false; isPlayBuild().then(v => { PLAY = v; });
+
+/* ---------------- Lightweight UI Language (EN / MR / HI) ---------------- */
+const I18N = {
+  en: { home: 'Home', files: 'Files', apps: 'Apps', me: 'Me', recent: 'Recent', starred: 'Starred', phone: 'On phone', search: 'Search documents', select: 'Select', appearance: 'Appearance', language: 'Language', backup: 'Backup & Restore', exportZip: 'Export backup (.zip)', importZip: 'Restore backup (.zip)', editing: 'Editing', storage: 'Storage', about: 'About', clearRecent: 'Clear recent files', newBtn: 'New', offline: 'Offline office · no account needed' },
+  mr: { home: 'होम', files: 'फाईल्स', apps: 'ॲप्स', me: 'मी', recent: 'अलीकडील', starred: 'स्टार', phone: 'फोनवर', search: 'दस्तऐवज शोधा', select: 'निवडा', appearance: 'दिसणे', language: 'भाषा', backup: 'बॅकअप आणि रिस्टोअर', exportZip: 'बॅकअप घ्या (.zip)', importZip: 'बॅकअप रिस्टोअर (.zip)', editing: 'संपादन', storage: 'स्टोरेज', about: 'ॲपबद्दल', clearRecent: 'अलीकडील फाईल्स साफ करा', newBtn: 'नवीन', offline: 'ऑफलाइन ऑफिस · अकाउंटची गरज नाही' },
+  hi: { home: 'होम', files: 'फ़ाइलें', apps: 'ऐप्स', me: 'मैं', recent: 'हाल की', starred: 'स्टार', phone: 'फ़ोन पर', search: 'दस्तावेज़ खोजें', select: 'चुनें', appearance: 'दिखावट', language: 'भाषा', backup: 'बैकअप और रीस्टोर', exportZip: 'बैकअप लें (.zip)', importZip: 'बैकअप रीस्टोर (.zip)', editing: 'संपादन', storage: 'स्टोरेज', about: 'ऐप के बारे में', clearRecent: 'हाल की फ़ाइलें हटाएं', newBtn: 'नया', offline: 'ऑफलाइन ऑफिस · अकाउंट की जरूरत नहीं' },
+};
+const tr = (k) => (I18N[getSettings().lang || 'en']?.[k] ?? I18N.en[k] ?? k);
+
 const PRIVACY_URL = 'https://marutiguram1991.github.io/office-suit/privacy-policy.html';
 import * as Phone from './core/devicefiles.js';
 import * as Cloud from './core/cloud.js';
 import { UPDATE_BASE } from './update-config.js';
+import JSZip from 'jszip';
+import { openAiAssistant, configureAi, getAiConfig } from './core/ai.js';
 
 const app = document.getElementById('app');
-const state = { tab: 'home', homeTab: 'recent', filter: 'all', sort: 'recent', query: '', editor: null };
+const state = { tab: 'home', homeTab: 'recent', filter: 'all', sort: 'recent', query: '', editor: null, selectMode: false, selected: new Set() };
 
 /* ---------------- Theme ---------------- */
 export function applyTheme() {
@@ -175,7 +186,7 @@ function renderShell() {
   else if (state.tab === 'files') renderFiles(screen);
   else if (state.tab === 'apps') renderTools(screen);
   else if (state.tab === 'me') renderSettings(screen);
-  const nav = h(`<nav class="bottom-nav"><span class="nav-ind"></span>${NAV.map(([t, ic, l]) => `<button data-t="${t}">${icon(ic)}<span>${l}</span></button>`).join('')}</nav>`);
+  const nav = h(`<nav class="bottom-nav"><span class="nav-ind"></span>${NAV.map(([t, ic, l]) => `<button data-t="${t}">${icon(ic)}<span>${tr(t) || l}</span></button>`).join('')}</nav>`);
   nav.querySelectorAll('button').forEach(b => {
     b.classList.toggle('on', b.dataset.t === state.tab);
     if (tabChanged && b.dataset.t === state.tab) b.classList.add('pop');
@@ -288,6 +299,7 @@ function tplThumb(kind, t) {
 }
 
 const QUICK = [
+  ['ai', 'AI Assistant', 'sparkles', '#7C3AED'],
   ['pdftools', 'PDF Tools', 'file-text', '#E5383B'],
   ['imgedit', 'Edit Photo', 'image', '#8B5CF6'],
   ['scan', 'Scan', 'scan-line', '#0FA968'],
@@ -308,6 +320,7 @@ async function editPhoto() {
 }
 
 async function runToolById(id) {
+  if (id === 'ai') { openAiAssistant(); return; }
   if (id === 'imgedit') return editPhoto();
   const mod = await import('./tools/pdftools.js');
   if (id === 'scan') return mod.runTool('img2pdf', { camera: true });
@@ -322,7 +335,7 @@ function topBar(title, extra = '') {
   return `<div class="topbar" style="padding-top:calc(var(--safe-top) + 10px)">
     <div class="tb-row"><button class="avatar" id="avatarBtn">${esc(initial)}</button><div class="tb-title"><small class="tb-greet">${greeting()}</small>${esc(title)}</div>${extra}
     <button class="icon-btn" id="themeBtn">${icon(document.documentElement.classList.contains('dark') ? 'sun' : 'moon')}</button></div>
-    <div class="searchbar">${icon('search', 'sm')}<input id="q" placeholder="Search documents" value="${esc(state.query)}"><button class="clr-q" id="clrQ" aria-label="Clear search" style="${state.query ? '' : 'display:none'}">${icon('x', 'sm')}</button></div></div>`;
+    <div class="searchbar">${icon('search', 'sm')}<input id="q" placeholder="${tr('search')}" value="${esc(state.query)}"><button class="clr-q" id="clrQ" aria-label="Clear search" style="${state.query ? '' : 'display:none'}">${icon('x', 'sm')}</button></div></div>`;
 }
 function bindTopBar(screen, onSearch) {
   screen.querySelector('#themeBtn').onclick = () => {
@@ -340,12 +353,13 @@ function renderHome(screen) {
   screen.innerHTML = `${topBar('OfficeMate')}
     <div class="quick">${QUICK.map(([id, l, ic, c]) => `<button class="q-item" data-id="${id}"><i style="background:${c};--c:${c}">${icon(ic)}</i><span>${l}</span></button>`).join('')}</div>
     <div class="home-tabs">
-      <button data-ht="recent" class="${state.homeTab === 'recent' ? 'on' : ''}">Recent</button>
-      <button data-ht="star" class="${state.homeTab === 'star' ? 'on' : ''}">Starred</button>
-      <button data-ht="phone" class="${state.homeTab === 'phone' ? 'on' : ''}">On phone</button>
+      <button data-ht="recent" class="${state.homeTab === 'recent' ? 'on' : ''}">${tr('recent')}</button>
+      <button data-ht="star" class="${state.homeTab === 'star' ? 'on' : ''}">${tr('starred')}</button>
+      <button data-ht="phone" class="${state.homeTab === 'phone' ? 'on' : ''}">${tr('phone')}</button>
       <span style="flex:1"></span>
-      <div class="sort-row"><button class="filter-btn" id="sortBtn">${icon('arrow-up-down', 'sm')}<span>${{ recent: 'Recent', name: 'Name', size: 'Size' }[state.sort] || 'Recent'}</span></button><button class="filter-btn" id="filterBtn">${icon('list-filter', 'sm')}<span>${{ all: 'All', word: 'Docs', excel: 'Sheets', ppt: 'Slides', pdf: 'PDFs', image: 'Photos' }[state.filter] || 'All'}</span></button></div>
+      <div class="sort-row">${state.homeTab !== 'phone' ? `<button class="filter-btn ${state.selectMode ? 'on' : ''}" id="selBtn">${icon('check-square', 'sm')}<span>${tr('select')}</span></button>` : ''}<button class="filter-btn" id="sortBtn">${icon('arrow-up-down', 'sm')}<span>${{ recent: 'Recent', name: 'Name', size: 'Size' }[state.sort] || 'Recent'}</span></button><button class="filter-btn" id="filterBtn">${icon('list-filter', 'sm')}<span>${{ all: 'All', word: 'Docs', excel: 'Sheets', ppt: 'Slides', pdf: 'PDFs', image: 'Photos' }[state.filter] || 'All'}</span></button></div>
     </div>
+    ${state.selectMode && state.homeTab !== 'phone' ? `<div class="bulk-bar"><b style="font-size:13px">${state.selected.size} selected</b><span style="flex:1"></span><button class="btn tonal" id="bulkStar" style="padding:6px 10px;font-size:12px">${icon('star', 'sm')} Star</button><button class="btn" id="bulkDel" style="padding:6px 10px;font-size:12px;background:#FEE2E2;color:#B91C1C">${icon('trash-2', 'sm')} Delete</button><button class="icon-btn" id="bulkCancel">${icon('x', 'sm')}</button></div>` : ''}
     <div class="file-list" id="files"></div>`;
   bindTopBar(screen, () => state.homeTab === 'phone' ? renderPhoneList(screen.querySelector('#files')) : renderFileList(screen.querySelector('#files')));
   screen.querySelectorAll('.q-item').forEach(b => b.onclick = () => {
@@ -353,7 +367,21 @@ function renderHome(screen) {
     if (id === 'all' || id === 'pdftools') { state.tab = 'apps'; renderShell(); return; }
     runToolById(id);
   });
-  screen.querySelectorAll('[data-ht]').forEach(b => b.onclick = () => { state.homeTab = b.dataset.ht; renderShell(); });
+  screen.querySelectorAll('[data-ht]').forEach(b => b.onclick = () => { state.homeTab = b.dataset.ht; state.selectMode = false; state.selected.clear(); renderShell(); });
+  screen.querySelector('#selBtn')?.addEventListener('click', () => { state.selectMode = !state.selectMode; state.selected.clear(); renderShell(); });
+  screen.querySelector('#bulkCancel')?.addEventListener('click', () => { state.selectMode = false; state.selected.clear(); renderShell(); });
+  screen.querySelector('#bulkStar')?.addEventListener('click', () => {
+    if (!state.selected.size) return toast('Select files first');
+    state.selected.forEach(id => patchRecent(id, { starred: true }));
+    toast(`Starred ${state.selected.size} file(s)`); state.selectMode = false; state.selected.clear(); renderShell();
+  });
+  screen.querySelector('#bulkDel')?.addEventListener('click', async () => {
+    if (!state.selected.size) return toast('Select files first');
+    if (await confirm('Delete selected files?', `${state.selected.size} file(s) will be removed from OfficeMate.`, 'Delete', true)) {
+      for (const id of state.selected) await removeRecent(id);
+      toast(`Deleted ${state.selected.size} file(s)`); state.selectMode = false; state.selected.clear(); renderShell();
+    }
+  });
   screen.querySelector('#sortBtn').onclick = async () => {
     const r = await sheet('Sort by', [['recent', 'Newest first', 'clock'], ['name', 'Name (A–Z)', 'arrow-down-a-z'], ['size', 'Largest first', 'hard-drive']].map(([v, l, ic]) => ({ value: v, label: l + (state.sort === v ? '  ✓' : ''), icon: ic })));
     if (r) { state.sort = r; renderShell(); }
@@ -380,17 +408,31 @@ function renderFiles(screen) {
       <button class="list-item" id="starred">${icon('star')}<div class="grow">Starred<div class="sub">${all.filter(f => f.starred).length} files</div></div>${icon('chevron-right', 'sm')}</button>
       <div class="list-item">${icon('folder')}<div class="grow">Saved files<div class="sub">${isNative() ? 'Documents/OfficeMate' : 'Browser downloads'}</div></div></div>
     </div>
-    <div class="section-title">${state.filter === 'all' ? 'All files' : { word: 'Documents', excel: 'Spreadsheets', ppt: 'Presentations', pdf: 'PDF', image: 'Photos' }[state.filter]}${state.filter !== 'all' ? '<button id="clrF">Show all</button>' : ''}</div>
+    <div class="section-title" id="filesSec">${state.filter === 'all' ? 'All files' : { word: 'Documents', excel: 'Spreadsheets', ppt: 'Presentations', pdf: 'PDF', image: 'Photos' }[state.filter]}${state.filter !== 'all' ? '<button id="clrF">Show all</button>' : ''}</div>
     <div class="file-list" id="files"></div>`;
-  bindTopBar(screen, () => renderFileList(screen.querySelector('#files')));
-  screen.querySelectorAll('.cat').forEach(b => b.onclick = () => { state.filter = state.filter === b.dataset.k ? 'all' : b.dataset.k; renderShell(); });
+  const drawFiles = () => {
+    const el = screen.querySelector('#files');
+    if (state.filter !== 'all' && Phone.cached().granted && phoneCount(state.filter) > 0) {
+      renderPhoneList(el);
+    } else {
+      renderFileList(el);
+    }
+  };
+  bindTopBar(screen, drawFiles);
+  screen.querySelectorAll('.cat').forEach(b => b.onclick = () => {
+    const k = b.dataset.k;
+    state.filter = state.filter === k ? 'all' : k;
+    state.tab = 'home';
+    state.homeTab = (state.filter !== 'all' && Phone.cached().granted && phoneCount(state.filter) > 0) ? 'phone' : 'recent';
+    renderShell();
+  });
   screen.querySelectorAll('.cat').forEach(b => b.classList.toggle('on', b.dataset.k === state.filter));
   screen.querySelector('#clrF')?.addEventListener('click', () => { state.filter = 'all'; renderShell(); });
   screen.querySelector('#openPhone').onclick = async () => { const [f] = await pickFiles(ACCEPT.any); if (f) openFile(f); };
   screen.querySelector('#starred').onclick = () => { state.tab = 'home'; state.homeTab = 'star'; renderShell(); };
   screen.querySelectorAll('[data-cloud]').forEach(b => b.onclick = () => { state.cloud = b.dataset.cloud; renderShell(); });
   screen.querySelector('#phoneDocs').onclick = () => { state.tab = 'home'; state.homeTab = 'phone'; renderShell(); };
-  renderFileList(screen.querySelector('#files'));
+  drawFiles();
 }
 
 function dayGroup(t) {
@@ -419,13 +461,16 @@ function renderFileList(el, starredOnly = false) {
   let lastGroup = null;
   list.forEach(f => {
     if (state.sort === 'recent') { const g = dayGroup(f.updated || f.opened); if (g !== lastGroup) { el.appendChild(h(`<div class="group-h">${g}</div>`)); lastGroup = g; } }
-    const row = h(`<div class="file-row">${ficon(f.kind)}<div class="meta"><div class="name">${esc(f.name)}</div>
+    const chk = state.selectMode && state.selected.has(f.id);
+    const row = h(`<div class="file-row ${chk ? 'bulk-row-on' : ''}">${state.selectMode ? `<span class="bulk-chk ${chk ? 'on' : ''}">${chk ? icon('check', 'sm') : ''}</span>` : ''}${ficon(f.kind)}<div class="meta"><div class="name">${esc(f.name)}</div>
       <div class="sub">${fmtDate(f.updated || f.opened)} · ${fmtSize(f.size)}</div></div>
-      <button class="icon-btn starb ${f.starred ? 'starred' : ''}">${icon('star', 'sm')}</button>
-      <button class="icon-btn more">${icon('ellipsis-vertical', 'sm')}</button></div>`);
-    row.onclick = (e) => { if (!e.target.closest('.icon-btn')) openRecent(f); };
-    row.querySelector('.more').onclick = () => fileMenu(f);
-    row.querySelector('.starb').onclick = () => { patchRecent(f.id, { starred: !f.starred }); renderShell(); };
+      ${state.selectMode ? '' : `<button class="icon-btn starb ${f.starred ? 'starred' : ''}">${icon('star', 'sm')}</button><button class="icon-btn more">${icon('ellipsis-vertical', 'sm')}</button>`}</div>`);
+    row.onclick = (e) => {
+      if (state.selectMode) { if (state.selected.has(f.id)) state.selected.delete(f.id); else state.selected.add(f.id); renderShell(); return; }
+      if (!e.target.closest('.icon-btn')) openRecent(f);
+    };
+    row.querySelector('.more')?.addEventListener('click', () => fileMenu(f));
+    row.querySelector('.starb')?.addEventListener('click', () => { patchRecent(f.id, { starred: !f.starred }); renderShell(); });
     el.appendChild(row);
   });
 }
@@ -627,11 +672,18 @@ export const TOOL_LIST = [
   ['meta', 'Edit info', 'info', '#546E7A'],
   ['crop', 'Crop pages', 'crop', '#0E7490'],
   ['nup', 'Pages per sheet', 'layout-grid', '#7C3AED'],
+  ['pdf2txt', 'PDF to Text', 'file-code', '#475569'],
+  ['pdf2csv', 'PDF to CSV', 'table-2', '#107C41'],
+  ['flatten', 'Flatten PDF', 'layers', '#6366F1'],
+  ['splitn', 'Split by N pages', 'scissors', '#EA580C'],
+  ['unlock', 'Unlock PDF', 'lock-open', '#059669'],
+  ['ai', 'AI Assistant', 'sparkles', '#7C3AED'],
 ];
 const TOOL_GROUPS = [
+  ['AI & Smart', ['ai']],
   ['Photos', ['imgedit', 'img2pdf', 'scan', 'pdf2img']],
-  ['PDF editing', ['merge', 'split', 'rotate', 'delete', 'reorder', 'extract', 'sign', 'watermark', 'pagenum', 'crop', 'nup', 'meta']],
-  ['Convert', ['pdf2word', 'office2pdf', 'compress', 'grayscale']],
+  ['PDF editing', ['merge', 'split', 'splitn', 'rotate', 'delete', 'reorder', 'extract', 'sign', 'watermark', 'pagenum', 'crop', 'nup', 'flatten', 'unlock', 'meta']],
+  ['Convert', ['pdf2word', 'pdf2txt', 'pdf2csv', 'office2pdf', 'compress', 'grayscale']],
 ];
 function renderTools(screen) {
   const byId = Object.fromEntries(TOOL_LIST.map(t => [t[0], t]));
@@ -653,14 +705,23 @@ function renderSettings(screen) {
       <div style="flex:1;min-width:0"><div class="me-name">${esc(s.author || 'Set your name')}</div><div class="me-sub">Offline office · no account needed</div></div>
     </div>
     <div class="me-stats">${[['word', 'Docs'], ['excel', 'Sheets'], ['ppt', 'Slides'], ['pdf', 'PDFs'], ['image', 'Photos']].map(([k, l]) => `<div><b>${all.filter(f => f.kind === k).length}</b><span>${l}</span></div>`).join('')}</div>
-    <div class="section-title">Appearance</div>
-    <div class="list-group"><div class="list-item">${icon('palette')}<div class="grow">Theme</div>
-      <div class="seg">${[['light', 'Light'], ['dark', 'Dark'], ['system', 'Auto']].map(([v, l]) => `<button data-th="${v}" class="${s.theme === v ? 'on' : ''}">${l}</button>`).join('')}</div></div></div>
+    <div class="section-title">${tr('appearance')}</div>
+    <div class="list-group">
+      <div class="list-item">${icon('palette')}<div class="grow">Theme</div>
+        <div class="seg">${[['light', 'Light'], ['dark', 'Dark'], ['system', 'Auto']].map(([v, l]) => `<button data-th="${v}" class="${s.theme === v ? 'on' : ''}">${l}</button>`).join('')}</div></div>
+      <div class="list-item">${icon('languages')}<div class="grow">${tr('language')}</div>
+        <div class="seg">${[['en', 'EN'], ['mr', 'मराठी'], ['hi', 'हिंदी']].map(([v, l]) => `<button data-lang="${v}" class="${(s.lang || 'en') === v ? 'on' : ''}">${l}</button>`).join('')}</div></div>
+    </div>
     <div class="section-title">App style</div>
     <div class="style-pick">
       <button data-ui="modern" class="${s.uiStyle !== 'glass' && s.uiStyle !== 'material' ? 'on' : ''}"><div class="pv mdn"><i></i><i></i><i></i><b></b></div>Modern<small>Clean &amp; minimal</small></button>
       <button data-ui="material" class="${s.uiStyle === 'material' ? 'on' : ''}"><div class="pv mat"><i></i><i></i><i></i><b></b></div>Material You<small>Android style</small></button>
       <button data-ui="glass" class="${s.uiStyle === 'glass' ? 'on' : ''}"><div class="pv gls"><i></i><i></i><b></b></div>Liquid Glass<small>iOS glass</small></button>
+    </div>
+    <div class="section-title">AI Assistant</div>
+    <div class="list-group">
+      <button class="list-item" id="aiCfg">${icon('sparkles')}<div class="grow">AI Provider &amp; API Key<div class="sub">${(() => { const c = getAiConfig(); return c.apiKey && c.provider !== 'offline' ? (c.provider === 'gemini' ? 'Google Gemini' : 'OpenAI') + ' · ' + esc(c.model) : 'Offline smart helpers active · tap to add Gemini/OpenAI key'; })()}</div></div>${icon('chevron-right', 'sm')}</button>
+      <button class="list-item" id="aiOpen">${icon('message-square-text')}<div class="grow">Open AI Assistant<div class="sub">Summarize, write emails, translate EN/MR/HI &amp; build Excel formulas</div></div>${icon('chevron-right', 'sm')}</button>
     </div>
     <div class="section-title">Editing</div>
     <div class="list-group">
@@ -670,10 +731,12 @@ function renderSettings(screen) {
       <div class="list-item">${icon('file')}<div class="grow">Page view for documents<div class="sub">On tablets. Phones always open in reflow view; switch under Layout</div></div><button class="switch ${s.pageView ? 'on' : ''}" data-sw="pageView"></button></div>
       <div class="list-item">${icon('spell-check')}<div class="grow">Spell check</div><button class="switch ${s.spell ? 'on' : ''}" data-sw="spell"></button></div>
     </div>
-    <div class="section-title">Storage</div>
+    <div class="section-title">${tr('backup')} &amp; ${tr('storage')}</div>
     <div class="list-group">
+      <button class="list-item" id="bkExport">${icon('archive')}<div class="grow">${tr('exportZip')}<div class="sub">Save all documents &amp; settings into one ZIP file</div></div>${icon('chevron-right', 'sm')}</button>
+      <button class="list-item" id="bkImport">${icon('upload')}<div class="grow">${tr('importZip')}<div class="sub">Restore files from a previous OfficeMate backup ZIP</div></div>${icon('chevron-right', 'sm')}</button>
       <div class="list-item">${icon('folder')}<div class="grow">Saved files location<div class="sub">${isNative() ? 'Documents/OfficeMate' : 'Browser downloads'} · ${fmtSize(all.reduce((a, f) => a + (f.size || 0), 0))} cached</div></div></div>
-      <button class="list-item" id="clear" style="color:#D93025">${icon('trash-2')}<div class="grow">Clear recent files</div></button>
+      <button class="list-item" id="clear" style="color:#D93025">${icon('trash-2')}<div class="grow">${tr('clearRecent')}</div></button>
     </div>
     <div class="section-title">About</div>
     <div class="list-group">
@@ -687,7 +750,51 @@ function renderSettings(screen) {
     if (document.startViewTransition) document.startViewTransition(go); else go();
   });
   screen.querySelectorAll('[data-th]').forEach(b => b.onclick = () => { setSetting('theme', b.dataset.th); applyTheme(); renderShell(); });
+  screen.querySelectorAll('[data-lang]').forEach(b => b.onclick = () => { setSetting('lang', b.dataset.lang); renderShell(); });
+  screen.querySelector('#bkExport').onclick = async () => {
+    try {
+      const zip = await withLoading('Creating backup…', async () => {
+        const z = new JSZip();
+        const items = listRecent();
+        z.file('manifest.json', JSON.stringify({ version: APP_VERSION, date: new Date().toISOString(), settings: getSettings(), recents: items }, null, 2));
+        for (const m of items) {
+          const b = await getBlob(m.id);
+          if (b) z.file(`files/${m.id}`, b);
+        }
+        return z.generateAsync({ type: 'blob' });
+      });
+      const fname = `OfficeMate-backup-${new Date().toISOString().slice(0, 10)}.zip`;
+      const saved = await saveToDevice(zip, fname);
+      toast(`Backup saved: ${saved.name}`);
+    } catch (e) { toast('Backup failed: ' + e.message); }
+  };
+  screen.querySelector('#bkImport').onclick = async () => {
+    try {
+      const [zf] = await pickFiles('.zip');
+      if (!zf) return;
+      const count = await withLoading('Restoring backup…', async () => {
+        const z = await JSZip.loadAsync(await zf.arrayBuffer());
+        const mf = z.file('manifest.json');
+        if (!mf) throw new Error('Invalid OfficeMate backup ZIP');
+        const data = JSON.parse(await mf.async('string'));
+        let n = 0;
+        for (const m of (data.recents || [])) {
+          const f = z.file(`files/${m.id}`);
+          if (!f) continue;
+          const ab = await f.async('arraybuffer');
+          const blob = new Blob([ab]);
+          await putBlob(m.id, blob);
+          upsertRecent({ ...m, size: blob.size });
+          n++;
+        }
+        return n;
+      });
+      toast(`Restored ${count} file(s)`); renderShell();
+    } catch (e) { toast('Restore failed: ' + e.message); }
+  };
   screen.querySelectorAll('[data-sw]').forEach(b => b.onclick = () => { setSetting(b.dataset.sw, !b.classList.contains('on')); renderShell(); });
+  screen.querySelector('#aiCfg').onclick = () => configureAi(() => renderShell());
+  screen.querySelector('#aiOpen').onclick = () => openAiAssistant();
   screen.querySelector('#updBtn').onclick = () => checkForUpdate(true);
   screen.querySelector('#privBtn').onclick = () => window.open(PRIVACY_URL, '_system');
   screen.querySelector('#meAvatar').onclick = () => screen.querySelector('#author').click();

@@ -174,6 +174,44 @@ NPER|Financial|rate, pmt, pv, [fv]|Number of payments
 RATE|Financial|nper, pmt, pv, [fv]|Interest rate per period
 NPV|Financial|rate, value1, …|Net present value
 IRR|Financial|values, [guess]|Internal rate of return
+XNPV|Financial|rate, values, dates|Net present value for irregular dates
+XIRR|Financial|values, dates, [guess]|Internal rate of return for irregular dates
+MIRR|Financial|values, finance_rate, reinvest_rate|Modified internal rate of return
+SLN|Financial|cost, salvage, life|Straight-line depreciation per period
+DB|Financial|cost, salvage, life, period, [month]|Declining balance depreciation
+IPMT|Financial|rate, per, nper, pv, [fv], [type]|Interest portion of a loan payment
+PPMT|Financial|rate, per, nper, pv, [fv], [type]|Principal portion of a loan payment
+EFFECT|Financial|nominal_rate, npery|Effective annual interest rate
+NOMINAL|Financial|effect_rate, npery|Nominal annual interest rate
+CORREL|Statistical|array1, array2|Correlation coefficient between two ranges
+PEARSON|Statistical|array1, array2|Pearson product-moment correlation
+SLOPE|Statistical|known_ys, known_xs|Slope of the linear regression line
+INTERCEPT|Statistical|known_ys, known_xs|Intercept of the linear regression line
+RSQ|Statistical|known_ys, known_xs|R-squared goodness of fit
+FORECAST|Statistical|x, known_ys, known_xs|Predicts a value using linear regression
+PERCENTRANK|Statistical|array, x, [sig]|Percentile rank of a value
+GEOMEAN|Statistical|number1, …|Geometric mean
+HARMEAN|Statistical|number1, …|Harmonic mean
+AVEDEV|Statistical|number1, …|Average absolute deviation
+NUMBERVALUE|Text|text, [dec_sep], [group_sep]|Locale-independent text to number
+REGEXMATCH|Text|text, pattern|TRUE if text matches regex
+REGEXEXTRACT|Text|text, pattern|Extracts first regex match
+REGEXREPLACE|Text|text, pattern, replacement|Replaces regex matches
+ARRAYTOTEXT|Text|array, [format]|Converts array to comma-separated text
+VALUETOTEXT|Text|value, [format]|Converts value to text
+T|Text|value|Returns text if value is text, else empty
+N|Information|value|Converts value to number
+TYPE|Information|value|Returns data type code (1 num, 2 text, 4 bool, 16 err, 64 array)
+HYPERLINK|Lookup|url, [label]|Displays clickable label for a link
+BASE|Math|number, radix, [min_length]|Converts number to base 2–36 text
+DECIMAL|Math|text, radix|Converts base 2–36 text to decimal
+ISOWEEKNUM|Date & Time|date|ISO week number of the year
+YEARFRAC|Date & Time|start_date, end_date|Fraction of year between two dates
+TIMEVALUE|Date & Time|time_text|Converts time string to Excel serial fraction
+DAYS360|Date & Time|start_date, end_date|Days between dates on a 360-day year
+BITAND|Math|a, b|Bitwise AND of two integers
+BITOR|Math|a, b|Bitwise OR of two integers
+BITXOR|Math|a, b|Bitwise XOR of two integers
 `;
 export const FN = {};
 for (const line of RAW.trim().split('\n')) { const [n, cat, args, desc] = line.split('|'); FN[n] = { cat, args, desc }; }

@@ -323,6 +323,146 @@ Object.assign(F, {
   RATE: ([n, pmt, pv, fv]) => { const np = num(n), pm = num(pmt), p = num(pv), f = fv ? num(fv) : 0; let r = 0.1; for (let i = 0; i < 100; i++) { const x = (1 + r) ** np; const y = p * x + pm * (x - 1) / r + f; const dy = p * np * (1 + r) ** (np - 1) + pm * (np * (1 + r) ** (np - 1) * r - (x - 1)) / (r * r); const nr = r - y / dy; if (Math.abs(nr - r) < 1e-10) return nr; r = nr; } return r; },
   SWITCH: null, LET: null, ROW: null, COLUMN: null, ROWS: null, COLUMNS: null, OFFSET: null, INDIRECT: null,
 });
+
+/* ---------- v2.1.0 extended functions ---------- */
+const pairNums = (ys, xs) => {
+  const Y = flat([ys]), X = flat([xs]);
+  const out = [];
+  for (let i = 0; i < Math.min(Y.length, X.length); i++) {
+    if (typeof Y[i] === 'number' && typeof X[i] === 'number') out.push([Y[i], X[i]]);
+  }
+  return out;
+};
+const linreg = (ys, xs) => {
+  const pts = pairNums(ys, xs);
+  if (pts.length < 2) throw new FErr(ERR.DIV0);
+  const n = pts.length;
+  const mx = pts.reduce((a, p) => a + p[1], 0) / n;
+  const my = pts.reduce((a, p) => a + p[0], 0) / n;
+  let numr = 0, denx = 0, deny = 0;
+  for (const [y, x] of pts) { const dx = x - mx, dy = y - my; numr += dx * dy; denx += dx * dx; deny += dy * dy; }
+  if (!denx) throw new FErr(ERR.DIV0);
+  const slope = numr / denx;
+  const intercept = my - slope * mx;
+  const r = deny ? numr / Math.sqrt(denx * deny) : 0;
+  return { slope, intercept, r, rsq: r * r };
+};
+Object.assign(F, {
+  // Financial (v2.1)
+  XNPV: ([r, vals, dates]) => {
+    const rate = num(r), vs = flatNums([vals]), ds = flatNums([dates]);
+    if (!vs.length || vs.length !== ds.length) throw new FErr(ERR.NUM);
+    const d0 = ds[0];
+    return vs.reduce((acc, v, i) => acc + v / Math.pow(1 + rate, (ds[i] - d0) / 365), 0);
+  },
+  XIRR: ([vals, dates, guess]) => {
+    const vs = flatNums([vals]), ds = flatNums([dates]);
+    if (!vs.length || vs.length !== ds.length) throw new FErr(ERR.NUM);
+    const d0 = ds[0];
+    let r = guess === undefined ? 0.1 : num(guess);
+    for (let i = 0; i < 120; i++) {
+      let f = 0, df = 0;
+      for (let k = 0; k < vs.length; k++) {
+        const t = (ds[k] - d0) / 365;
+        const base = Math.pow(1 + r, t);
+        f += vs[k] / base;
+        df -= t * vs[k] / (base * (1 + r));
+      }
+      if (!Number.isFinite(f) || !Number.isFinite(df) || Math.abs(df) < 1e-12) break;
+      const nr = r - f / df;
+      if (Math.abs(nr - r) < 1e-9) return nr;
+      r = Math.max(-0.9999, Math.min(100, nr));
+    }
+    throw new FErr(ERR.NUM);
+  },
+  MIRR: ([vals, finRate, reinvRate]) => {
+    const vs = flatNums([vals]), fr = num(finRate), rr = num(reinvRate), n = vs.length;
+    if (n < 2) throw new FErr(ERR.DIV0);
+    let pos = 0, neg = 0;
+    vs.forEach((v, i) => { if (v > 0) pos += v * Math.pow(1 + rr, n - 1 - i); else if (v < 0) neg += v / Math.pow(1 + fr, i); });
+    if (!neg) throw new FErr(ERR.DIV0);
+    return Math.pow(-pos / neg, 1 / (n - 1)) - 1;
+  },
+  SLN: ([cost, salvage, life]) => { const l = num(life); if (!l) throw new FErr(ERR.DIV0); return (num(cost) - num(salvage)) / l; },
+  DB: ([cost, salvage, life, period, month]) => {
+    const c = num(cost), sv = num(salvage), l = num(life), p = num(period), m = month === undefined ? 12 : num(month);
+    if (c <= 0 || l <= 0 || p < 1 || p > l + 1) throw new FErr(ERR.NUM);
+    const rate = Math.round((1 - Math.pow(sv / c, 1 / l)) * 1000) / 1000;
+    let dep = c * rate * m / 12, acc = dep;
+    if (p === 1) return dep;
+    for (let k = 2; k <= Math.min(p, l); k++) { dep = (c - acc) * rate; acc += dep; }
+    if (p > l) dep = (c - acc) * rate * (12 - m) / 12;
+    return dep;
+  },
+  IPMT: ([r, per, nper, pv, fv, type]) => {
+    const rate = num(r), p = num(per), np = num(nper), pv0 = num(pv), fv0 = fv ? num(fv) : 0, ty = type ? num(type) : 0;
+    const pmt = F.PMT([rate, np, pv0, fv0, ty]);
+    if (p === 1) return ty === 1 ? 0 : -pv0 * rate;
+    const bal = pv0 * Math.pow(1 + rate, p - 1) + pmt * (1 + rate * ty) * (Math.pow(1 + rate, p - 1) - 1) / rate;
+    return ty === 1 ? -(bal - pmt) * rate : -bal * rate;
+  },
+  PPMT: ([r, per, nper, pv, fv, type]) => F.PMT([r, nper, pv, fv, type]) - F.IPMT([r, per, nper, pv, fv, type]),
+  EFFECT: ([nom, npery]) => { const n = Math.floor(num(npery)), nr = num(nom); if (nr <= 0 || n < 1) throw new FErr(ERR.NUM); return Math.pow(1 + nr / n, n) - 1; },
+  NOMINAL: ([eff, npery]) => { const n = Math.floor(num(npery)), er = num(eff); if (er <= 0 || n < 1) throw new FErr(ERR.NUM); return n * (Math.pow(1 + er, 1 / n) - 1); },
+  // Statistical (v2.1)
+  CORREL: ([a, b]) => linreg(a, b).r,
+  PEARSON: ([a, b]) => linreg(a, b).r,
+  SLOPE: ([ys, xs]) => linreg(ys, xs).slope,
+  INTERCEPT: ([ys, xs]) => linreg(ys, xs).intercept,
+  RSQ: ([ys, xs]) => linreg(ys, xs).rsq,
+  FORECAST: ([x, ys, xs]) => { const lr = linreg(ys, xs); return lr.intercept + lr.slope * num(x); },
+  PERCENTRANK: ([arr, x, sig]) => {
+    const a = flatNums([arr]).sort((u, v) => u - v), xv = num(x);
+    if (!a.length || xv < a[0] || xv > a[a.length - 1]) throw new FErr(ERR.NA);
+    let below = 0; for (const v of a) if (v < xv) below++;
+    const r = a.length === 1 ? 1 : below / (a.length - 1);
+    const f = Math.pow(10, sig === undefined ? 3 : Math.floor(num(sig)));
+    return Math.trunc(r * f) / f;
+  },
+  GEOMEAN: (...a) => { const ns = flatNums(a); if (!ns.length || ns.some(x => x <= 0)) throw new FErr(ERR.NUM); return Math.exp(ns.reduce((s, x) => s + Math.log(x), 0) / ns.length); },
+  HARMEAN: (...a) => { const ns = flatNums(a); if (!ns.length || ns.some(x => x <= 0)) throw new FErr(ERR.NUM); return ns.length / ns.reduce((s, x) => s + 1 / x, 0); },
+  AVEDEV: (...a) => { const ns = flatNums(a); if (!ns.length) throw new FErr(ERR.NUM); const m = ns.reduce((s, x) => s + x, 0) / ns.length; return ns.reduce((s, x) => s + Math.abs(x - m), 0) / ns.length; },
+  // Text, Regex & Helpers (v2.1)
+  NUMBERVALUE: ([t, dec, grp]) => {
+    const d = dec === undefined ? '.' : str(dec), g = grp === undefined ? ',' : str(grp);
+    let s = str(t).trim().replace(/\s+/g, '');
+    if (g) s = s.split(g).join('');
+    if (d && d !== '.') s = s.replace(d, '.');
+    let pct = 0; while (s.endsWith('%')) { s = s.slice(0, -1); pct++; }
+    const n = Number(s); if (!Number.isFinite(n)) throw new FErr(ERR.VALUE);
+    return n / Math.pow(100, pct);
+  },
+  REGEXMATCH: ([t, pat]) => { try { return new RegExp(str(pat)).test(str(t)); } catch { throw new FErr(ERR.VALUE); } },
+  REGEXEXTRACT: ([t, pat]) => { try { const m = new RegExp(str(pat)).exec(str(t)); if (!m) throw new FErr(ERR.NA); return m[1] !== undefined ? m[1] : m[0]; } catch (e) { if (e instanceof FErr) throw e; throw new FErr(ERR.VALUE); } },
+  REGEXREPLACE: ([t, pat, rep]) => { try { return str(t).replace(new RegExp(str(pat), 'g'), str(rep)); } catch { throw new FErr(ERR.VALUE); } },
+  ARRAYTOTEXT: ([a, fmt]) => {
+    const arr = flat([a]).map(x => typeof x === 'string' && fmt ? `"${x}"` : String(x ?? ''));
+    return fmt ? `{${arr.join(',')}}` : arr.join(', ');
+  },
+  VALUETOTEXT: ([v, fmt]) => (fmt && typeof v === 'string' ? `"${v}"` : str(v)),
+  T: ([v]) => (typeof v === 'string' ? v : ''),
+  N: ([v]) => (typeof v === 'number' ? v : typeof v === 'boolean' ? (v ? 1 : 0) : 0),
+  TYPE: ([v]) => (isErr(v) ? 16 : v instanceof Range ? 64 : typeof v === 'number' ? 1 : typeof v === 'string' ? 2 : typeof v === 'boolean' ? 4 : 1),
+  HYPERLINK: ([url, label]) => (label !== undefined ? str(label) : str(url)),
+  BASE: ([n, rad, minLen]) => { const r = Math.floor(num(rad)); if (r < 2 || r > 36) throw new FErr(ERR.NUM); let out = Math.floor(num(n)).toString(r).toUpperCase(); if (minLen !== undefined) out = out.padStart(Math.floor(num(minLen)), '0'); return out; },
+  DECIMAL: ([t, rad]) => { const r = Math.floor(num(rad)); if (r < 2 || r > 36) throw new FErr(ERR.NUM); const v = parseInt(str(t), r); if (Number.isNaN(v)) throw new FErr(ERR.NUM); return v; },
+  // Date & Bitwise (v2.1)
+  ISOWEEKNUM: ([a]) => {
+    const d = new Date(ymd(a).getTime()); d.setHours(0, 0, 0, 0);
+    d.setDate(d.getDate() + 3 - ((d.getDay() + 6) % 7));
+    const w1 = new Date(d.getFullYear(), 0, 4);
+    return 1 + Math.round(((d - w1) / 864e5 - 3 + ((w1.getDay() + 6) % 7)) / 7);
+  },
+  YEARFRAC: ([a, b]) => Math.abs(num(b) - num(a)) / 365.25,
+  TIMEVALUE: ([t]) => { const d = new Date('1970-01-01 ' + str(t)); if (Number.isNaN(d.getTime())) throw new FErr(ERR.VALUE); return (d.getHours() * 3600 + d.getMinutes() * 60 + d.getSeconds()) / 86400; },
+  DAYS360: ([s, e]) => { const d1 = ymd(s), d2 = ymd(e); return (d2.getFullYear() - d1.getFullYear()) * 360 + (d2.getMonth() - d1.getMonth()) * 30 + (Math.min(30, d2.getDate()) - Math.min(30, d1.getDate())); },
+  BITAND: ([a, b]) => (Math.floor(num(a)) & Math.floor(num(b))),
+  BITOR: ([a, b]) => (Math.floor(num(a)) | Math.floor(num(b))),
+  BITXOR: ([a, b]) => (Math.floor(num(a)) ^ Math.floor(num(b))),
+});
+F['PERCENTRANK.INC'] = F.PERCENTRANK;
+F['FORECAST.LINEAR'] = F.FORECAST;
+
 F['STDEV.S'] = F.STDEV; F['STDEV.P'] = F.STDEVP; F['VAR.S'] = F.VAR; F['VAR.P'] = F.VARP; F['PERCENTILE.INC'] = F.PERCENTILE; F['QUARTILE.INC'] = F.QUARTILE; F['MODE.SNGL'] = F.MODE; F['RANK.EQ'] = F.RANK; F['CEILING.MATH'] = F.CEILING; F['FLOOR.MATH'] = F.FLOOR;
 export const FUNCTION_NAMES = Object.keys(F).sort();
 

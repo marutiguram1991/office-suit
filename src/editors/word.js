@@ -277,6 +277,9 @@ export async function mount(container, ctx, opts) {
       { label: 'Find & replace', icon: 'search', run: () => openFind() },
       { label: 'Word count', icon: 'hash', run: () => wordCount() },
       { label: 'Page setup', icon: 'ruler', run: () => pageSetup() },
+      { label: 'Table of contents', icon: 'list-tree', run: () => insertToc() },
+      { label: 'AI Assistant', icon: 'sparkles', run: () => wordAi() },
+      { label: 'Insert template block', icon: 'layout-template', run: () => insertBlock() },
     ],
     tabs: {
       Home(r) {
@@ -500,6 +503,72 @@ export async function mount(container, ctx, opts) {
   function changeCase(fn) {
     restore(); const s = getSelection(); if (!s.rangeCount || s.isCollapsed) return toast('Select some text first');
     exec('insertText', fn(s.toString()));
+  }
+  function insertToc() {
+    const hs = [...page.querySelectorAll('h1, h2, h3')].filter(el => el.textContent.trim());
+    if (!hs.length) { toast('Add Heading 1, 2 or 3 first'); return; }
+    const rows = hs.map(el => {
+      const lvl = el.tagName === 'H1' ? 0 : el.tagName === 'H2' ? 18 : 36;
+      return `<div style="margin-left:${lvl}px;padding:3px 0;font-size:${lvl === 0 ? 11.5 : 10.5}pt;font-weight:${lvl === 0 ? 600 : 400};color:#1e293b;border-bottom:1px dotted #cbd5e1">${esc(el.textContent.trim())}</div>`;
+    }).join('');
+    const toc = `<div contenteditable="false" style="background:#f8fafc;border:1px solid #e2e8f0;border-radius:10px;padding:14px 18px;margin:0 0 18px"><div style="font-size:13pt;font-weight:700;color:#0f172a;margin-bottom:8px">Table of Contents</div>${rows}</div><p></p>`;
+    page.insertAdjacentHTML('afterbegin', toc);
+    shell.markDirty(); toast('Table of contents inserted');
+  }
+  async function insertBlock() {
+    const v = await sheet('Insert block', [
+      { icon: 'calendar-check', label: 'Meeting agenda', value: 'agenda' },
+      { icon: 'file-signature', label: 'Approval / Sign-off table', value: 'signoff' },
+      { icon: 'receipt-indian-rupee', label: 'GST summary box', value: 'gst' },
+      { icon: 'message-square-text', label: 'Callout highlight box', value: 'callout' },
+    ]);
+    if (!v) return;
+    const blocks = {
+      agenda: `<h2>Meeting Agenda</h2><p><b>Date:</b> ${new Date().toLocaleDateString('en-GB')} &nbsp;|&nbsp; <b>Venue:</b> —</p><ul><li>Opening &amp; previous action items (5 min)</li><li>Key updates &amp; blockers (15 min)</li><li>Decisions &amp; next steps (10 min)</li></ul><p></p>`,
+      signoff: `<table style="width:100%;border-collapse:collapse;margin:14px 0"><tr><th style="border:1px solid #cbd5e1;padding:8px;background:#f1f5f9">Role</th><th style="border:1px solid #cbd5e1;padding:8px;background:#f1f5f9">Name</th><th style="border:1px solid #cbd5e1;padding:8px;background:#f1f5f9">Signature &amp; Date</th></tr><tr><td style="border:1px solid #cbd5e1;padding:12px">Prepared by</td><td style="border:1px solid #cbd5e1;padding:12px"></td><td style="border:1px solid #cbd5e1;padding:12px"></td></tr><tr><td style="border:1px solid #cbd5e1;padding:12px">Approved by</td><td style="border:1px solid #cbd5e1;padding:12px"></td><td style="border:1px solid #cbd5e1;padding:12px"></td></tr></table><p></p>`,
+      gst: `<table style="width:60%;margin-left:auto;border-collapse:collapse;margin-top:12px"><tr><td style="border:1px solid #cbd5e1;padding:6px 10px">Subtotal</td><td style="border:1px solid #cbd5e1;padding:6px 10px;text-align:right">₹ 0.00</td></tr><tr><td style="border:1px solid #cbd5e1;padding:6px 10px">CGST (9%)</td><td style="border:1px solid #cbd5e1;padding:6px 10px;text-align:right">₹ 0.00</td></tr><tr><td style="border:1px solid #cbd5e1;padding:6px 10px">SGST (9%)</td><td style="border:1px solid #cbd5e1;padding:6px 10px;text-align:right">₹ 0.00</td></tr><tr><th style="border:1px solid #cbd5e1;padding:6px 10px;background:#eff6ff;text-align:left">Grand Total</th><th style="border:1px solid #cbd5e1;padding:6px 10px;background:#eff6ff;text-align:right">₹ 0.00</th></tr></table><p></p>`,
+      callout: `<div style="background:#eff6ff;border-left:4px solid #2563eb;border-radius:6px;padding:12px 16px;margin:12px 0"><b>Key Note:</b> Write your important highlight here.</div><p></p>`,
+    };
+    document.execCommand('insertHTML', false, blocks[v]);
+    shell.markDirty();
+  }
+  async function wordAi() {
+    const { askAi } = await import('../core/ai.js');
+    const act = await sheet('AI Assistant', [
+      { icon: 'list-checks', label: 'Summarize document', value: 'sum' },
+      { icon: 'wand-sparkles', label: 'Polish grammar & clarity', value: 'fix' },
+      { icon: 'languages', label: 'Translate to Marathi (मराठी)', value: 'mr' },
+      { icon: 'languages', label: 'Translate to Hindi (हिंदी)', value: 'hi' },
+      { icon: 'languages', label: 'Translate to English', value: 'en' },
+      { icon: 'pen-line', label: 'Draft new paragraph from prompt…', value: 'draft' },
+    ]);
+    if (!act) return;
+    const sel = window.getSelection()?.toString()?.trim();
+    const srcText = sel || (page.innerText || '').trim();
+    let q = '';
+    if (act === 'draft') {
+      const p = await prompt('What should AI write?', '', { placeholder: 'e.g. Leave application for 2 days' });
+      if (!p || !p.trim()) return;
+      q = p.trim();
+    } else {
+      if (!srcText) { toast('Write or select some text first'); return; }
+      const map = {
+        sum: `Summarize this document into clear, concise bullet points:\n\n${srcText.slice(0, 6000)}`,
+        fix: `Fix grammar, spelling, and clarity while keeping the exact meaning:\n\n${srcText.slice(0, 6000)}`,
+        mr: `Translate into natural, clear Marathi:\n\n${srcText.slice(0, 6000)}`,
+        hi: `Translate into natural, clear Hindi:\n\n${srcText.slice(0, 6000)}`,
+        en: `Translate into natural, clear English:\n\n${srcText.slice(0, 6000)}`,
+      };
+      q = map[act];
+    }
+    try {
+      const r = await withLoading('AI is working…', () => askAi(q));
+      const html = `<div style="background:#f8fafc;border-left:4px solid #7c3aed;border-radius:8px;padding:12px 14px;margin:12px 0"><div style="font-size:10pt;font-weight:700;color:#6d28d9;margin-bottom:4px">AI ${r.offline ? '(Offline Helper)' : 'Assistant'}</div>${esc(r.text).replace(/\n/g, '<br>')}</div><p></p>`;
+      if (act === 'sum') page.insertAdjacentHTML('afterbegin', html);
+      else document.execCommand('insertHTML', false, html);
+      shell.markDirty();
+      toast('Inserted AI result');
+    } catch (e) { toast('AI error: ' + e.message); }
   }
   function wordCount() {
     const t = page.innerText; const words = t.trim() ? t.trim().split(/\s+/).length : 0;

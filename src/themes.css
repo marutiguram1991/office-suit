@@ -474,3 +474,116 @@
 .ui-modern .sort-row .filter-btn { width: 40px; height: 40px; padding: 0; justify-content: center; }
 .ui-modern .sort-row .filter-btn svg { width: 18px; height: 18px; color: var(--text); }
 .ui-modern .home-tabs > span[style*="flex:1"] { min-width: 4px; }
+
+
+/* =====================================================================
+   v2.1.0: Ultra-Smooth Animations & Realistic Optical Liquid Glass
+   ===================================================================== */
+:root {
+  --om-ease: cubic-bezier(0.22, 1, 0.36, 1);
+  --om-spring: cubic-bezier(0.28, 1.32, 0.36, 1);
+}
+/* Hardware-accelerated silky screen & list transitions */
+.screen {
+  scroll-behavior: smooth;
+  -webkit-overflow-scrolling: touch;
+}
+.screen.enter {
+  animation: omScreenIn 0.38s var(--om-ease) both;
+  will-change: transform, opacity;
+}
+@keyframes omScreenIn {
+  from { opacity: 0; transform: translate3d(0, 14px, 0) scale(0.988); }
+  to { opacity: 1; transform: translate3d(0, 0, 0) scale(1); }
+}
+.file-row, .list-item, .tool, .cat, .q-item {
+  transition: transform 0.24s var(--om-ease), background-color 0.22s var(--om-ease), box-shadow 0.28s var(--om-ease), opacity 0.22s ease;
+  will-change: transform;
+}
+.file-row:active, .list-item:active, .tool:active, .cat:active, .q-item:active, .btn:active, .icon-btn:active {
+  transform: scale3d(0.972, 0.972, 1);
+}
+.sheet {
+  animation: omSheetUp 0.36s var(--om-ease) both;
+  will-change: transform, opacity;
+}
+@keyframes omSheetUp {
+  from { opacity: 0; transform: translate3d(0, 36px, 0) scale(0.985); }
+  to { opacity: 1; transform: translate3d(0, 0, 0) scale(1); }
+}
+.dialog {
+  animation: omDialogIn 0.32s var(--om-spring) both;
+  will-change: transform, opacity;
+}
+@keyframes omDialogIn {
+  from { opacity: 0; transform: translate3d(0, 18px, 0) scale(0.94); }
+  to { opacity: 1; transform: translate3d(0, 0, 0) scale(1); }
+}
+.scrim {
+  animation: omScrimIn 0.26s ease both;
+  backdrop-filter: blur(8px) saturate(130%);
+  -webkit-backdrop-filter: blur(8px) saturate(130%);
+}
+@keyframes omScrimIn {
+  from { opacity: 0; }
+  to { opacity: 1; }
+}
+.toast {
+  transition: transform 0.34s var(--om-spring), opacity 0.26s var(--om-ease);
+}
+
+/* Realistic multi-layer optical Liquid Glass */
+:root.ui-glass {
+  --g-tint: linear-gradient(155deg, rgba(255, 255, 255, 0.54) 0%, rgba(255, 255, 255, 0.30) 52%, rgba(238, 244, 255, 0.42) 100%);
+  --g-tint-strong: linear-gradient(155deg, rgba(255, 255, 255, 0.78) 0%, rgba(255, 255, 255, 0.56) 100%);
+  --g-rim: rgba(255, 255, 255, 0.96);
+  --g-rim-low: rgba(255, 255, 255, 0.24);
+  --g-shadow:
+    inset 0 1px 0.5px rgba(255, 255, 255, 0.85),
+    inset 0 -1px 0.5px rgba(255, 255, 255, 0.28),
+    inset 0 0 20px rgba(255, 255, 255, 0.18),
+    0 18px 42px -12px rgba(22, 34, 76, 0.20),
+    0 4px 14px -2px rgba(22, 34, 76, 0.08);
+  --g-blur: blur(32px) saturate(195%) contrast(1.02) brightness(1.05);
+}
+:root.ui-glass.dark {
+  --g-tint: linear-gradient(155deg, rgba(44, 50, 74, 0.52) 0%, rgba(22, 26, 40, 0.36) 55%, rgba(30, 36, 58, 0.46) 100%);
+  --g-tint-strong: linear-gradient(155deg, rgba(52, 58, 86, 0.76) 0%, rgba(28, 32, 48, 0.62) 100%);
+  --g-rim: rgba(255, 255, 255, 0.38);
+  --g-rim-low: rgba(255, 255, 255, 0.07);
+  --g-shadow:
+    inset 0 1px 0.5px rgba(255, 255, 255, 0.32),
+    inset 0 -1px 0.5px rgba(255, 255, 255, 0.06),
+    inset 0 0 22px rgba(130, 165, 255, 0.06),
+    0 20px 48px -12px rgba(0, 0, 0, 0.68),
+    0 4px 14px -2px rgba(0, 0, 0, 0.42);
+  --g-blur: blur(32px) saturate(180%) brightness(0.94);
+}
+.ui-glass body::before {
+  animation: gDrift 28s ease-in-out infinite alternate;
+}
+.ui-glass :is(.topbar, .quick, .file-list, .list-group, .cat, .tools-grid, .me-stats, .bottom-nav, .sheet, .dialog, .apps-banner, .home-tabs, .toast, .fab, .appbar:not(.editor-bar), .filter-btn, .style-pick button) {
+  transition: transform 0.36s var(--om-ease), background 0.34s var(--om-ease), box-shadow 0.36s var(--om-ease), border-radius 0.38s var(--om-ease), padding 0.38s var(--om-ease);
+}
+/* Bulk select bar */
+.bulk-bar {
+  display: flex; align-items: center; gap: 8px;
+  padding: 10px 14px; margin: 8px 12px 0;
+  border-radius: 16px;
+  background: var(--surface);
+  box-shadow: var(--shadow, 0 6px 20px rgba(0,0,0,.1));
+  animation: omScreenIn 0.28s var(--om-ease) both;
+}
+.bulk-chk {
+  width: 22px; height: 22px; border-radius: 7px;
+  border: 2px solid var(--muted); display: inline-flex;
+  align-items: center; justify-content: center; flex-shrink: 0;
+  transition: all 0.2s var(--om-ease);
+}
+.bulk-chk.on {
+  background: var(--brand, #0A66F5); border-color: var(--brand, #0A66F5); color: #fff;
+}
+.bulk-row-on { background: color-mix(in srgb, var(--brand, #0A66F5) 10%, transparent) !important; }
+@media (prefers-reduced-motion: reduce) {
+  .screen.enter, .sheet, .dialog, .scrim, .bulk-bar, .ui-glass body::before { animation: none !important; }
+}

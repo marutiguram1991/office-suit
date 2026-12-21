@@ -298,6 +298,7 @@ export async function mount(container, ctx, opts) {
     extraMenu: [
       { label: 'Find & replace', icon: 'search', run: findReplace },
       { label: 'Insert chart', icon: 'chart-column', run: chart },
+      { label: 'AI Formula Helper', icon: 'sparkles', run: aiFormula },
     ],
     tabs: {
       Home(r) {
@@ -2218,6 +2219,15 @@ export async function mount(container, ctx, opts) {
     if (!list.length) return toast('No notes in this workbook');
     const i = await actionSheet('Notes', list.map((o, i) => ({ icon: 'message-square', label: `${wb.sheets.length > 1 ? o.sh.name + '!' : ''}${addr(o.r, o.c)} — ${o.n.slice(0, 70)}`, value: String(i) })));
     if (i == null) return; const o = list[+i]; if (o.sh !== S) { S = o.sh; renderAll(); } select(o.r, o.c);
+  }
+  async function aiFormula() {
+    const { askAi, showAiResult } = await import('../core/ai.js');
+    const q = await prompt('Describe the Excel formula you need', '', { placeholder: 'e.g. 18% GST total, loan EMI, XLOOKUP, XIRR' });
+    if (!q || !q.trim()) return;
+    try {
+      const r = await withLoading('Building formula…', () => askAi(`Return a ready-to-use Excel formula and a 1-line explanation for: ${q.trim()}`));
+      await showAiResult(r.offline ? 'Formula Helper (Offline)' : 'AI Formula Helper', r.text);
+    } catch (e) { toast('AI error: ' + e.message); }
   }
   async function goTo() {
     const v = await prompt('Go to cell', addr(cur.r, cur.c), { placeholder: 'e.g. B12 or Sheet2!A1' });
