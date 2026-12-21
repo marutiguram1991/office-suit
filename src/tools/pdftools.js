@@ -23,6 +23,8 @@ const T = {
   pdf2img: ['PDF to images', 'Save every page as a JPG/PNG image.', false],
   pdf2word: ['PDF to Word', 'Extract the text of a PDF into an editable document.', false],
   office2pdf: ['Office to PDF', 'Convert Word, Excel or PowerPoint files to PDF.', false],
+  crop: ['Crop pages', 'Trim white margins from every page (or selected pages).', false],
+  nup: ['Pages per sheet', 'Put 2 or 4 pages on each sheet to save paper when printing.', false],
   meta: ['Edit PDF info', 'Change title, author, subject and keywords.', false],
 };
 
@@ -181,6 +183,36 @@ export async function runTool(id, opts = {}) {
         p.drawText(t, { x, y, size: 10, font, color: rgb(0.25, 0.25, 0.25) });
       });
       blob = await out(src); name = base + ' (numbered).pdf';
+    } else if (id === 'crop') {
+      const src = await loadPdf(f); const n = src.getPageCount();
+      const r = await form('Crop pages', [{ key: 't', label: 'Top (mm)', type: 'number', value: 15 }, { key: 'b', label: 'Bottom (mm)', type: 'number', value: 15 }, { key: 'l', label: 'Left (mm)', type: 'number', value: 15 }, { key: 'r', label: 'Right (mm)', type: 'number', value: 15 }, { key: 'p', label: `Pages (1–${n}) or "all"`, value: 'all' }], 'Crop');
+      if (!r) return;
+      const mm = (v) => Math.max(0, +v || 0) * 72 / 25.4;
+      parseRanges(r.p || 'all', n).forEach(i => {
+        const pg = src.getPage(i); const { x, y, width, height } = pg.getCropBox ? pg.getCropBox() : { x: 0, y: 0, ...pg.getSize() };
+        const L = mm(r.l), R = mm(r.r), T = mm(r.t), B = mm(r.b);
+        if (L + R >= width - 20 || T + B >= height - 20) throw new Error('Margins are bigger than the page');
+        const box = [x + L, y + B, width - L - R, height - T - B];
+        pg.setCropBox(...box); pg.setMediaBox(...box);
+      });
+      blob = await out(src); name = base + ' (cropped).pdf';
+    } else if (id === 'nup') {
+      const r = await form('Pages per sheet', [{ key: 'n', label: 'Pages on each sheet', type: 'select', value: '2', options: [['2', '2 pages (side by side)'], ['4', '4 pages (2 × 2)']] }, { key: 'size', label: 'Sheet size', type: 'select', value: 'a4', options: [['a4', 'A4'], ['letter', 'Letter']] }, { key: 'border', label: 'Thin border around each page', type: 'checkbox', value: true }], 'Create');
+      if (!r) return;
+      const src = await loadPdf(f); const o = await PDFDocument.create();
+      const pages = await o.embedPages(src.getPages());
+      const N = +r.n; let [SW, SH] = r.size === 'a4' ? [595.28, 841.89] : [612, 792]; if (N === 2) [SW, SH] = [SH, SW];
+      const cols = 2, rows = N / 2, gap = 14, cw = (SW - gap * (cols + 1)) / cols, ch = (SH - gap * (rows + 1)) / rows;
+      for (let i = 0; i < pages.length; i += N) {
+        const sheet = o.addPage([SW, SH]);
+        pages.slice(i, i + N).forEach((ep, k) => {
+          const c = k % cols, rr = Math.floor(k / cols); const sc = Math.min(cw / ep.width, ch / ep.height);
+          const w = ep.width * sc, hh = ep.height * sc; const x = gap + c * (cw + gap) + (cw - w) / 2, y = SH - (gap + rr * (ch + gap)) - ch + (ch - hh) / 2;
+          sheet.drawPage(ep, { x, y, width: w, height: hh });
+          if (r.border) sheet.drawRectangle({ x, y, width: w, height: hh, borderColor: rgb(0.7, 0.7, 0.7), borderWidth: 0.5 });
+        });
+      }
+      blob = await out(o); name = base + ` (${N} per sheet).pdf`;
     } else if (id === 'grayscale') {
       const r = await form('Grayscale options', [{ key: 'mode', label: 'Style', type: 'select', value: 'gray', options: [['gray', 'Grayscale (smooth)'], ['bw', 'High-contrast Black & White']] }, { key: 'q', label: 'Quality', type: 'select', value: '1.5', options: [['1.2', 'Compact'], ['1.5', 'Standard'], ['2.0', 'High (sharp)']] }], 'Convert');
       if (!r) return;

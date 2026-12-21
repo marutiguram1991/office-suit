@@ -235,9 +235,45 @@ table.grid.freezec td:nth-child(2) { position: sticky; left: 45px; z-index: 1; b
 .add-slide { flex: none; width: 72px; height: 72px; border-radius: 8px; border: 2px dashed var(--border); display: grid; place-items: center; color: var(--muted); }
 .present { position: fixed; inset: 0; background: #000; z-index: 60; display: flex; align-items: center; justify-content: center; }
 .present .stage-holder { box-shadow: none; }
-.present .pcount { position: absolute; bottom: 14px; right: 18px; color: rgba(255,255,255,.7); font-size: 13px; }
-.present .pclose { position: absolute; top: calc(10px + var(--safe-top)); right: 10px; color: #fff; z-index: 2; }
-.present .stage { transition: opacity .35s; }
+.present .pstage-box { position: absolute; inset: 0; display: grid; place-items: center; overflow: hidden; }
+.present .pstage-box > .stage-holder { grid-area: 1 / 1; position: relative; overflow: hidden; }
+.present .pink { position: absolute; inset: 0; z-index: 3; pointer-events: none; touch-action: none; }
+.present.tooling .pink { cursor: crosshair; }
+.present .laser { position: absolute; z-index: 4; width: 16px; height: 16px; margin: -8px 0 0 -8px; border-radius: 50%; background: #ff2d2d; box-shadow: 0 0 12px 4px rgba(255,40,40,.7); pointer-events: none; }
+.present .pblack { position: absolute; inset: 0; background: #000; z-index: 6; }
+.present .pgrid { position: absolute; inset: 0; z-index: 7; background: rgba(10,10,14,.94); display: grid; grid-template-columns: repeat(auto-fill, minmax(150px, 1fr)); gap: 14px; padding: calc(24px + var(--safe-top)) 18px 90px; overflow: auto; align-content: start; }
+.present [hidden] { display: none !important; }
+.present .pg-cell { position: relative; width: 150px; height: 84px; overflow: hidden; border-radius: 8px; border: 2px solid transparent; padding: 0; background: #fff; }
+.present .pg-cell.on { border-color: var(--accent); }
+.present .pg-cell .stage { pointer-events: none; }
+.present .pg-cell span { position: absolute; left: 5px; bottom: 4px; font-size: 11px; background: rgba(0,0,0,.6); color: #fff; padding: 0 6px; border-radius: 4px; }
+.present .pbar { position: absolute; z-index: 8; left: 50%; bottom: calc(12px + var(--safe-bottom, 0px)); transform: translateX(-50%); display: flex; align-items: center; gap: 2px; padding: 4px 8px; border-radius: 999px; background: rgba(30,30,36,.72); backdrop-filter: blur(12px); -webkit-backdrop-filter: blur(12px); color: #fff; opacity: .35; transition: opacity .25s; white-space: nowrap; }
+.present .pbar:hover, .present .pbar:active, .present.tooling .pbar { opacity: 1; }
+.present .pbar button { width: 38px; height: 38px; border-radius: 50%; display: grid; place-items: center; color: #fff; background: none; border: 0; }
+.present .pbar button.on { background: var(--accent); }
+.present .pbar button svg { width: 19px; height: 19px; }
+.present .pbar i { width: 1px; height: 22px; background: rgba(255,255,255,.25); margin: 0 4px; }
+.present .pcount, .present .ptime { font-size: 13px; color: rgba(255,255,255,.85); padding: 0 6px; font-variant-numeric: tabular-nums; }
+.stage .anim-badge { position: absolute; top: -10px; left: -10px; min-width: 20px; height: 20px; padding: 0 4px; border-radius: 10px; background: #F59E0B; color: #fff; font: 700 12px/20px system-ui, sans-serif; text-align: center; z-index: 5; pointer-events: none; }
+.stage .lock-badge { position: absolute; top: -10px; right: -10px; width: 22px; height: 22px; border-radius: 50%; background: #475569; color: #fff; display: grid; place-items: center; z-index: 5; pointer-events: none; }
+.stage .lock-badge svg { width: 13px; height: 13px; }
+.thumb-slide .stage .anim-badge, .thumb-slide .stage .lock-badge { display: none; }
+.stage .slide-ft { position: absolute; left: 40px; right: 40px; bottom: 14px; display: grid; grid-template-columns: 1fr 2fr 1fr; font-size: 14px; opacity: .7; pointer-events: none; }
+.stage .slide-ft span:nth-child(2) { text-align: center; } .stage .slide-ft span:nth-child(3) { text-align: right; }
+.stage.show-grid { background-image: linear-gradient(rgba(59,75,219,.18) 1px, transparent 1px), linear-gradient(90deg, rgba(59,75,219,.18) 1px, transparent 1px) !important; background-size: 48px 48px !important; }
+.thumb-slide .tr-badge { position: absolute; right: 4px; bottom: 3px; z-index: 2; background: rgba(0,0,0,.55); color: #fff; border-radius: 4px; padding: 1px 3px; display: grid; }
+.thumb-slide .tr-badge svg { width: 10px; height: 10px; }
+.icon-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(48px, 1fr)); gap: 6px; max-height: 50vh; overflow: auto; }
+.icon-cell { height: 48px; border-radius: 12px; display: grid; place-items: center; background: var(--surface-2, rgba(127,127,127,.08)); border: 0; color: var(--text); }
+.icon-cell svg { width: 24px; height: 24px; }
+.sorter-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(136px, 1fr)); gap: 12px; max-height: 60vh; overflow: auto; padding: 2px; }
+.sorter-cell { position: relative; display: flex; flex-direction: column; align-items: center; gap: 4px; font-size: 12px; }
+.sorter-cell span { display: flex; align-items: center; gap: 3px; } .sorter-cell span svg { width: 12px; height: 12px; }
+.sorter-th { width: 132px; height: 74px; overflow: hidden; border-radius: 8px; border: 2px solid var(--border); position: relative; background: #fff; }
+.sorter-th .stage { pointer-events: none; }
+.sorter-cell.on .sorter-th { border-color: var(--accent); }
+.sorter-cell.hid .sorter-th { opacity: .45; }
+.sorter-mv { display: flex; gap: 6px; } .sorter-mv button { width: 30px; height: 26px; border-radius: 8px; border: 0; background: var(--surface-2, rgba(127,127,127,.1)); color: var(--text); display: grid; place-items: center; } .sorter-mv svg { width: 16px; height: 16px; }
 .notes-box { background: var(--surface); border-top: 1px solid var(--border); padding: 6px 10px; flex: none; }
 .notes-box textarea { width: 100%; border: 0; outline: 0; background: transparent; resize: none; height: 46px; font-size: 13.5px; }
 .layout-grid, .theme-grid { display: grid; grid-template-columns: repeat(3, 1fr); gap: 10px; padding: 0 18px 10px; }

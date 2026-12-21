@@ -625,10 +625,12 @@ export const TOOL_LIST = [
   ['office2pdf', 'Office to PDF', 'file-type', '#C43E1C'],
   ['sign', 'Sign PDF', 'signature', '#37474F'],
   ['meta', 'Edit info', 'info', '#546E7A'],
+  ['crop', 'Crop pages', 'crop', '#0E7490'],
+  ['nup', 'Pages per sheet', 'layout-grid', '#7C3AED'],
 ];
 const TOOL_GROUPS = [
   ['Photos', ['imgedit', 'img2pdf', 'scan', 'pdf2img']],
-  ['PDF editing', ['merge', 'split', 'rotate', 'delete', 'reorder', 'extract', 'sign', 'watermark', 'pagenum', 'meta']],
+  ['PDF editing', ['merge', 'split', 'rotate', 'delete', 'reorder', 'extract', 'sign', 'watermark', 'pagenum', 'crop', 'nup', 'meta']],
   ['Convert', ['pdf2word', 'office2pdf', 'compress', 'grayscale']],
 ];
 function renderTools(screen) {
