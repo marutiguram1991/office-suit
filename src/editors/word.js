@@ -278,7 +278,6 @@ export async function mount(container, ctx, opts) {
       { label: 'Word count', icon: 'hash', run: () => wordCount() },
       { label: 'Page setup', icon: 'ruler', run: () => pageSetup() },
       { label: 'Table of contents', icon: 'list-tree', run: () => insertToc() },
-      { label: 'AI Assistant', icon: 'sparkles', run: () => wordAi() },
       { label: 'Insert template block', icon: 'layout-template', run: () => insertBlock() },
     ],
     tabs: {
@@ -531,44 +530,6 @@ export async function mount(container, ctx, opts) {
     };
     document.execCommand('insertHTML', false, blocks[v]);
     shell.markDirty();
-  }
-  async function wordAi() {
-    const { askAi } = await import('../core/ai.js');
-    const act = await sheet('AI Assistant', [
-      { icon: 'list-checks', label: 'Summarize document', value: 'sum' },
-      { icon: 'wand-sparkles', label: 'Polish grammar & clarity', value: 'fix' },
-      { icon: 'languages', label: 'Translate to Marathi (मराठी)', value: 'mr' },
-      { icon: 'languages', label: 'Translate to Hindi (हिंदी)', value: 'hi' },
-      { icon: 'languages', label: 'Translate to English', value: 'en' },
-      { icon: 'pen-line', label: 'Draft new paragraph from prompt…', value: 'draft' },
-    ]);
-    if (!act) return;
-    const sel = window.getSelection()?.toString()?.trim();
-    const srcText = sel || (page.innerText || '').trim();
-    let q = '';
-    if (act === 'draft') {
-      const p = await prompt('What should AI write?', '', { placeholder: 'e.g. Leave application for 2 days' });
-      if (!p || !p.trim()) return;
-      q = p.trim();
-    } else {
-      if (!srcText) { toast('Write or select some text first'); return; }
-      const map = {
-        sum: `Summarize this document into clear, concise bullet points:\n\n${srcText.slice(0, 6000)}`,
-        fix: `Fix grammar, spelling, and clarity while keeping the exact meaning:\n\n${srcText.slice(0, 6000)}`,
-        mr: `Translate into natural, clear Marathi:\n\n${srcText.slice(0, 6000)}`,
-        hi: `Translate into natural, clear Hindi:\n\n${srcText.slice(0, 6000)}`,
-        en: `Translate into natural, clear English:\n\n${srcText.slice(0, 6000)}`,
-      };
-      q = map[act];
-    }
-    try {
-      const r = await withLoading('AI is working…', () => askAi(q));
-      const html = `<div style="background:#f8fafc;border-left:4px solid #7c3aed;border-radius:8px;padding:12px 14px;margin:12px 0"><div style="font-size:10pt;font-weight:700;color:#6d28d9;margin-bottom:4px">AI ${r.offline ? '(Offline Helper)' : 'Assistant'}</div>${esc(r.text).replace(/\n/g, '<br>')}</div><p></p>`;
-      if (act === 'sum') page.insertAdjacentHTML('afterbegin', html);
-      else document.execCommand('insertHTML', false, html);
-      shell.markDirty();
-      toast('Inserted AI result');
-    } catch (e) { toast('AI error: ' + e.message); }
   }
   function wordCount() {
     const t = page.innerText; const words = t.trim() ? t.trim().split(/\s+/).length : 0;

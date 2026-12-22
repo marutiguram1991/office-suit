@@ -24,7 +24,6 @@ import * as Phone from './core/devicefiles.js';
 import * as Cloud from './core/cloud.js';
 import { UPDATE_BASE } from './update-config.js';
 import JSZip from 'jszip';
-import { openAiAssistant, configureAi, getAiConfig } from './core/ai.js';
 
 const app = document.getElementById('app');
 const state = { tab: 'home', homeTab: 'recent', filter: 'all', sort: 'recent', query: '', editor: null, selectMode: false, selected: new Set() };
@@ -299,7 +298,6 @@ function tplThumb(kind, t) {
 }
 
 const QUICK = [
-  ['ai', 'AI Assistant', 'sparkles', '#7C3AED'],
   ['pdftools', 'PDF Tools', 'file-text', '#E5383B'],
   ['imgedit', 'Edit Photo', 'image', '#8B5CF6'],
   ['scan', 'Scan', 'scan-line', '#0FA968'],
@@ -320,7 +318,6 @@ async function editPhoto() {
 }
 
 async function runToolById(id) {
-  if (id === 'ai') { openAiAssistant(); return; }
   if (id === 'imgedit') return editPhoto();
   const mod = await import('./tools/pdftools.js');
   if (id === 'scan') return mod.runTool('img2pdf', { camera: true });
@@ -677,10 +674,8 @@ export const TOOL_LIST = [
   ['flatten', 'Flatten PDF', 'layers', '#6366F1'],
   ['splitn', 'Split by N pages', 'scissors', '#EA580C'],
   ['unlock', 'Unlock PDF', 'lock-open', '#059669'],
-  ['ai', 'AI Assistant', 'sparkles', '#7C3AED'],
 ];
 const TOOL_GROUPS = [
-  ['AI & Smart', ['ai']],
   ['Photos', ['imgedit', 'img2pdf', 'scan', 'pdf2img']],
   ['PDF editing', ['merge', 'split', 'splitn', 'rotate', 'delete', 'reorder', 'extract', 'sign', 'watermark', 'pagenum', 'crop', 'nup', 'flatten', 'unlock', 'meta']],
   ['Convert', ['pdf2word', 'pdf2txt', 'pdf2csv', 'office2pdf', 'compress', 'grayscale']],
@@ -717,11 +712,6 @@ function renderSettings(screen) {
       <button data-ui="modern" class="${s.uiStyle !== 'glass' && s.uiStyle !== 'material' ? 'on' : ''}"><div class="pv mdn"><i></i><i></i><i></i><b></b></div>Modern<small>Clean &amp; minimal</small></button>
       <button data-ui="material" class="${s.uiStyle === 'material' ? 'on' : ''}"><div class="pv mat"><i></i><i></i><i></i><b></b></div>Material You<small>Android style</small></button>
       <button data-ui="glass" class="${s.uiStyle === 'glass' ? 'on' : ''}"><div class="pv gls"><i></i><i></i><b></b></div>Liquid Glass<small>iOS glass</small></button>
-    </div>
-    <div class="section-title">AI Assistant</div>
-    <div class="list-group">
-      <button class="list-item" id="aiCfg">${icon('sparkles')}<div class="grow">AI Provider &amp; API Key<div class="sub">${(() => { const c = getAiConfig(); return c.apiKey && c.provider !== 'offline' ? (c.provider === 'gemini' ? 'Google Gemini' : 'OpenAI') + ' · ' + esc(c.model) : 'Offline smart helpers active · tap to add Gemini/OpenAI key'; })()}</div></div>${icon('chevron-right', 'sm')}</button>
-      <button class="list-item" id="aiOpen">${icon('message-square-text')}<div class="grow">Open AI Assistant<div class="sub">Summarize, write emails, translate EN/MR/HI &amp; build Excel formulas</div></div>${icon('chevron-right', 'sm')}</button>
     </div>
     <div class="section-title">Editing</div>
     <div class="list-group">
@@ -793,8 +783,6 @@ function renderSettings(screen) {
     } catch (e) { toast('Restore failed: ' + e.message); }
   };
   screen.querySelectorAll('[data-sw]').forEach(b => b.onclick = () => { setSetting(b.dataset.sw, !b.classList.contains('on')); renderShell(); });
-  screen.querySelector('#aiCfg').onclick = () => configureAi(() => renderShell());
-  screen.querySelector('#aiOpen').onclick = () => openAiAssistant();
   screen.querySelector('#updBtn').onclick = () => checkForUpdate(true);
   screen.querySelector('#privBtn').onclick = () => window.open(PRIVACY_URL, '_system');
   screen.querySelector('#meAvatar').onclick = () => screen.querySelector('#author').click();
@@ -836,6 +824,8 @@ window.addEventListener('keydown', (e) => { if (e.key === 'Escape' && overlaySta
 // Expose for tools module
 window.__om = { openEditor, openFile, renderShell, handleIncoming };
 
+// AI was removed: wipe any API key and chat history left on the device.
+try { const st = JSON.parse(localStorage.getItem('om_settings_v1') || '{}'); if ('aiKey' in st || 'aiProvider' in st || 'aiModel' in st || 'aiBaseUrl' in st) { delete st.aiKey; delete st.aiProvider; delete st.aiModel; delete st.aiBaseUrl; localStorage.setItem('om_settings_v1', JSON.stringify(st)); } localStorage.removeItem('om_ai_chat_v1'); } catch {}
 applyTheme();
 renderShell();
 { // hide the start-up logo once the app is ready (shown at least ~1.1 s)

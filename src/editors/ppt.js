@@ -400,7 +400,7 @@ export async function mount(container, ctx, opts) {
     actions: [`<button class="icon-btn" data-a="play">${icon('play')}</button>`],
     build: async () => ({ blob: await buildPptx(), ext: 'pptx' }),
     exports: [{ label: 'Export as PDF', icon: 'file-type', run: exportPdf }, { label: 'Export slide as image', icon: 'image', run: exportImage }, { label: 'Export all slides as images', icon: 'images', run: exportAllImages }, { label: 'Export speaker notes (.txt)', icon: 'notebook-text', run: exportNotes }],
-    extraMenu: [{ label: 'Present from start', icon: 'play', run: () => present(0) }, { label: 'Slide sorter', icon: 'layout-grid', run: () => slideSorter() }, { label: 'AI Notes & Outline', icon: 'sparkles', run: () => aiPpt() }, { label: 'Speaker notes', icon: 'notebook-pen', run: () => toggleNotes() }, { label: 'Find & replace', icon: 'replace', run: () => findReplace() }],
+    extraMenu: [{ label: 'Present from start', icon: 'play', run: () => present(0) }, { label: 'Slide sorter', icon: 'layout-grid', run: () => slideSorter() }, { label: 'Speaker notes', icon: 'notebook-pen', run: () => toggleNotes() }, { label: 'Find & replace', icon: 'replace', run: () => findReplace() }],
     tabs: {
       Home(r) {
         tb(r, { icon: 'plus', label: 'New slide', onClick: newSlide });
@@ -858,27 +858,6 @@ export async function mount(container, ctx, opts) {
     }; } });
     if (r != null) { idx = r; selId = null; }
     renderAll();
-  }
-  async function aiPpt() {
-    const { askAi, showAiResult } = await import('../core/ai.js');
-    const mode = await sheet('AI Presentation Assistant', [
-      { icon: 'notebook-pen', label: 'Write speaker notes for this slide', value: 'notes' },
-      { icon: 'layout-list', label: 'Generate presentation outline…', value: 'outline' },
-    ]);
-    if (!mode) return;
-    try {
-      if (mode === 'notes') {
-        const sl = cur();
-        const slideText = (sl.elements || []).map(e => (e.html || '').replace(/<[^>]+>/g, ' ')).join(' ').replace(/\s+/g, ' ').trim();
-        const r = await withLoading('Writing speaker notes…', () => askAi(`Write concise, natural speaker notes (4-6 sentences) for a slide with this content:\n${slideText || '(Title slide)'}`));
-        await showAiResult('AI Speaker Notes', r.text, (t) => { snap(); sl.notes = t; shell.markDirty(); toggleNotes(true); toast('Speaker notes added'); });
-      } else {
-        const topic = await prompt('Presentation topic', '', { placeholder: 'e.g. Monthly ITMS Performance Review' });
-        if (!topic || !topic.trim()) return;
-        const r = await withLoading('Creating slide outline…', () => askAi(`Create a crisp 6-slide presentation outline (title + 3 bullet points per slide) on: ${topic.trim()}`));
-        await showAiResult('AI Slide Outline', r.text);
-      }
-    } catch (e) { toast('AI PPT error: ' + e.message); }
   }
   async function exportNotes() {
     commitText();
