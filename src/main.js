@@ -893,11 +893,11 @@ autoPurgeTrash().catch(() => {});
 
 /* ---------------- What's new (shown once after an update) ---------------- */
 const WHATS_NEW = {
-  version: '2.6.0',
+  version: '2.7.0',
   items: [
-    ['scan', 'Auto page detection', 'The scanner now finds the edges of the page by itself. Just check the corners and tap Done.'],
-    ['highlighter', 'Smart PDF highlight', 'Highlight, Underline and Strike snap neatly to whole words and lines of text — like Adobe Acrobat.'],
-    ['scan-line', 'Document scanner', 'Straighten pages and clean them with Enhance, Grayscale or B&W.'],
+    ['text-cursor', 'Select & copy PDF text', 'In a PDF tap Draw → Select, drag over the text, then Copy it — or Highlight, Underline or Strike it in one tap.'],
+    ['highlighter', 'Smart PDF highlight', 'Highlight, Underline and Strike snap neatly to whole words and lines.'],
+    ['scan', 'Auto page detection', 'The scanner finds the edges of the page by itself.'],
     ['hard-drive', 'Storage manager', 'Me → Storage manager shows space used and your largest files.'],
   ],
 };

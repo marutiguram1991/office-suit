@@ -697,3 +697,7 @@ table.grid td.ovf-td .ovf { position: absolute; left: 5px; top: 0; bottom: 0; di
 .scanner.busy .sc-actions .btn.primary { opacity: .6; }
 table.grid td.ovf-nb { border-right-color: transparent; }
 .scanner .sc-actions .btn { display: flex; align-items: center; justify-content: center; gap: 6px; }
+.sel-bar { position: absolute; z-index: 6; display: flex; gap: 2px; padding: 4px; border-radius: 12px; background: #1f2330; box-shadow: 0 6px 20px rgba(0,0,0,.3); }
+.sel-bar button { display: flex; align-items: center; gap: 4px; padding: 8px 10px; border: 0; background: none; color: #fff; font-size: 13.5px; border-radius: 8px; }
+.sel-bar button:active { background: rgba(255,255,255,.12); }
+.sel-bar svg { width: 17px; height: 17px; }

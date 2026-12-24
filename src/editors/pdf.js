@@ -105,6 +105,7 @@ export async function mount(container, ctx, opts) {
     const g = pg.over.getContext('2d'); const dpr = pg.over.width / pg.vp.width;
     g.setTransform(dpr, 0, 0, dpr, 0, 0); g.clearRect(0, 0, pg.vp.width, pg.vp.height);
     const s = scale * fitScale;
+    if (sel && sel.i === i) { g.fillStyle = 'rgba(26,115,232,.28)'; for (const r of sel.rects) { const [x1, y1] = pg.vp.convertToViewportPoint(r.x, r.y + r.h), [x2, y2] = pg.vp.convertToViewportPoint(r.x + r.w, r.y); g.fillRect(Math.min(x1, x2), Math.min(y1, y2), Math.abs(x2 - x1), Math.abs(y2 - y1)); } }
     for (const a of ann[i]) {
       if (a.type === 'tm') {
         g.fillStyle = g.strokeStyle = a.color;
@@ -149,6 +150,7 @@ export async function mount(container, ctx, opts) {
       if (tool === 'hand') return;
       e.preventDefault(); const p = pt(e);
       if (tool === 'hl' || tool === 'uline' || tool === 'strike') pageText(i);
+      if (tool === 'sel') { clearSel(); await pageText(i); cur = { type: 'sel', p0: p }; c.setPointerCapture(e.pointerId); return; }
       if (DRAG.includes(tool)) { cur = { type: 'shape', kind: tool, x1: p[0], y1: p[1], x2: p[0], y2: p[1], color: tool === 'uline' || tool === 'strike' ? (color === '#E53935' && tool === 'uline' ? '#1E88E5' : color) : color, w: tool === 'uline' || tool === 'strike' ? 1.5 : penW, fill: shapeFill }; ann[i].push(cur); c.setPointerCapture(e.pointerId); return; }
       if (tool === 'note') {
         const t = await form('Sticky note', [{ key: 't', label: 'Note', type: 'textarea' }], 'Add');
@@ -168,8 +170,10 @@ export async function mount(container, ctx, opts) {
       }
     });
     c.addEventListener('pointermove', (e) => { if (!cur) return; e.preventDefault(); const p = pt(e);
+      if (cur.type === 'sel') { const r = snapCore(i, cur.p0, p); sel = r ? { i, ...r } : null; drawAnn(i); return; }
       if (cur.type === 'shape') { cur.x2 = p[0]; cur.y2 = cur.kind === 'uline' || cur.kind === 'strike' ? cur.y1 : p[1]; drawAnn(i); return; } const l = cur.pts[cur.pts.length - 1]; if (Math.hypot(p[0] - l[0], p[1] - l[1]) > 0.8) { cur.pts.push(p); drawAnn(i); } });
     const end = () => {
+      if (cur?.type === 'sel') { cur = null; if (sel) showSelBar(); else toast('No text here — this page may be a scanned image'); return; }
       if (cur?.type === 'shape' && (cur.kind === 'uline' || cur.kind === 'strike') && Math.abs(cur.x2 - cur.x1) >= 4 && snapMarkup(i, cur, [cur.x1, cur.y1], [cur.x2, cur.y2])) { undoStack.push({ page: i, added: cur }); shell.markDirty(); cur = null; drawAnn(i); return; }
       if (cur?.type === 'hl' && cur.pts.length > 1 && snapMarkup(i, cur, cur.pts[0], cur.pts[cur.pts.length - 1])) { undoStack.push({ page: i, added: cur }); shell.markDirty(); cur = null; drawAnn(i); return; }
       if (cur?.type === 'shape') { const tiny = Math.hypot(cur.x2 - cur.x1, cur.y2 - cur.y1) < 4; if (tiny) ann[i].splice(ann[i].indexOf(cur), 1); else { if (cur.kind === 'strike') { cur.y1 += 3.5; cur.y2 += 3.5; } else if (cur.kind === 'uline') { cur.y1 -= 2; cur.y2 -= 2; } undoStack.push({ page: i, added: cur }); shell.markDirty(); } cur = null; drawAnn(i); return; }
@@ -195,7 +199,14 @@ export async function mount(container, ctx, opts) {
     return pg.text;
   }
   function snapMarkup(i, a, p0, p1) {
-    const items = pages[i].text; if (!items || !items.length) return false;
+    const r = snapCore(i, p0, p1); if (!r) return false;
+    const kind = a.type === 'hl' ? 'hl' : a.kind, color = a.color;
+    for (const key of Object.keys(a)) delete a[key];
+    Object.assign(a, { type: 'tm', kind, color, rects: r.rects });
+    return true;
+  }
+  function snapCore(i, p0, p1) {
+    const items = pages[i].text; if (!items || !items.length) return null;
     // group items into lines (same baseline)
     const lines = [];
     for (const it of [...items].sort((A, B) => B.base - A.base || A.x - B.x)) {
@@ -204,7 +215,7 @@ export async function mount(container, ctx, opts) {
     }
     const lineAt = (pt) => lines.find(l => pt[1] >= l.base - l.h * 0.35 && pt[1] <= l.base + l.h * 1.05);
     let A = lineAt(p0), B = lineAt(p1);
-    if (!A && !B) return false; A = A || B; B = B || A;
+    if (!A && !B) return null; A = A || B; B = B || A;
     let ia = lines.indexOf(A), ib = lines.indexOf(B), xa = p0[0], xb = p1[0];
     if (ia > ib || (ia === ib && xa > xb)) { [ia, ib] = [ib, ia]; [xa, xb] = [xb, xa]; }
     // snap an x to the nearest character edge inside an item
@@ -218,18 +229,38 @@ export async function mount(container, ctx, opts) {
       }
       return x;
     };
-    const rects = [];
+    const rects = [], out = [];
     for (let k = ia; k <= ib; k++) {
       const l = lines[k], L0 = Math.min(...l.items.map(t => t.x)), R0 = Math.max(...l.items.map(t => t.x + t.w));
       let L = k === ia ? Math.max(L0, snapX(l, xa, false)) : L0, R = k === ib ? Math.min(R0, snapX(l, xb, true)) : R0;
       if (R - L < 1) continue;
       rects.push({ x: L, y: l.base - l.h * 0.22, w: R - L, h: l.h * 1.18 });
+      let txt = '';
+      for (const it of [...l.items].sort((P, Q) => P.x - Q.x)) {
+        const st = it.str, sc = it.w / Math.max(1, mctx.measureText(st).width);
+        for (let c = 0; c < st.length; c++) { const mid = it.x + (mctx.measureText(st.slice(0, c)).width + mctx.measureText(st[c]).width / 2) * sc; if (mid >= L && mid <= R) txt += st[c]; }
+        if (txt && !txt.endsWith(' ')) txt += ' ';
+      }
+      out.push(txt.trim());
     }
-    if (!rects.length) return false;
-    const kind = a.type === 'hl' ? 'hl' : a.kind, color = a.color;
-    for (const key of Object.keys(a)) delete a[key];
-    Object.assign(a, { type: 'tm', kind, color, rects });
-    return true;
+    if (!rects.length) return null;
+    return { rects, text: out.join('\n') };
+  }
+  let sel = null, selBar = null;
+  function clearSel() { const j = sel?.i; sel = null; selBar?.remove(); selBar = null; if (j != null) drawAnn(j); }
+  function showSelBar() {
+    selBar?.remove();
+    const pg = pages[sel.i], r0 = sel.rects[0], [vx, vy] = pg.vp.convertToViewportPoint(r0.x, r0.y + r0.h);
+    selBar = h(`<div class="sel-bar"><button data-k="copy">${icon('copy', 'sm')} Copy</button><button data-k="hl">${icon('highlighter', 'sm')}</button><button data-k="uline">${icon('underline', 'sm')}</button><button data-k="strike">${icon('strikethrough', 'sm')}</button><button data-k="x">${icon('x', 'sm')}</button></div>`);
+    selBar.style.left = Math.max(4, Math.min(vx, pg.vp.width - 230)) + 'px'; selBar.style.top = Math.max(4, vy - 50) + 'px';
+    selBar.onpointerdown = (e) => e.stopPropagation();
+    selBar.onclick = async (e) => {
+      const k = e.target.closest('button')?.dataset.k; if (!k) return;
+      if (k === 'copy') { try { await navigator.clipboard.writeText(sel.text); toast('Text copied'); } catch { prompt('Copy text', sel.text); } }
+      else if (k !== 'x') { const col = k === 'hl' ? (color === '#E53935' ? '#FFEB3B' : color) : k === 'uline' && color === '#E53935' ? '#1E88E5' : color; const a = { type: 'tm', kind: k, color: col, rects: sel.rects.map(r => ({ ...r })) }; ann[sel.i].push(a); undoStack.push({ page: sel.i, added: a }); shell.markDirty(); }
+      clearSel();
+    };
+    pg.div.appendChild(selBar);
   }
   function hit(i, [x, y]) {
     for (let k = ann[i].length - 1; k >= 0; k--) {
@@ -368,7 +399,8 @@ export async function mount(container, ctx, opts) {
 
   /* ---------- toolbar ---------- */
   function setTool(t) {
-    tool = t;
+    tool = t; clearSel();
+    if (t === 'sel') toast('Drag over text to select it');
     pages.forEach(p => { if (p.over) p.over.style.pointerEvents = t === 'hand' ? 'none' : 'auto'; p.div.classList.toggle('drawing', t !== 'hand'); });
     scroll.style.touchAction = t === 'hand' ? '' : 'none';
     annBar.querySelectorAll('[data-t]').forEach(b => b.classList.toggle('on', b.dataset.t === t));
@@ -384,7 +416,7 @@ export async function mount(container, ctx, opts) {
   function buildAnnBar() {
     annBar.innerHTML = '';
     const T = (t, ic, label) => { const b = tb(annBar, { icon: ic, label, onClick: () => setTool(t) }); b.dataset.t = t; };
-    T('hand', 'hand', 'Scroll'); T('pen', 'pen-line', 'Pen'); T('hl', 'highlighter', 'Highlight'); T('uline', 'underline', 'Underline'); T('strike', 'strikethrough', 'Strike'); T('text', 'type', 'Text'); T('note', 'sticky-note', 'Note');
+    T('hand', 'hand', 'Scroll'); T('sel', 'text-cursor', 'Select'); T('pen', 'pen-line', 'Pen'); T('hl', 'highlighter', 'Highlight'); T('uline', 'underline', 'Underline'); T('strike', 'strikethrough', 'Strike'); T('text', 'type', 'Text'); T('note', 'sticky-note', 'Note');
     T('sign', 'signature', 'Sign'); T('stamp', 'stamp', 'Stamp'); T('image', 'image', 'Image');
     sep(annBar);
     T('rect', 'square', 'Box'); T('ellipse', 'circle', 'Circle'); T('line', 'minus', 'Line'); T('arrow', 'move-up-right', 'Arrow'); T('whiteout', 'rectangle-horizontal', 'Whiteout'); T('redact', 'square-x', 'Redact'); T('erase', 'eraser', 'Erase');
