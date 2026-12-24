@@ -1,12 +1,12 @@
 {
-  "version": "2.3.2",
-  "dir": "v2.3.2",
-  "notes": "v2.3.2: AI Assistant removed from the app (no API key needed anymore); any saved AI key is erased from your phone",
-  "date": "2026-12-22T02:53:20.895Z",
+  "version": "2.3.3",
+  "dir": "v2.3.3",
+  "notes": "v2.3.3: New app version (APK 2.3.3) with the latest OfficeMate built in: PowerPoint Pro, new PDF tools, backup, languages, better edge-to-edge screen fit; AI removed",
+  "date": "2026-12-24T00:35:07.873Z",
   "apk": {
-    "version": "1.8.3",
+    "version": "2.3.3",
     "url": "https://github.com/Marutiguram1991/office-suit/raw/main/apk/OfficeMate.apk"
   },
-  "minApk": "1.8.3",
+  "minApk": "2.3.3",
   "apkUrl": "https://github.com/Marutiguram1991/office-suit/raw/main/apk/OfficeMate.apk"
 }
