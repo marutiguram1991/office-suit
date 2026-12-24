@@ -893,12 +893,12 @@ autoPurgeTrash().catch(() => {});
 
 /* ---------------- What's new (shown once after an update) ---------------- */
 const WHATS_NEW = {
-  version: '2.8.0',
+  version: '2.9.0',
   items: [
-    ['list-tree', 'PDF contents', 'PDF ⋮ → Contents & bookmarks shows the chapters of the PDF. Tap one to jump there.'],
-    ['bookmark', 'Your own bookmarks', 'Bookmark any page with a name and come back to it in one tap.'],
-    ['book-open', 'Continue reading', 'PDFs open on the page where you stopped, with a Start over button.'],
-    ['text-cursor', 'Select & copy PDF text', 'Draw → Select, drag over text, then Copy or Highlight it.'],
+    ['file-diff', 'Track changes in Word', 'Review → Track changes marks every edit: added text in blue, deleted text struck out in red.'],
+    ['git-compare', 'Accept or reject', 'Review → Changes lists every edit with who made it and when. Accept or reject one by one, or all at once.'],
+    ['file-text', 'Works with MS Word', 'Changes are saved as real Word revisions, and revisions from MS Word files open here too.'],
+    ['list-tree', 'PDF contents & bookmarks', 'Jump to chapters, bookmark pages, and continue reading where you stopped.'],
   ],
 };
 (function whatsNew() {

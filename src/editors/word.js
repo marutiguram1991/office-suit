@@ -16,11 +16,18 @@ async function loadContent(file, opts) {
   if (!file) return '<p><br></p>';
   const ext = extOf(file.name);
   if (ext === 'docx') {
-    const r = await mammoth.convertToHtml({ arrayBuffer: await file.arrayBuffer() }, {
-      styleMap: ["p[style-name='Title'] => h1:fresh", "p[style-name='Subtitle'] => h2:fresh", "u => u", "strike => s", "p[style-name='Quote'] => blockquote:fresh"],
+    const rev = { authors: new Set(), dates: [] };
+    const buf = await revisionsToStyles(await file.arrayBuffer(), rev);
+    const r = await mammoth.convertToHtml({ arrayBuffer: buf }, {
+      styleMap: ["r[style-name='OM Inserted'] => ins.tc", "r[style-name='OM Deleted'] => del.tc", "p[style-name='Title'] => h1:fresh", "p[style-name='Subtitle'] => h2:fresh", "u => u", "strike => s", "p[style-name='Quote'] => blockquote:fresh"],
       convertImage: mammoth.images.imgElement(img => img.read('base64').then(b => ({ src: `data:${img.contentType};base64,${b}` }))),
     });
-    return r.value || '<p><br></p>';
+    let html = r.value || '<p><br></p>';
+    if (rev.authors.size || rev.dates.length) {
+      const au = rev.authors.size === 1 ? [...rev.authors][0] : '', dt = rev.dates.sort().pop() || '';
+      html = html.replace(/<(ins|del) class="tc">/g, (m, k) => `<${k} class="tc"${au ? ` data-au="${esc(au)}"` : ''}${dt ? ` data-dt="${esc(dt)}"` : ''}>`);
+    }
+    return html;
   }
   const text = await file.text();
   if (ext === 'html' || ext === 'htm') {
@@ -33,6 +40,27 @@ async function loadContent(file, opts) {
   return text.split(/\r?\n/).map(l => `<p>${esc(l) || '<br>'}</p>`).join('');
 }
 
+// Word tracked changes (w:ins / w:del) are turned into marker character styles so mammoth keeps them.
+async function revisionsToStyles(ab, rev) {
+  try {
+    const { default: JSZip } = await import('jszip');
+    const zip = await JSZip.loadAsync(ab); const f = zip.file('word/document.xml'); if (!f) return ab;
+    let x = await f.async('string'); if (!/<w:(ins|del)\b[^>]*[^/]>/.test(x)) return ab;
+    x = x.replace(/<w:(ins|del)\b([^>]*[^/])?>([\s\S]*?)<\/w:\1>/g, (m, k, attrs, inner) => {
+      const id = k === 'ins' ? 'OMInserted' : 'OMDeleted';
+      const au = /w:author="([^"]*)"/.exec(attrs || ''), dt = /w:date="([^"]*)"/.exec(attrs || '');
+      if (au) rev.authors.add(au[1].replace(/&amp;/g, '&').replace(/&quot;/g, '"').replace(/&lt;/g, '<').replace(/&gt;/g, '>')); if (dt) rev.dates.push(dt[1]);
+      inner = inner.replace(/<w:r(\s[^>]*)?>(\s*<w:rPr>)?/g, (mm, a, rpr) => `<w:r${a || ''}><w:rPr><w:rStyle w:val="${id}"/>${rpr ? '' : '</w:rPr>'}`);
+      if (k === 'del') inner = inner.replace(/<w:delText\b/g, '<w:t').replace(/<\/w:delText>/g, '</w:t>');
+      return inner;
+    });
+    zip.file('word/document.xml', x);
+    const sf = zip.file('word/styles.xml');
+    if (sf) { const st = await sf.async('string'); zip.file('word/styles.xml', st.replace('</w:styles>', '<w:style w:type="character" w:styleId="OMInserted"><w:name w:val="OM Inserted"/></w:style><w:style w:type="character" w:styleId="OMDeleted"><w:name w:val="OM Deleted"/></w:style></w:styles>')); }
+    return await zip.generateAsync({ type: 'arraybuffer' });
+  } catch { return ab; }
+}
+
 // Layout (header/footer, watermark, …) is kept in the docx keywords so it comes back when reopened here.
 async function loadLayout(file) {
   if (!file || extOf(file.name) !== 'docx') return {};
@@ -42,7 +70,7 @@ async function loadLayout(file) {
     const core = await zip.file('docProps/core.xml')?.async('string'); if (!core) return {};
     const m = /<cp:keywords>om-layout:([\s\S]*?)<\/cp:keywords>/.exec(core); if (!m) return {};
     const t = m[1].replace(/&quot;/g, '"').replace(/&lt;/g, '<').replace(/&gt;/g, '>').replace(/&apos;/g, "'").replace(/&amp;/g, '&');
-    const o = JSON.parse(t); const ok = ['size', 'orient', 'margin', 'header', 'footer', 'pageNum', 'watermark', 'pageColor', 'columns']; return Object.fromEntries(Object.entries(o).filter(([k]) => ok.includes(k)));
+    const o = JSON.parse(t); const ok = ['size', 'orient', 'margin', 'header', 'footer', 'pageNum', 'watermark', 'pageColor', 'columns', 'track']; return Object.fromEntries(Object.entries(o).filter(([k]) => ok.includes(k)));
   } catch { return {}; }
 }
 
@@ -368,6 +396,8 @@ export async function mount(container, ctx, opts) {
         tb(r, { icon: 'case-lower', label: 'lowercase', onClick: () => changeCase(s => s.toLowerCase()) });
         tb(r, { icon: 'case-sensitive', label: 'More case', onClick: caseMenu });
         const ra = tb(r, { icon: 'volume-2', label: 'Read aloud', on: speaking, onClick: () => readAloud(ra) });
+        tb(r, { icon: 'file-diff', label: 'Track changes', on: !!layout.track, onClick: function () { tcToggle(this); } });
+        tb(r, { icon: 'git-compare', label: 'Changes', onClick: tcList });
         tb(r, { icon: 'message-square-plus', label: 'Comment', onClick: addComment });
         tb(r, { icon: 'messages-square', label: 'Comments', onClick: commentsList });
         tb(r, { icon: 'list-tree', label: 'Update contents', onClick: insertToc });
@@ -414,7 +444,122 @@ export async function mount(container, ctx, opts) {
   let cntT;
   function changed() { shell.markDirty(); clearTimeout(cntT); cntT = setTimeout(updateCount, 400); }
   page.addEventListener('input', changed);
+
+  /* ---------- Track changes ---------- */
+  const tcAuthor = () => (getSettings().author || '').trim() || 'OfficeMate user';
+  const mkTc = (tag) => { const el = document.createElement(tag); el.className = 'tc'; el.dataset.au = tcAuthor(); el.dataset.dt = new Date().toISOString(); return el; };
+  const tracking = () => !!layout.track;
+  const elOf = (n) => (n.nodeType === 3 ? n.parentElement : n);
+  function tcMarkRange(rg) {
+    // split boundary text nodes; own insertions are really removed, other text is wrapped in <del>
+    if (rg.collapsed) return null;
+    if (rg.endContainer.nodeType === 3 && rg.endOffset < rg.endContainer.length) rg.endContainer.splitText(rg.endOffset);
+    if (rg.startContainer.nodeType === 3 && rg.startOffset > 0) { const t = rg.startContainer.splitText(rg.startOffset); rg.setStart(t, 0); }
+    const root = elOf(rg.commonAncestorContainer);
+    const nodes = []; const w = document.createTreeWalker(root, NodeFilter.SHOW_TEXT);
+    for (let n = w.nextNode(); n; n = w.nextNode()) if (rg.intersectsNode(n) && n.length && page.contains(n)) nodes.push(n);
+    if (root.nodeType === 1 && !nodes.length && rg.startContainer.nodeType === 3 && rg.intersectsNode(rg.startContainer)) nodes.push(rg.startContainer);
+    let first = null, last = null;
+    for (const n of nodes) {
+      const ins = n.parentElement.closest('ins.tc');
+      if (ins) { const par = n.parentNode; n.remove(); if (!ins.textContent) ins.remove(); else if (par !== ins && !par.textContent) par.remove(); continue; }
+      let d = n.parentElement.closest('del.tc');
+      if (!d) {
+        const prev = n.previousSibling, next = n.nextSibling, isDel = (x) => x && x.nodeName === 'DEL' && x.classList.contains('tc');
+        if (isDel(prev)) { prev.appendChild(n); d = prev; if (isDel(n.nextSibling) && n.nextSibling !== prev) { const nx = n.nextSibling; prev.append(...nx.childNodes); nx.remove(); } }
+        else if (isDel(next)) { next.prepend(n); d = next; }
+        else { d = mkTc('del'); n.replaceWith(d); d.appendChild(n); }
+      }
+      first = first || d; last = d;
+    }
+    return { first, last };
+  }
+  function tcInsert(text) {
+    const s = getSelection(); if (!s.rangeCount) return;
+    let rg = s.getRangeAt(0);
+    if (!rg.collapsed) { const r = tcMarkRange(rg); const c = document.createRange(); if (r && r.last) c.setStartAfter(r.last); else c.setStart(rg.startContainer, rg.startOffset); rg = c; rg.collapse(true); }
+    const node = rg.startContainer, host = elOf(node).closest('ins.tc');
+    if (host && page.contains(host)) {
+      if (node.nodeType === 3) { const o = rg.startOffset; node.insertData(o, text); rg.setStart(node, o + text.length); }
+      else { const t = document.createTextNode(text); rg.insertNode(t); rg.setStartAfter(t); }
+    } else {
+      const inDel = elOf(node).closest('del.tc');
+      if (inDel) rg.setStartAfter(inDel);
+      else { // insertion goes after a deletion right next to the caret, like Word (~~old~~new)
+        const nx = rg.startContainer.nodeType === 3 ? (rg.startOffset === rg.startContainer.length ? rg.startContainer.nextSibling : null) : rg.startContainer.childNodes[rg.startOffset];
+        if (nx && nx.nodeName === 'DEL' && nx.classList.contains('tc')) rg.setStartAfter(nx);
+      }
+      const ins = mkTc('ins'); const t = document.createTextNode(text); ins.appendChild(t); rg.insertNode(ins); rg.setStart(t, t.length);
+    }
+    rg.collapse(true); s.removeAllRanges(); s.addRange(rg); changed();
+  }
+  function tcDelete(backward) {
+    const s = getSelection(); if (!s.rangeCount) return;
+    if (s.isCollapsed) {
+      // step over text that is already deleted, so each Backspace marks one more character
+      for (let k = 0; k < 300; k++) {
+        s.modify('extend', backward ? 'backward' : 'forward', 'character');
+        const r = s.getRangeAt(0); if (r.collapsed) return;
+        const both = elOf(r.startContainer).closest('del.tc') && elOf(r.endContainer).closest('del.tc');
+        const frag = r.cloneContents(); const delTxt = [...frag.querySelectorAll('del.tc')].map(d => d.textContent).join('');
+        if (!(both || (delTxt && delTxt.length === frag.textContent.length))) break;
+      }
+    }
+    const rg = s.getRangeAt(0); const r = tcMarkRange(rg);
+    const c = document.createRange();
+    if (r && r.first) { if (backward) c.setStartBefore(r.first); else c.setStartAfter(r.last); }
+    else c.setStart(rg.startContainer, rg.startOffset);
+    c.collapse(true); s.removeAllRanges(); s.addRange(c); changed();
+  }
+  let compStart = null;
+  page.addEventListener('compositionstart', () => { if (!tracking()) return; const s = getSelection(); if (s.rangeCount) { const r = s.getRangeAt(0); compStart = { node: r.startContainer, off: r.startOffset }; } });
+  page.addEventListener('compositionend', () => {
+    if (!tracking() || !compStart) return; const cs = compStart; compStart = null;
+    setTimeout(() => {
+      const s = getSelection(); if (!s.rangeCount) return; const r = s.getRangeAt(0);
+      if (r.startContainer !== cs.node || cs.node.nodeType !== 3 || r.startOffset <= cs.off) return;
+      if (cs.node.parentElement.closest('ins.tc')) return;
+      const end = r.startOffset; const mid = cs.node.splitText(cs.off); mid.splitText(end - cs.off);
+      const ins = mkTc('ins'); mid.replaceWith(ins); ins.appendChild(mid);
+      const c = document.createRange(); c.setStart(mid, mid.length); c.collapse(true); s.removeAllRanges(); s.addRange(c); changed();
+    }, 0);
+  });
+  page.addEventListener('beforeinput', (e) => {
+    if (!tracking()) return;
+    const t = e.inputType;
+    if (t === 'insertText' || t === 'insertReplacementText') { const d = e.data ?? e.dataTransfer?.getData('text/plain'); if (d == null || !e.cancelable) return; e.preventDefault(); tcInsert(d); }
+    else if (t === 'deleteContentBackward' || t === 'deleteWordBackward') { if (!e.cancelable) return; e.preventDefault(); tcDelete(true); }
+    else if (t === 'deleteContentForward' || t === 'deleteWordForward') { if (!e.cancelable) return; e.preventDefault(); tcDelete(false); }
+  });
+  function tcAll(accept) {
+    page.querySelectorAll('ins.tc').forEach(n => accept ? n.replaceWith(...n.childNodes) : n.remove());
+    page.querySelectorAll('del.tc').forEach(n => accept ? n.remove() : n.replaceWith(...n.childNodes));
+    page.normalize(); changed();
+  }
+  function tcToggle(btn) {
+    layout.track = !layout.track; btn?.classList?.toggle('on', layout.track); changed();
+    toast(layout.track ? 'Track changes on — your edits are marked' : 'Track changes off');
+  }
+  async function tcList() {
+    const all = [...page.querySelectorAll('ins.tc,del.tc')];
+    if (!all.length) return toast('No tracked changes');
+    const when = (d) => { const t = d ? new Date(d) : null; return t && !isNaN(t) ? t.toLocaleString([], { day: 'numeric', month: 'short', hour: '2-digit', minute: '2-digit' }) : ''; };
+    const v = await sheet(`Changes (${all.length})`, [{ icon: 'check-check', label: 'Accept all', value: 'acc' }, { icon: 'x', label: 'Reject all', value: 'rej', danger: true }, '-'].concat(all.slice(0, 60).map((n, k) => ({ icon: n.nodeName === 'INS' ? 'plus' : 'minus', label: [`${n.nodeName === 'INS' ? 'Inserted' : 'Deleted'}: “${n.textContent.slice(0, 40)}”`, n.dataset.au, when(n.dataset.dt)].filter(Boolean).join(' · '), value: 'c' + k }))));
+    if (v === 'acc') { tcAll(true); toast('All changes accepted'); }
+    else if (v === 'rej') { tcAll(false); toast('All changes rejected'); }
+    else if (v && v.startsWith('c')) {
+      const n = all[+v.slice(1)]; n.scrollIntoView({ block: 'center', behavior: 'smooth' }); n.classList.add('tc-focus'); setTimeout(() => n.classList.remove('tc-focus'), 1800);
+      const a = await sheet(`${n.nodeName === 'INS' ? 'Inserted' : 'Deleted'} “${n.textContent.slice(0, 40)}”`, [{ icon: 'check', label: 'Accept', value: 'a' }, { icon: 'x', label: 'Reject', value: 'r', danger: true }]);
+      if (a) {
+        const acc = a === 'a';
+        if ((n.nodeName === 'INS') === acc) n.replaceWith(...n.childNodes); else n.remove();
+        page.normalize(); changed();
+        if (page.querySelector('ins.tc,del.tc')) tcList(); else toast('All changes reviewed');
+      }
+    }
+  }
   page.addEventListener('paste', (e) => {
+    if (tracking()) { const t = e.clipboardData?.getData('text/plain'); if (t) { e.preventDefault(); tcInsert(t); } return; }
     // Paste images as data URLs; strip dangerous markup from HTML
     const items = [...(e.clipboardData?.items || [])];
     const img = items.find(i => i.type.startsWith('image/'));

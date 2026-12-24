@@ -711,3 +711,6 @@ table.grid td.ovf-nb { border-right-color: transparent; }
 .pdf-toc .toc-go.dis { opacity: .55; }
 .pdf-toc .toc-go svg { color: var(--brand); flex: none; }
 .pdf-toc .toc-empty { font-size: 13px; color: var(--muted); margin: 4px 8px 8px; }
+.doc-page ins.tc { color: #1565C0; text-decoration: underline; text-decoration-color: #1565C0; background: rgba(21,101,192,.07); }
+.doc-page del.tc { color: #C62828; text-decoration: line-through; text-decoration-color: #C62828; }
+.doc-page .tc-focus { outline: 2px solid #F9A825; border-radius: 2px; }

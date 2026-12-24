@@ -1,6 +1,6 @@
 // Convert editor HTML into a real .docx (OOXML) using the `docx` library.
 import {
-  Document, Packer, Paragraph, TextRun, HeadingLevel, AlignmentType, Table, TableRow, TableCell, WidthType,
+  Document, Packer, Paragraph, TextRun, InsertedTextRun, DeletedTextRun, HeadingLevel, AlignmentType, Table, TableRow, TableCell, WidthType,
   ImageRun, ExternalHyperlink, LevelFormat, BorderStyle, PageBreak, ShadingType, PageOrientation, Header, Footer, PageNumber,
 } from 'docx';
 
@@ -62,7 +62,7 @@ function styleFrom(el, base) {
   if (tag === 'B' || tag === 'STRONG' || tag === 'TH') s.bold = true;
   if (tag === 'I' || tag === 'EM') s.italics = true;
   if (tag === 'U') s.underline = {};
-  if (tag === 'S' || tag === 'STRIKE' || tag === 'DEL') s.strike = true;
+  if (tag === 'S' || tag === 'STRIKE' || (tag === 'DEL' && !el.classList?.contains('tc'))) s.strike = true;
   if (tag === 'SUP') s.superScript = true;
   if (tag === 'SUB') s.subScript = true;
   if (tag === 'CODE') s.font = 'Courier New';
@@ -84,12 +84,14 @@ function styleFrom(el, base) {
 }
 
 /** Collect inline runs from a node tree. */
+let REV_ID = 0;
 async function runsOf(node, style, ctx) {
   const out = [];
   for (const n of node.childNodes) {
     if (n.nodeType === 3) {
       const text = n.data.replace(/[\r\n]+/g, ' ');
-      if (text) out.push(new TextRun({ text, ...style }));
+      if (text && style._tc) { const { _tc, ...st } = style; const o = { text, ...st, id: ++REV_ID, author: _tc.au, date: _tc.dt }; out.push(_tc.k === 'ins' ? new InsertedTextRun(o) : new DeletedTextRun(o)); }
+      else if (text) { const { _tc, ...st } = style; out.push(new TextRun({ text, ...st })); }
     } else if (n.nodeType === 1) {
       const tag = n.nodeName;
       if (tag === 'BR') out.push(new TextRun({ text: '', break: 1, ...style }));
@@ -97,7 +99,8 @@ async function runsOf(node, style, ctx) {
       else if (tag === 'A' && n.getAttribute('href') && !n.getAttribute('href').startsWith('#')) {
         const children = await runsOf(n, { ...styleFrom(n, style), color: '1155CC', underline: {} }, ctx);
         out.push(new ExternalHyperlink({ link: n.getAttribute('href'), children: children.filter(c => c instanceof TextRun) }));
-      } else if (tag === 'MARK' && n.classList.contains('om-find')) out.push(...await runsOf(n, style, ctx));
+      } else if ((tag === 'INS' || tag === 'DEL') && n.classList.contains('tc')) out.push(...await runsOf(n, { ...style, _tc: { k: tag.toLowerCase(), au: n.dataset.au || 'OfficeMate user', dt: (n.dataset.dt || new Date().toISOString()).replace(/\.\d+Z$/, 'Z') } }, ctx));
+      else if (tag === 'MARK' && n.classList.contains('om-find')) out.push(...await runsOf(n, style, ctx));
       else if (BLOCK.test(tag)) { out.push(new TextRun({ text: '', break: 1 })); out.push(...await runsOf(n, styleFrom(n, style), ctx)); }
       else out.push(...await runsOf(n, styleFrom(n, style), ctx));
     }

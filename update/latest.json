@@ -1,8 +1,8 @@
 {
-  "version": "2.8.0",
-  "dir": "v2.8.0",
-  "notes": "v2.8.0: PDF contents (outline), named bookmarks, and continue reading from the last page",
-  "date": "2026-12-24T17:49:50.559Z",
+  "version": "2.9.0",
+  "dir": "v2.9.0",
+  "notes": "v2.9.0: Word Track changes \u2014 marked insertions/deletions, accept or reject, saved as real Word revisions",
+  "date": "2026-12-24T21:17:23.518Z",
   "apk": {
     "version": "2.3.3",
     "url": "https://github.com/Marutiguram1991/office-suit/raw/main/apk/OfficeMate.apk"
