@@ -1,8 +1,8 @@
 {
-  "version": "2.5.0",
-  "dir": "v2.5.0",
-  "notes": "v2.5.0: Document scanner (drag corners, auto-straighten, Enhance / Grayscale / B&W), Storage manager, Excel gridlines hidden under overflowing text",
-  "date": "2026-12-24T01:17:11.686Z",
+  "version": "2.6.0",
+  "dir": "v2.6.0",
+  "notes": "v2.6.0: Scanner auto-detects page edges; PDF Highlight / Underline / Strike snap to whole words and lines",
+  "date": "2026-12-24T14:59:55.805Z",
   "apk": {
     "version": "2.3.3",
     "url": "https://github.com/Marutiguram1991/office-suit/raw/main/apk/OfficeMate.apk"

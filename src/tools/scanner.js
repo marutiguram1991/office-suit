@@ -79,6 +79,41 @@ export function applyFilter(c, kind) {
   return c;
 }
 
+// Auto-detect the page: Otsu threshold on a small copy, keep the biggest bright blob
+// (paper is usually lighter than the table), then take its 4 extreme corners.
+export function detectQuad(src) {
+  const S = 220 / Math.max(src.width, src.height), w = Math.max(8, Math.round(src.width * S)), hh = Math.max(8, Math.round(src.height * S));
+  const c = document.createElement('canvas'); c.width = w; c.height = hh; const g = c.getContext('2d'); g.drawImage(src, 0, 0, w, hh);
+  const d = g.getImageData(0, 0, w, hh).data, n = w * hh, L = new Uint8Array(n);
+  for (let p = 0, i = 0; p < n; p++, i += 4) { const mx = Math.max(d[i], d[i + 1], d[i + 2]), mn = Math.min(d[i], d[i + 1], d[i + 2]); L[p] = Math.max(0, (0.299 * d[i] + 0.587 * d[i + 1] + 0.114 * d[i + 2]) - (mx - mn) * 0.5); }
+  const hist = new Float64Array(256); for (let p = 0; p < n; p++) hist[L[p]]++;
+  let sum = 0; for (let v = 0; v < 256; v++) sum += v * hist[v];
+  let sB = 0, wB = 0, best = 0, th = 128;
+  for (let v = 0; v < 256; v++) { wB += hist[v]; if (!wB) continue; const wF = n - wB; if (!wF) break; sB += v * hist[v]; const mB = sB / wB, mF = (sum - sB) / wF, b = wB * wF * (mB - mF) ** 2; if (b > best) { best = b; th = v; } }
+  const lab = new Int32Array(n).fill(-1), stack = []; let bestId = -1, bestSize = 0, id = 0, pts = null, bestPts = null;
+  for (let s0 = 0; s0 < n; s0++) {
+    if (lab[s0] !== -1 || L[s0] <= th) continue;
+    let size = 0; pts = []; stack.push(s0); lab[s0] = id;
+    while (stack.length) { const p = stack.pop(), x = p % w, y = (p / w) | 0; size++; pts.push(p);
+      if (x > 0 && lab[p - 1] === -1 && L[p - 1] > th) { lab[p - 1] = id; stack.push(p - 1); }
+      if (x < w - 1 && lab[p + 1] === -1 && L[p + 1] > th) { lab[p + 1] = id; stack.push(p + 1); }
+      if (y > 0 && lab[p - w] === -1 && L[p - w] > th) { lab[p - w] = id; stack.push(p - w); }
+      if (y < hh - 1 && lab[p + w] === -1 && L[p + w] > th) { lab[p + w] = id; stack.push(p + w); } }
+    if (size > bestSize) { bestSize = size; bestId = id; bestPts = pts; } id++;
+  }
+  if (!bestPts || bestSize < n * 0.12 || bestSize > n * 0.97) return null;
+  let tl, tr, br, bl, a1 = Infinity, a2 = -Infinity, a3 = -Infinity, a4 = Infinity;
+  for (const p of bestPts) { const x = p % w, y = (p / w) | 0;
+    if (x + y < a1) { a1 = x + y; tl = [x, y]; } if (x + y > a2) { a2 = x + y; br = [x, y]; }
+    if (x - y > a3) { a3 = x - y; tr = [x, y]; } if (x - y < a4) { a4 = x - y; bl = [x, y]; } }
+  const q = [tl, tr, br, bl].map(([x, y]) => ({ x: (x + 0.5) / S, y: (y + 0.5) / S }));
+  // sanity: a convex quad covering a reasonable area
+  const area = Math.abs(q.reduce((a, p, i) => { const o = q[(i + 1) % 4]; return a + p.x * o.y - o.x * p.y; }, 0)) / 2;
+  if (area < src.width * src.height * 0.1) return null;
+  for (let i = 0; i < 4; i++) { const A = q[i], B = q[(i + 1) % 4], C = q[(i + 2) % 4]; if ((B.x - A.x) * (C.y - B.y) - (B.y - A.y) * (C.x - B.x) <= 0) return null; }
+  return q;
+}
+
 const FILTERS = [['orig', 'Original'], ['enhance', 'Enhance'], ['gray', 'Grayscale'], ['bw', 'B & W']];
 
 /** Opens the scanner editor. Resolves to a new File (JPEG) or null if cancelled. */
@@ -87,8 +122,9 @@ export function scanEdit(file) {
     let img; try { img = await loadImg(file); } catch (e) { toast(e.message); return resolve(null); }
     let rot = 0, src = toCanvas(img, 0), filter = 'enhance';
     const inset = () => { const w = src.width, hh = src.height, m = 0.04; return [{ x: w * m, y: hh * m }, { x: w * (1 - m), y: hh * m }, { x: w * (1 - m), y: hh * (1 - m) }, { x: w * m, y: hh * (1 - m) }]; };
-    let q = inset();
-    const ov = h(`<div class="scanner"><div class="sc-bar"><button class="icon-btn" data-a="x">${icon('x')}</button><b>Adjust scan</b><span style="flex:1"></span><button class="icon-btn" data-a="full" title="Whole photo">${icon('maximize')}</button><button class="icon-btn" data-a="rot" title="Rotate">${icon('rotate-cw')}</button></div>
+    const auto = () => { try { return detectQuad(src); } catch { return null; } };
+    let q = auto() || inset();
+    const ov = h(`<div class="scanner"><div class="sc-bar"><button class="icon-btn" data-a="x">${icon('x')}</button><b>Adjust scan</b><span style="flex:1"></span><button class="icon-btn" data-a="auto" title="Auto detect">${icon('scan')}</button><button class="icon-btn" data-a="full" title="Whole photo">${icon('maximize')}</button><button class="icon-btn" data-a="rot" title="Rotate">${icon('rotate-cw')}</button></div>
       <div class="sc-stage"><div class="sc-box"><canvas class="sc-img"></canvas><svg class="sc-svg"><polygon></polygon></svg>${[0, 1, 2, 3].map(i => `<span class="sc-h" data-i="${i}"></span>`).join('')}</div></div>
       <p class="sc-hint">Drag the corners to the edges of the page</p>
       <div class="sc-filters">${FILTERS.map(([k, l]) => `<button data-f="${k}" class="${k === filter ? 'on' : ''}">${esc(l)}</button>`).join('')}</div>
@@ -115,7 +151,8 @@ export function scanEdit(file) {
     box.addEventListener('pointerup', up); box.addEventListener('pointercancel', up);
     const close = (v) => { removeEventListener('resize', layout); ov.remove(); resolve(v); };
     ov.querySelectorAll('[data-a=x]').forEach(b => b.onclick = () => close(null));
-    ov.querySelector('[data-a=rot]').onclick = () => { rot = (rot + 90) % 360; src = toCanvas(img, rot); q = inset(); layout(); };
+    ov.querySelector('[data-a=rot]').onclick = () => { rot = (rot + 90) % 360; src = toCanvas(img, rot); q = auto() || inset(); layout(); };
+    ov.querySelector('[data-a=auto]').onclick = () => { const r = auto(); if (r) { q = r; draw(); toast('Page edges detected'); } else toast('Could not find the page — drag the corners'); };
     ov.querySelector('[data-a=full]').onclick = () => { const w = src.width, hh = src.height; q = [{ x: 0, y: 0 }, { x: w, y: 0 }, { x: w, y: hh }, { x: 0, y: hh }]; draw(); };
     ov.querySelectorAll('[data-f]').forEach(b => b.onclick = () => { filter = b.dataset.f; ov.querySelectorAll('[data-f]').forEach(x => x.classList.toggle('on', x === b)); });
     ov.querySelector('[data-a=ok]').onclick = async () => {

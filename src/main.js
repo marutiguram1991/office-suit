@@ -893,12 +893,12 @@ autoPurgeTrash().catch(() => {});
 
 /* ---------------- What's new (shown once after an update) ---------------- */
 const WHATS_NEW = {
-  version: '2.5.0',
+  version: '2.6.0',
   items: [
-    ['scan-line', 'Document scanner', 'Scan to PDF now lets you drag the 4 corners to the page edges, straightens the page and cleans it with Enhance, Grayscale or B&W.'],
-    ['hard-drive', 'Storage manager', 'Me → Storage manager shows how much space your files use, the largest files, and lets you empty the Recycle bin.'],
-    ['table', 'Excel', 'Gridlines are hidden under overflowing text, just like Excel.'],
-    ['trash-2', 'Recycle bin & Undo', 'Deleted files stay 30 days in Files → Recycle bin.'],
+    ['scan', 'Auto page detection', 'The scanner now finds the edges of the page by itself. Just check the corners and tap Done.'],
+    ['highlighter', 'Smart PDF highlight', 'Highlight, Underline and Strike snap neatly to whole words and lines of text — like Adobe Acrobat.'],
+    ['scan-line', 'Document scanner', 'Straighten pages and clean them with Enhance, Grayscale or B&W.'],
+    ['hard-drive', 'Storage manager', 'Me → Storage manager shows space used and your largest files.'],
   ],
 };
 (function whatsNew() {

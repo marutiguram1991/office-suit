@@ -1,6 +1,6 @@
 // PDF viewer + annotator: lazy rendering, zoom, search, night mode, go-to-page;
 // pen / highlighter / text / signature / image annotations saved into the PDF with pdf-lib.
-import { PDFDocument, rgb, StandardFonts, PDFName, PDFString, PDFHexString, PDFTextField, PDFCheckBox, PDFDropdown, PDFRadioGroup, PDFOptionList } from 'pdf-lib';
+import { PDFDocument, rgb, BlendMode, StandardFonts, PDFName, PDFString, PDFHexString, PDFTextField, PDFCheckBox, PDFDropdown, PDFRadioGroup, PDFOptionList } from 'pdf-lib';
 const kindOf = (f) => (f instanceof PDFTextField ? 'PDFTextField' : f instanceof PDFCheckBox ? 'PDFCheckBox' : f instanceof PDFDropdown ? 'PDFDropdown' : f instanceof PDFRadioGroup ? 'PDFRadioGroup' : f instanceof PDFOptionList ? 'PDFOptionList' : 'other');
 import SignaturePad from 'signature_pad';
 import { createShell, tb, sep } from './shell.js';
@@ -106,7 +106,15 @@ export async function mount(container, ctx, opts) {
     g.setTransform(dpr, 0, 0, dpr, 0, 0); g.clearRect(0, 0, pg.vp.width, pg.vp.height);
     const s = scale * fitScale;
     for (const a of ann[i]) {
-      if (a.type === 'pen' || a.type === 'hl') {
+      if (a.type === 'tm') {
+        g.fillStyle = g.strokeStyle = a.color;
+        for (const r of a.rects) {
+          const [x1, y1] = pg.vp.convertToViewportPoint(r.x, r.y + r.h), [x2, y2] = pg.vp.convertToViewportPoint(r.x + r.w, r.y);
+          const L = Math.min(x1, x2), T = Math.min(y1, y2), W = Math.abs(x2 - x1), H = Math.abs(y2 - y1);
+          if (a.kind === 'hl') { g.globalAlpha = 0.38; g.globalCompositeOperation = 'multiply'; g.fillRect(L, T, W, H); g.globalCompositeOperation = 'source-over'; g.globalAlpha = 1; }
+          else { const yy = a.kind === 'strike' ? T + H * 0.55 : T + H - 0.5; g.lineWidth = Math.max(1, H * 0.08); g.beginPath(); g.moveTo(L, yy); g.lineTo(L + W, yy); g.stroke(); }
+        }
+      } else if (a.type === 'pen' || a.type === 'hl') {
         g.globalAlpha = a.type === 'hl' ? 0.35 : 1; g.strokeStyle = a.color; g.lineWidth = a.w * s; g.lineCap = a.type === 'hl' ? 'butt' : 'round'; g.lineJoin = 'round';
         g.beginPath(); a.pts.forEach(([x, y], k) => { const [vx, vy] = pg.vp.convertToViewportPoint(x, y); k ? g.lineTo(vx, vy) : g.moveTo(vx, vy); }); g.stroke(); g.globalAlpha = 1;
       } else if (a.type === 'text') {
@@ -140,6 +148,7 @@ export async function mount(container, ctx, opts) {
     c.addEventListener('pointerdown', async (e) => {
       if (tool === 'hand') return;
       e.preventDefault(); const p = pt(e);
+      if (tool === 'hl' || tool === 'uline' || tool === 'strike') pageText(i);
       if (DRAG.includes(tool)) { cur = { type: 'shape', kind: tool, x1: p[0], y1: p[1], x2: p[0], y2: p[1], color: tool === 'uline' || tool === 'strike' ? (color === '#E53935' && tool === 'uline' ? '#1E88E5' : color) : color, w: tool === 'uline' || tool === 'strike' ? 1.5 : penW, fill: shapeFill }; ann[i].push(cur); c.setPointerCapture(e.pointerId); return; }
       if (tool === 'note') {
         const t = await form('Sticky note', [{ key: 't', label: 'Note', type: 'textarea' }], 'Add');
@@ -161,6 +170,8 @@ export async function mount(container, ctx, opts) {
     c.addEventListener('pointermove', (e) => { if (!cur) return; e.preventDefault(); const p = pt(e);
       if (cur.type === 'shape') { cur.x2 = p[0]; cur.y2 = cur.kind === 'uline' || cur.kind === 'strike' ? cur.y1 : p[1]; drawAnn(i); return; } const l = cur.pts[cur.pts.length - 1]; if (Math.hypot(p[0] - l[0], p[1] - l[1]) > 0.8) { cur.pts.push(p); drawAnn(i); } });
     const end = () => {
+      if (cur?.type === 'shape' && (cur.kind === 'uline' || cur.kind === 'strike') && Math.abs(cur.x2 - cur.x1) >= 4 && snapMarkup(i, cur, [cur.x1, cur.y1], [cur.x2, cur.y2])) { undoStack.push({ page: i, added: cur }); shell.markDirty(); cur = null; drawAnn(i); return; }
+      if (cur?.type === 'hl' && cur.pts.length > 1 && snapMarkup(i, cur, cur.pts[0], cur.pts[cur.pts.length - 1])) { undoStack.push({ page: i, added: cur }); shell.markDirty(); cur = null; drawAnn(i); return; }
       if (cur?.type === 'shape') { const tiny = Math.hypot(cur.x2 - cur.x1, cur.y2 - cur.y1) < 4; if (tiny) ann[i].splice(ann[i].indexOf(cur), 1); else { if (cur.kind === 'strike') { cur.y1 += 3.5; cur.y2 += 3.5; } else if (cur.kind === 'uline') { cur.y1 -= 2; cur.y2 -= 2; } undoStack.push({ page: i, added: cur }); shell.markDirty(); } cur = null; drawAnn(i); return; }
       if (cur) { if (cur.pts.length === 1) cur.pts.push([cur.pts[0][0] + 0.5, cur.pts[0][1]]); undoStack.push({ page: i, added: cur }); cur = null; drawAnn(i); shell.markDirty(); } };
     c.addEventListener('pointerup', end); c.addEventListener('pointercancel', end);
@@ -171,9 +182,59 @@ export async function mount(container, ctx, opts) {
     if (u.snapshot) u.snapshot.forEach((a, i) => { ann[i] = a; }); else { const a = ann[u.page]; const k = a.indexOf(u.added); if (k >= 0) a.splice(k, 1); }
     pages.forEach((_, i) => drawAnn(i)); shell.markDirty();
   }
+  // ---- text-aware markup: highlight / underline / strike snap to the text lines they cover ----
+  async function pageText(i) {
+    const pg = pages[i]; if (pg.text) return pg.text;
+    try {
+      const items = (await pg.page.getTextContent()).items;
+      pg.text = items.filter(it => it.str && it.str.trim() && Math.abs(it.transform[1]) < 0.01 && Math.abs(it.transform[2]) < 0.01 && it.width > 0).map(it => {
+        const hh = Math.abs(it.transform[3]) || it.height || 10;
+        return { x: it.transform[4], base: it.transform[5], w: it.width, h: hh, str: it.str };
+      });
+    } catch { pg.text = []; }
+    return pg.text;
+  }
+  function snapMarkup(i, a, p0, p1) {
+    const items = pages[i].text; if (!items || !items.length) return false;
+    // group items into lines (same baseline)
+    const lines = [];
+    for (const it of [...items].sort((A, B) => B.base - A.base || A.x - B.x)) {
+      const ln = lines.find(l => Math.abs(l.base - it.base) < Math.min(l.h, it.h) * 0.45);
+      if (ln) { ln.items.push(it); ln.h = Math.max(ln.h, it.h); } else lines.push({ base: it.base, h: it.h, items: [it] });
+    }
+    const lineAt = (pt) => lines.find(l => pt[1] >= l.base - l.h * 0.35 && pt[1] <= l.base + l.h * 1.05);
+    let A = lineAt(p0), B = lineAt(p1);
+    if (!A && !B) return false; A = A || B; B = B || A;
+    let ia = lines.indexOf(A), ib = lines.indexOf(B), xa = p0[0], xb = p1[0];
+    if (ia > ib || (ia === ib && xa > xb)) { [ia, ib] = [ib, ia]; [xa, xb] = [xb, xa]; }
+    // snap an x to the nearest character edge inside an item
+    const mctx = document.createElement('canvas').getContext('2d'); mctx.font = '20px Helvetica, Arial, sans-serif';
+    const snapX = (l, x, end) => {
+      for (const it of l.items) if (x >= it.x - 2 && x <= it.x + it.w + 2) {
+        const st = it.str, sc = it.w / Math.max(1, mctx.measureText(st).width), at = (k) => it.x + mctx.measureText(st.slice(0, k)).width * sc;
+        let k = 0; while (k < st.length && at(k + 1) <= x) k++;
+        if (end) { while (k < st.length && st[k] !== ' ') k++; } else { while (k > 0 && st[k - 1] !== ' ') k--; }
+        return at(k);
+      }
+      return x;
+    };
+    const rects = [];
+    for (let k = ia; k <= ib; k++) {
+      const l = lines[k], L0 = Math.min(...l.items.map(t => t.x)), R0 = Math.max(...l.items.map(t => t.x + t.w));
+      let L = k === ia ? Math.max(L0, snapX(l, xa, false)) : L0, R = k === ib ? Math.min(R0, snapX(l, xb, true)) : R0;
+      if (R - L < 1) continue;
+      rects.push({ x: L, y: l.base - l.h * 0.22, w: R - L, h: l.h * 1.18 });
+    }
+    if (!rects.length) return false;
+    const kind = a.type === 'hl' ? 'hl' : a.kind, color = a.color;
+    for (const key of Object.keys(a)) delete a[key];
+    Object.assign(a, { type: 'tm', kind, color, rects });
+    return true;
+  }
   function hit(i, [x, y]) {
     for (let k = ann[i].length - 1; k >= 0; k--) {
       const a = ann[i][k];
+      if (a.type === 'tm' && a.rects.some(r => x >= r.x - 4 && x <= r.x + r.w + 4 && y >= r.y - 4 && y <= r.y + r.h + 4)) return k;
       if (a.pts && a.pts.some(([px, py]) => Math.hypot(px - x, py - y) < 10)) return k;
       if (a.type === 'text') { const lines = a.text.split('\n'); const w = Math.max(...lines.map(l => l.length)) * a.size * 0.55; if (x >= a.x - 4 && x <= a.x + w && y <= a.y + a.size && y >= a.y - a.size * 1.2 * lines.length) return k; }
       if (a.type === 'img' && x >= a.x && x <= a.x + a.w && y >= a.y && y <= a.y + a.h) return k;
@@ -436,7 +497,13 @@ export async function mount(container, ctx, opts) {
     for (let i = 0; i < N; i++) {
       const page = pp[i];
       for (const a of ann[i]) {
-        if (a.type === 'pen' || a.type === 'hl') {
+        if (a.type === 'tm') {
+          const col = hexRgb(a.color);
+          for (const r of a.rects) {
+            if (a.kind === 'hl') page.drawRectangle({ x: r.x, y: r.y, width: r.w, height: r.h, color: col, opacity: 0.38, blendMode: BlendMode.Multiply });
+            else { const yy = a.kind === 'strike' ? r.y + r.h * 0.45 : r.y + 0.5; page.drawLine({ start: { x: r.x, y: yy }, end: { x: r.x + r.w, y: yy }, thickness: Math.max(0.8, r.h * 0.08), color: col }); }
+          }
+        } else if (a.type === 'pen' || a.type === 'hl') {
           for (let k = 1; k < a.pts.length; k++) page.drawLine({ start: { x: a.pts[k - 1][0], y: a.pts[k - 1][1] }, end: { x: a.pts[k][0], y: a.pts[k][1] }, thickness: a.w, color: hexRgb(a.color), opacity: a.type === 'hl' ? 0.35 : 1, lineCap: a.type === 'hl' ? 0 : 1 });
         } else if (a.type === 'text') {
           const lines = a.text.split('\n');
