@@ -608,3 +608,14 @@
 .info-grid span { color: var(--muted); }
 .info-grid b { font-weight: 600; word-break: break-word; }
 .toast.has-act span { white-space: nowrap; }
+.stor-total b { display: block; font-size: 28px; font-weight: 750; letter-spacing: -.5px; }
+.stor-total span { font-size: 13px; color: var(--muted); }
+.stor-bar { display: flex; height: 12px; border-radius: 6px; overflow: hidden; margin: 14px 0 10px; gap: 2px; background: var(--surface-2, rgba(127,127,127,.12)); }
+.stor-bar i { min-width: 4px; }
+.stor-rows > div { display: flex; align-items: center; gap: 10px; padding: 7px 0; font-size: 14px; }
+.stor-rows > div > i { width: 10px; height: 10px; border-radius: 3px; flex: none; }
+.stor-rows span { flex: 1; } .stor-rows small { display: block; font-size: 12px; color: var(--muted); }
+.stor-h { font-size: 12px; font-weight: 700; letter-spacing: .6px; text-transform: uppercase; color: var(--muted); margin: 12px 0 6px; }
+.stor-big button { display: flex; align-items: center; gap: 10px; width: 100%; padding: 7px 0; background: none; border: 0; color: var(--text); text-align: left; font-size: 13.5px; }
+.stor-big span { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.stor-big b { font-weight: 600; font-size: 13px; color: var(--muted); }

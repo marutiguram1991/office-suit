@@ -473,13 +473,14 @@ export async function mount(container, ctx, opts) {
       const r = +td.dataset.r, c = +td.dataset.c, cl = S.cells[key(r, c)], st = cl?.s || {};
       if (td.classList.contains('num') || td.classList.contains('err') || st.wrap || st.rot || (st.al && st.al !== 'left') || mergeAt(r, c) || td.colSpan > 1) continue;
       if (td.scrollWidth <= td.clientWidth + 1) continue;
-      const need = td.scrollWidth; let w = td.clientWidth;
+      const need = td.scrollWidth; let w = td.clientWidth; const span = [td];
       for (let cc = c + 1; cc < cols && w < need; cc++) {
         if (S.hidC[cc]) continue;
         if (display(r, cc).text !== '' || mergeAt(r, cc)) break;
-        w += colW(cc);
+        w += colW(cc); const n = cellEl(r, cc); if (n) span.push(n);
       }
       if (w <= td.clientWidth) continue;
+      span.slice(0, -1).forEach(n => n.classList.add('ovf-nb')); // hide gridlines inside the overflow, like Excel
       const sp = document.createElement('span'); sp.className = 'ovf'; sp.textContent = td.textContent; sp.style.width = (w - 10) + 'px';
       td.textContent = ''; td.appendChild(sp); td.classList.add('ovf-td');
     }

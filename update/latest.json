@@ -1,8 +1,8 @@
 {
-  "version": "2.4.0",
-  "dir": "v2.4.0",
-  "notes": "v2.4.0: Recycle bin (restore deleted files for 30 days) with Undo, File info, Excel-style text overflow, What's new screen, cleaner home layout",
-  "date": "2026-12-24T00:59:00.089Z",
+  "version": "2.5.0",
+  "dir": "v2.5.0",
+  "notes": "v2.5.0: Document scanner (drag corners, auto-straighten, Enhance / Grayscale / B&W), Storage manager, Excel gridlines hidden under overflowing text",
+  "date": "2026-12-24T01:17:11.686Z",
   "apk": {
     "version": "2.3.3",
     "url": "https://github.com/Marutiguram1991/office-suit/raw/main/apk/OfficeMate.apk"

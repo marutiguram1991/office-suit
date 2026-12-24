@@ -626,6 +626,29 @@ function fileInfo(f) {
   dialog({ title: 'File info', body: `<div class="info-grid">${rows.map(([k, v]) => `<span>${k}</span><b>${esc(String(v))}</b>`).join('')}</div>`, buttons: [{ label: 'Close', value: null, kind: 'primary' }] });
 }
 
+/* ---------------- Storage manager ---------------- */
+async function storageManager() {
+  const all = listRecent(), bin = listTrash(), sum = (l) => l.reduce((a, f) => a + (f.size || 0), 0);
+  const total = sum(all) + sum(bin);
+  const kinds = [['word', 'Documents', '#2B579A'], ['excel', 'Spreadsheets', '#107C41'], ['ppt', 'Presentations', '#C43E1C'], ['pdf', 'PDFs', '#D93025'], ['image', 'Photos', '#8B5CF6']];
+  const rows = kinds.map(([k, l, c]) => { const fl = all.filter(f => f.kind === k); return { k, l, c, n: fl.length, s: sum(fl) }; });
+  rows.push({ k: 'bin', l: 'Recycle bin', c: '#64748B', n: bin.length, s: sum(bin) });
+  let quota = '';
+  try { const e = await navigator.storage?.estimate?.(); if (e?.quota) quota = `${fmtSize(e.usage || 0)} of ${fmtSize(e.quota)} available to the app`; } catch {}
+  const big = [...all].sort((a, b) => (b.size || 0) - (a.size || 0)).slice(0, 5);
+  const bar = rows.filter(r => r.s).map(r => `<i style="flex:${r.s};background:${r.c}"></i>`).join('') || '<i style="flex:1;background:var(--border)"></i>';
+  const body = h(`<div class="stor">
+    <div class="stor-total"><b>${fmtSize(total)}</b><span>${quota || 'used by OfficeMate on this phone'}</span></div>
+    <div class="stor-bar">${bar}</div>
+    <div class="stor-rows">${rows.map(r => `<div><i style="background:${r.c}"></i><span>${r.l}<small>${r.n} file${r.n === 1 ? '' : 's'}</small></span><b>${fmtSize(r.s)}</b></div>`).join('')}</div>
+    ${big.length ? `<div class="stor-h">Largest files</div><div class="stor-big">${big.map(f => `<button data-id="${f.id}">${ficon(f.kind)}<span>${esc(f.name)}</span><b>${fmtSize(f.size || 0)}</b></button>`).join('')}</div>` : ''}
+  </div>`);
+  const r = await dialog({ title: 'Storage manager', body, buttons: [bin.length ? { label: `Empty Recycle bin (${fmtSize(sum(bin))})`, value: 'empty' } : null, { label: 'Close', value: null, kind: 'primary' }].filter(Boolean),
+    onOpen: (el, fin) => el.querySelectorAll('.stor-big [data-id]').forEach(b => b.onclick = () => fin('f:' + b.dataset.id)) });
+  if (r === 'empty') { if (await confirm('Empty Recycle bin?', `${bin.length} file(s) will be permanently deleted. This cannot be undone.`, 'Empty', true)) { await emptyTrash(); toast('Recycle bin emptied'); renderShell(); } }
+  else if (r && r.startsWith('f:')) { const f = all.find(x => x.id === r.slice(2)); if (f) fileMenu(f); }
+}
+
 /* ---------------- Recycle bin ---------------- */
 function renderTrash(screen) {
   const list = listTrash();
@@ -756,6 +779,7 @@ function renderSettings(screen) {
     <div class="list-group">
       <button class="list-item" id="bkExport">${icon('archive')}<div class="grow">${tr('exportZip')}<div class="sub">Save all documents &amp; settings into one ZIP file</div></div>${icon('chevron-right', 'sm')}</button>
       <button class="list-item" id="bkImport">${icon('upload')}<div class="grow">${tr('importZip')}<div class="sub">Restore files from a previous OfficeMate backup ZIP</div></div>${icon('chevron-right', 'sm')}</button>
+      <button class="list-item" id="storageBtn">${icon('hard-drive')}<div class="grow">Storage manager<div class="sub">${fmtSize(all.reduce((a, f) => a + (f.size || 0), 0) + listTrash().reduce((a, f) => a + (f.size || 0), 0))} used by OfficeMate</div></div>${icon('chevron-right', 'sm')}</button>
       <div class="list-item">${icon('folder')}<div class="grow">Saved files location<div class="sub">${isNative() ? 'Documents/OfficeMate' : 'Browser downloads'} · ${fmtSize(all.reduce((a, f) => a + (f.size || 0), 0))} cached</div></div></div>
       <button class="list-item" id="clear" style="color:#D93025">${icon('trash-2')}<div class="grow">${tr('clearRecent')}</div></button>
     </div>
@@ -818,6 +842,7 @@ function renderSettings(screen) {
   screen.querySelector('#privBtn').onclick = () => window.open(PRIVACY_URL, '_system');
   screen.querySelector('#meAvatar').onclick = () => screen.querySelector('#author').click();
   screen.querySelector('#author').onclick = async () => { const n = await prompt('Author name', s.author, { placeholder: 'Your name' }); if (n != null) { setSetting('author', n.trim()); renderShell(); } };
+  screen.querySelector('#storageBtn').onclick = () => storageManager();
   screen.querySelector('#clear').onclick = async () => { if (await confirm('Clear recent files?', 'All files stored inside OfficeMate will be removed. Files saved to your phone are kept.', 'Clear', true)) { await clearRecent(); toast('Cleared'); } };
 }
 
@@ -868,12 +893,12 @@ autoPurgeTrash().catch(() => {});
 
 /* ---------------- What's new (shown once after an update) ---------------- */
 const WHATS_NEW = {
-  version: '2.4.0',
+  version: '2.5.0',
   items: [
-    ['trash-2', 'Recycle bin', 'Deleted files are kept for 30 days. Restore them from Files → Recycle bin, or tap Undo right after deleting.'],
-    ['info', 'File info', 'See type, size and dates of any file from its ⋮ menu.'],
-    ['table', 'Excel text overflow', 'Long text now flows into empty cells next to it, just like Excel.'],
-    ['sparkles', 'Polish', 'Cleaner home screen layout and many small fixes.'],
+    ['scan-line', 'Document scanner', 'Scan to PDF now lets you drag the 4 corners to the page edges, straightens the page and cleans it with Enhance, Grayscale or B&W.'],
+    ['hard-drive', 'Storage manager', 'Me → Storage manager shows how much space your files use, the largest files, and lets you empty the Recycle bin.'],
+    ['table', 'Excel', 'Gridlines are hidden under overflowing text, just like Excel.'],
+    ['trash-2', 'Recycle bin & Undo', 'Deleted files stay 30 days in Files → Recycle bin.'],
   ],
 };
 (function whatsNew() {

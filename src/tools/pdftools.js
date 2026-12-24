@@ -49,15 +49,26 @@ export async function runTool(id, opts = {}) {
       picked = await new Promise(res => { const i = document.createElement('input'); i.type = 'file'; i.accept = 'image/*'; i.capture = 'environment'; i.onchange = () => res([...i.files]); i.click(); });
     } else picked = await pickFiles(accept, multi);
     if (!picked.length) return;
+    if (camera && id === 'img2pdf') {
+      const { scanEdit } = await import('./scanner.js');
+      for (let k = 0; k < picked.length; k++) { const r = await scanEdit(picked[k]); if (r) picked[k] = r; }
+    }
     files = multi ? files.concat(picked) : picked.slice(0, 1);
     render();
   }
+  async function adjust(i) {
+    const { scanEdit } = await import('./scanner.js');
+    const r = await scanEdit(files[i]); if (r) { files[i] = r; render(); }
+  }
+  const thumbMap = new Map();
+  const thumbUrl = (f) => { if (!thumbMap.has(f)) thumbMap.set(f, URL.createObjectURL(f)); return thumbMap.get(f); };
   function render() {
     list.innerHTML = '';
     files.forEach((f, i) => {
       const kind = kindOf(f.name) === 'unknown' && f.type.startsWith('image/') ? 'image' : kindOf(f.name);
-      const row = h(`<div class="picked"><div class="fticon sm ${kind}">${kind === 'image' ? 'IMG' : kind === 'pdf' ? 'PDF' : kind[0].toUpperCase()}</div><div class="meta"><div class="name">${esc(f.name)}</div><div style="font-size:12px;color:var(--muted)">${fmtSize(f.size)}</div></div>
-        ${multi && files.length > 1 ? `<button class="icon-btn" data-a="up">${icon('arrow-up', 'sm')}</button><button class="icon-btn" data-a="down">${icon('arrow-down', 'sm')}</button>` : ''}<button class="icon-btn" data-a="rm">${icon('x', 'sm')}</button></div>`);
+      const row = h(`<div class="picked">${kind === 'image' ? `<img class="pick-thumb" src="${thumbUrl(f)}" alt="">` : `<div class="fticon sm ${kind}">${kind === 'pdf' ? 'PDF' : kind[0].toUpperCase()}</div>`}<div class="meta"><div class="name">${esc(f.name)}</div><div style="font-size:12px;color:var(--muted)">${fmtSize(f.size)}</div></div>
+        ${multi && files.length > 1 ? `<button class="icon-btn" data-a="up">${icon('arrow-up', 'sm')}</button><button class="icon-btn" data-a="down">${icon('arrow-down', 'sm')}</button>` : ''}${id === 'img2pdf' ? `<button class="icon-btn" data-a="adj" title="Crop & enhance">${icon('crop', 'sm')}</button>` : ''}<button class="icon-btn" data-a="rm">${icon('x', 'sm')}</button></div>`);
+      row.querySelector('[data-a=adj]') && (row.querySelector('[data-a=adj]').onclick = () => adjust(i));
       row.querySelector('[data-a=rm]').onclick = () => { files.splice(i, 1); render(); };
       row.querySelector('[data-a=up]') && (row.querySelector('[data-a=up]').onclick = () => { if (i) { [files[i - 1], files[i]] = [files[i], files[i - 1]]; render(); } });
       row.querySelector('[data-a=down]') && (row.querySelector('[data-a=down]').onclick = () => { if (i < files.length - 1) { [files[i + 1], files[i]] = [files[i], files[i + 1]]; render(); } });
