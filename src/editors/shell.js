@@ -26,7 +26,11 @@ export function createShell(container, opts) {
   const nm = bar.querySelector('.nm'), st = bar.querySelector('.st');
   const showName = () => { nm.textContent = baseName(ctx.name); };
   showName();
-  const status = (s) => { st.textContent = s; };
+  const status = (s) => {
+    st.textContent = s;
+    if (/^(Saved|Auto-saved|Synced)/.test(s)) { st.classList.remove('st-ok'); void st.offsetWidth; st.classList.add('st-ok'); }
+    else st.classList.remove('st-ok');
+  };
 
   bar.querySelector('[data-a=back]').onclick = () => ctx.close();
   bar.querySelector('.title').onclick = async () => {

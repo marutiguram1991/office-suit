@@ -619,3 +619,37 @@
 .stor-big button { display: flex; align-items: center; gap: 10px; width: 100%; padding: 7px 0; background: none; border: 0; color: var(--text); text-align: left; font-size: 13.5px; }
 .stor-big span { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .stor-big b { font-weight: 600; font-size: 13px; color: var(--muted); }
+
+/* ===== v2.10 motion ===== */
+.om-morph { position: fixed; z-index: 85; background: var(--surface); box-shadow: 0 18px 50px rgba(0,0,0,.22); overflow: hidden; pointer-events: none; will-change: left, top, width, height; }
+.om-morph-bar { height: calc(var(--safe-top, 0px) + 56px); background: color-mix(in srgb, var(--k) 14%, var(--surface)); }
+.om-morph-ic { position: absolute; left: 50%; top: 45%; width: 64px; height: 78px; margin: -39px 0 0 -32px; border-radius: 10px; background: var(--k); opacity: .9; animation: omMorphIc .38s cubic-bezier(.2,0,0,1) both; box-shadow: 0 10px 30px color-mix(in srgb, var(--k) 40%, transparent); }
+.om-morph-ic::after { content: ''; position: absolute; left: 14px; right: 14px; top: 22px; height: 34px; background: repeating-linear-gradient(#fff 0 3px, transparent 3px 10px); opacity: .85; border-radius: 2px; }
+@keyframes omMorphIc { from { transform: scale(.4); opacity: 0; } to { transform: none; opacity: .9; } }
+
+.screen.enter[style*="--tab-dir"] { animation: omTabIn .36s cubic-bezier(.2,0,0,1) both; }
+@keyframes omTabIn { from { opacity: 0; transform: translateX(calc(var(--tab-dir) * 36px)); } to { opacity: 1; transform: none; } }
+
+.om-check circle { stroke: #16A34A; stroke-width: 3; stroke-dasharray: 145; stroke-dashoffset: 145; animation: omDraw .5s cubic-bezier(.65,0,.45,1) forwards; }
+.om-check path { stroke: #16A34A; stroke-width: 4; stroke-linecap: round; stroke-linejoin: round; stroke-dasharray: 40; stroke-dashoffset: 40; animation: omDraw .32s .42s cubic-bezier(.65,0,.45,1) forwards; }
+.om-check { animation: omCheckPop .5s .7s cubic-bezier(.3,1.6,.5,1) both; }
+@keyframes omDraw { to { stroke-dashoffset: 0; } }
+@keyframes omCheckPop { 0% { transform: none; } 40% { transform: scale(1.12); } 100% { transform: none; } }
+.rc-check { display: grid; place-items: center; }
+.result-card { animation: omResultIn .45s cubic-bezier(.2,0,0,1) both; }
+@keyframes omResultIn { from { opacity: 0; transform: translateY(16px) scale(.97); } }
+
+.appbar .st.st-ok { color: #16A34A; animation: omStOk 1.6s ease both; }
+.appbar .st.st-ok::before { content: '✓ '; font-weight: 800; display: inline-block; animation: omStTick .45s cubic-bezier(.3,1.6,.5,1) both; }
+@keyframes omStTick { from { transform: scale(0) rotate(-30deg); } }
+@keyframes omStOk { 0% { color: #16A34A; } 70% { color: #16A34A; } 100% { color: var(--muted); } }
+
+@media (prefers-reduced-motion: reduce) {
+  .om-morph, .screen.enter[style*="--tab-dir"], .result-card, .om-check, .om-check *, .appbar .st.st-ok, .appbar .st.st-ok::before { animation: none !important; }
+  .om-check circle, .om-check path { stroke-dashoffset: 0; }
+}
+/* show the spinner only when work takes a moment — no flash for quick actions */
+.loading { animation: omLoadIn .22s .28s both; }
+.loading .box { animation: omLoadBox .3s .28s cubic-bezier(.2,0,0,1) both; }
+@keyframes omLoadIn { from { opacity: 0; } }
+@keyframes omLoadBox { from { transform: scale(.92); } }

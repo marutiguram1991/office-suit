@@ -2,6 +2,7 @@
 // images→PDF (incl. camera scan), PDF→images, PDF→Word, Office→PDF, edit metadata.
 import { PDFDocument, degrees, rgb, StandardFonts } from 'pdf-lib';
 import JSZip from 'jszip';
+import { checkSvg } from '../core/motion.js';
 import { icon, h, esc, toast, form, withLoading, loading, sheet } from '../core/ui.js';
 import { pickFiles, ACCEPT, fmtSize, baseName, saveToDevice, shareFile, extOf, kindOf } from '../core/io.js';
 import { putBlob, upsertRecent, newId } from '../core/store.js';
@@ -397,7 +398,7 @@ export async function runTool(id, opts = {}) {
 
   function showResult(blob, name, kind, recentId) {
     result.innerHTML = '';
-    const c = h(`<div class="result-card"><div style="font-size:40px">✅</div><div style="font-weight:700;margin-top:6px;word-break:break-word">${esc(name)}</div><div style="color:var(--muted);font-size:13px;margin-top:4px">${fmtSize(blob.size)}</div><div class="row"></div></div>`);
+    const c = h(`<div class="result-card"><div class="rc-check">${checkSvg(58)}</div><div style="font-weight:700;margin-top:6px;word-break:break-word">${esc(name)}</div><div style="color:var(--muted);font-size:13px;margin-top:4px">${fmtSize(blob.size)}</div><div class="row"></div></div>`);
     const row = c.querySelector('.row');
     const btn = (label, ic, fn, kindCls = 'tonal') => { const b = h(`<button class="btn ${kindCls}">${icon(ic, 'sm')} ${label}</button>`); b.onclick = () => fn().catch(e => toast(e.message)); row.appendChild(b); };
     if (kind === 'pdf') btn('Open', 'eye', async () => window.__om.openEditor('pdf', { file: new File([blob], name, { type: 'application/pdf' }), name, id: recentId }), 'primary');

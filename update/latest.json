@@ -1,8 +1,8 @@
 {
-  "version": "2.9.0",
-  "dir": "v2.9.0",
-  "notes": "v2.9.0: Word Track changes \u2014 marked insertions/deletions, accept or reject, saved as real Word revisions",
-  "date": "2026-12-24T21:17:23.518Z",
+  "version": "2.10.0",
+  "dir": "v2.10.0",
+  "notes": "v2.10.0: New animations \u2014 files grow into the editor and shrink back, directional tab slides, animated delete/undo, \u2713 on save, count-up storage",
+  "date": "2026-12-24T22:42:34.871Z",
   "apk": {
     "version": "2.3.3",
     "url": "https://github.com/Marutiguram1991/office-suit/raw/main/apk/OfficeMate.apk"

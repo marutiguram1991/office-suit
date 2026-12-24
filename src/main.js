@@ -5,6 +5,7 @@ import { Capacitor } from '@capacitor/core';
 import { App } from '@capacitor/app';
 import { StatusBar, Style } from '@capacitor/status-bar';
 import { icon, h, esc, toast, sheet, confirm, prompt, closeTopOverlay, overlayStack, dialog, withLoading, form } from './core/ui.js';
+import { morphOpen, morphClose, rowOut, flash, countUp } from './core/motion.js';
 import { listRecent, removeRecent, patchRecent, getBlob, getSettings, setSetting, clearRecent, newId, upsertRecent, putBlob, trashRecent, restoreTrash, purgeTrash, emptyTrash, autoPurgeTrash, listTrash, trashDaysLeft } from './core/store.js';
 import { pickFiles, ACCEPT, kindOf, KIND_LABEL, fmtDate, fmtSize, saveToDevice, shareFile, readUri, extOf, baseName, isNative, FileInfo, writeToPath } from './core/io.js';
 import { TEMPLATES } from './templates.js';
@@ -77,7 +78,8 @@ async function loadEditor(kind) {
 /** Open an editor. opts: { file: File, id, name, template } */
 export async function openEditor(kind, opts = {}) {
   if (kind === 'unknown') { toast('This file type is not supported'); return; }
-  const mod = await withLoading('Opening…', () => loadEditor(kind));
+  const morphDone = morphOpen(kind);
+  let mod; try { mod = await withLoading('Opening…', () => loadEditor(kind)); } catch (e) { morphDone(); throw e; }
   const id = opts.id || newId();
   const name = opts.name || (opts.file ? opts.file.name : `${KIND_NAME[kind]} ${new Date().toLocaleDateString([], { day: 'numeric', month: 'short' })}`);
   app.innerHTML = '';
@@ -121,9 +123,12 @@ export async function openEditor(kind, opts = {}) {
     close: () => closeEditor(),
     openEditor,
   };
+  state.edInfo = { kind, ctx };
   try {
     state.editor = await mod.mount(container, ctx, opts);
+    morphDone();
   } catch (e) {
+    morphDone();
     console.error(e);
     toast('Could not open file: ' + (e.message || e));
     renderShell();
@@ -142,6 +147,7 @@ async function closeEditor() {
   ed?.destroy?.();
   state.editor = null;
   renderShell();
+  if (state.edInfo) { morphClose(state.edInfo.kind, state.edInfo.ctx.id); state.edInfo = null; }
 }
 
 export async function openFile(file) {
@@ -170,6 +176,8 @@ function renderShell() {
   app.appendChild(screen);
   const view = state.tab + '|' + (state.cloud || ''), tabChanged = view.split('|')[0] !== lastView.split('|')[0];
   const anim = view !== lastView ? 'enter' : (state.tab === 'home' && state.homeTab !== lastHomeTab ? 'list' : '');
+  const TAB_ORDER = ['home', 'files', 'apps', 'me'], fromI = TAB_ORDER.indexOf(lastView.split('|')[0]), toI = TAB_ORDER.indexOf(state.tab);
+  if (tabChanged && fromI >= 0 && toI >= 0 && fromI !== toI) screen.style.setProperty('--tab-dir', toI > fromI ? '1' : '-1');
   lastView = view; lastHomeTab = state.homeTab;
   if (anim === 'enter') { screen.classList.add('enter'); setTimeout(() => screen.classList.remove('enter'), 900); }
   document.body.classList.remove('scrolled', 'nav-min');
@@ -376,9 +384,10 @@ function renderHome(screen) {
   screen.querySelector('#bulkDel')?.addEventListener('click', async () => {
     if (!state.selected.size) return toast('Select files first');
     const ids = [...state.selected];
+    await Promise.all(ids.map(id => rowOut(document.querySelector(`.file-row[data-id="${CSS.escape(id)}"]`))));
     ids.forEach(id => trashRecent(id));
     state.selectMode = false; state.selected.clear(); renderShell();
-    toast(`${ids.length} file(s) moved to Recycle bin`, 5000, { label: 'Undo', run: () => { ids.forEach(id => restoreTrash(id)); renderShell(); } });
+    toast(`${ids.length} file(s) moved to Recycle bin`, 5000, { label: 'Undo', run: () => { ids.forEach(id => restoreTrash(id)); renderShell(); flash(ids); } });
   });
   screen.querySelector('#sortBtn').onclick = async () => {
     const r = await sheet('Sort by', [['recent', 'Newest first', 'clock'], ['name', 'Name (A–Z)', 'arrow-down-a-z'], ['size', 'Largest first', 'hard-drive']].map(([v, l, ic]) => ({ value: v, label: l + (state.sort === v ? '  ✓' : ''), icon: ic })));
@@ -462,7 +471,7 @@ function renderFileList(el, starredOnly = false) {
   list.forEach(f => {
     if (state.sort === 'recent') { const g = dayGroup(f.updated || f.opened); if (g !== lastGroup) { el.appendChild(h(`<div class="group-h">${g}</div>`)); lastGroup = g; } }
     const chk = state.selectMode && state.selected.has(f.id);
-    const row = h(`<div class="file-row ${chk ? 'bulk-row-on' : ''}">${state.selectMode ? `<span class="bulk-chk ${chk ? 'on' : ''}">${chk ? icon('check', 'sm') : ''}</span>` : ''}${ficon(f.kind)}<div class="meta"><div class="name">${esc(f.name)}</div>
+    const row = h(`<div class="file-row ${chk ? 'bulk-row-on' : ''}" data-id="${esc(f.id)}">${state.selectMode ? `<span class="bulk-chk ${chk ? 'on' : ''}">${chk ? icon('check', 'sm') : ''}</span>` : ''}${ficon(f.kind)}<div class="meta"><div class="name">${esc(f.name)}</div>
       <div class="sub">${fmtDate(f.updated || f.opened)} · ${fmtSize(f.size)}</div></div>
       ${state.selectMode ? '' : `<button class="icon-btn starb ${f.starred ? 'starred' : ''}">${icon('star', 'sm')}</button><button class="icon-btn more">${icon('ellipsis-vertical', 'sm')}</button>`}</div>`);
     row.onclick = (e) => {
@@ -517,7 +526,7 @@ function renderPhoneList(el) {
   let lastGroup = null;
   list.slice(0, phoneShown).forEach(f => {
     if (state.sort === 'recent') { const g = dayGroup(f.mtime); if (g !== lastGroup) { el.appendChild(h(`<div class="group-h">${g}</div>`)); lastGroup = g; } }
-    const row = h(`<div class="file-row">${ficon(f.kind)}<div class="meta"><div class="name">${esc(f.name)}</div>
+    const row = h(`<div class="file-row" data-id="${esc(f.id)}">${ficon(f.kind)}<div class="meta"><div class="name">${esc(f.name)}</div>
       <div class="sub">${esc(Phone.folderLabel(f.folder))} · ${fmtDate(f.mtime)} · ${fmtSize(f.size)}</div></div>
       <button class="icon-btn more">${icon('ellipsis-vertical', 'sm')}</button></div>`);
     row.onclick = (e) => { if (!e.target.closest('.icon-btn')) openPhoneFile(f); };
@@ -644,7 +653,12 @@ async function storageManager() {
     ${big.length ? `<div class="stor-h">Largest files</div><div class="stor-big">${big.map(f => `<button data-id="${f.id}">${ficon(f.kind)}<span>${esc(f.name)}</span><b>${fmtSize(f.size || 0)}</b></button>`).join('')}</div>` : ''}
   </div>`);
   const r = await dialog({ title: 'Storage manager', body, buttons: [bin.length ? { label: `Empty Recycle bin (${fmtSize(sum(bin))})`, value: 'empty' } : null, { label: 'Close', value: null, kind: 'primary' }].filter(Boolean),
-    onOpen: (el, fin) => el.querySelectorAll('.stor-big [data-id]').forEach(b => b.onclick = () => fin('f:' + b.dataset.id)) });
+    onOpen: (el, fin) => {
+      el.querySelectorAll('.stor-big [data-id]').forEach(b => b.onclick = () => fin('f:' + b.dataset.id));
+      countUp(el.querySelector('.stor-total b'), total, (v) => fmtSize(v));
+      el.querySelectorAll('.stor-bar i').forEach((seg, k) => seg.animate?.([{ transform: 'scaleX(0)', opacity: 0 }, { transform: 'none', opacity: 1 }], { duration: 650, delay: 120 + k * 70, easing: 'cubic-bezier(.2,0,0,1)', fill: 'backwards' }));
+      el.querySelectorAll('.stor-rows > div, .stor-big button').forEach((r, k) => r.animate?.([{ transform: 'translateY(8px)', opacity: 0 }, { transform: 'none', opacity: 1 }], { duration: 380, delay: 160 + k * 40, easing: 'cubic-bezier(.2,0,0,1)', fill: 'backwards' }));
+    } });
   if (r === 'empty') { if (await confirm('Empty Recycle bin?', `${bin.length} file(s) will be permanently deleted. This cannot be undone.`, 'Empty', true)) { await emptyTrash(); toast('Recycle bin emptied'); renderShell(); } }
   else if (r && r.startsWith('f:')) { const f = all.find(x => x.id === r.slice(2)); if (f) fileMenu(f); }
 }
@@ -661,8 +675,8 @@ function renderTrash(screen) {
     const left = trashDaysLeft(f);
     const row = h(`<div class="file-row trash-row">${ficon(f.kind)}<div class="meta"><div class="name">${esc(f.name)}</div><div class="sub">${fmtSize(f.size || 0)} · <b>${left ? `${left} day${left > 1 ? 's' : ''} left` : 'Deleting soon'}</b></div></div>
       <button class="icon-btn" data-a="restore" title="Restore">${icon('rotate-ccw', 'sm')}</button><button class="icon-btn" data-a="purge" title="Delete forever">${icon('x', 'sm')}</button></div>`);
-    row.querySelector('[data-a=restore]').onclick = () => { restoreTrash(f.id); toast(`Restored “${f.name}”`); renderShell(); };
-    row.querySelector('[data-a=purge]').onclick = async () => { if (await confirm('Delete forever?', `"${f.name}" will be permanently deleted. This cannot be undone.`, 'Delete', true)) { await purgeTrash(f.id); renderShell(); } };
+    row.querySelector('[data-a=restore]').onclick = async () => { await rowOut(row); restoreTrash(f.id); toast(`Restored “${f.name}”`); renderShell(); };
+    row.querySelector('[data-a=purge]').onclick = async () => { if (await confirm('Delete forever?', `"${f.name}" will be permanently deleted. This cannot be undone.`, 'Delete', true)) { await rowOut(row); await purgeTrash(f.id); renderShell(); } };
     el.appendChild(row);
   });
   screen.querySelector('#tEmpty').onclick = async () => { if (await confirm('Empty Recycle bin?', `${list.length} file(s) will be permanently deleted. This cannot be undone.`, 'Empty', true)) { await emptyTrash(); toast('Recycle bin emptied'); renderShell(); } };
@@ -695,8 +709,9 @@ async function fileMenu(f) {
       renderShell();
     } else if (r === 'star') { patchRecent(f.id, { starred: !f.starred }); renderShell(); }
     else if (r === 'del') {
+      await rowOut(document.querySelector(`.file-row[data-id="${CSS.escape(f.id)}"]`));
       trashRecent(f.id); renderShell();
-      toast('Moved to Recycle bin', 5000, { label: 'Undo', run: () => { restoreTrash(f.id); renderShell(); } });
+      toast('Moved to Recycle bin', 5000, { label: 'Undo', run: () => { restoreTrash(f.id); renderShell(); flash([f.id]); } });
     } else if (r === 'info') fileInfo(f);
   } catch (e) { toast('Failed: ' + e.message); }
 }
@@ -893,12 +908,12 @@ autoPurgeTrash().catch(() => {});
 
 /* ---------------- What's new (shown once after an update) ---------------- */
 const WHATS_NEW = {
-  version: '2.9.0',
+  version: '2.10.0',
   items: [
-    ['file-diff', 'Track changes in Word', 'Review → Track changes marks every edit: added text in blue, deleted text struck out in red.'],
-    ['git-compare', 'Accept or reject', 'Review → Changes lists every edit with who made it and when. Accept or reject one by one, or all at once.'],
-    ['file-text', 'Works with MS Word', 'Changes are saved as real Word revisions, and revisions from MS Word files open here too.'],
-    ['list-tree', 'PDF contents & bookmarks', 'Jump to chapters, bookmark pages, and continue reading where you stopped.'],
+    ['maximize-2', 'Files open with motion', 'A file grows from where you tapped it into the editor, and shrinks back into its place when you close it.'],
+    ['arrow-left-right', 'Smoother navigation', 'Tabs slide in the direction you move. Deleted files slide away, and Undo brings them back with a glow.'],
+    ['circle-check', 'Feel-good feedback', 'An animated ✓ when you save or finish a tool, and storage numbers count up.'],
+    ['file-diff', 'Track changes in Word', 'Review → Track changes marks every edit, then Accept or Reject.'],
   ],
 };
 (function whatsNew() {
