@@ -19,9 +19,10 @@ export const esc = (s) => String(s ?? '').replace(/[&<>"']/g, c => ({ '&': '&amp
 const root = () => document.getElementById('overlay-root');
 
 let toastTimer;
-export function toast(msg, ms = 2600) {
+export function toast(msg, ms = 2600, action = null) {
   document.querySelectorAll('.toast').forEach(t => t.remove());
-  const t = h(`<div class="toast">${esc(msg)}</div>`);
+  const t = h(`<div class="toast ${action ? 'has-act' : ''}"><span>${esc(msg)}</span>${action ? `<button class="toast-act">${esc(action.label)}</button>` : ''}</div>`);
+  if (action) { ms = Math.max(ms, 5000); t.querySelector('.toast-act').onclick = () => { t.remove(); clearTimeout(toastTimer); action.run(); }; }
   root().appendChild(t);
   clearTimeout(toastTimer); toastTimer = setTimeout(() => t.remove(), ms);
 }

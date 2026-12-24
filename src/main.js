@@ -5,7 +5,7 @@ import { Capacitor } from '@capacitor/core';
 import { App } from '@capacitor/app';
 import { StatusBar, Style } from '@capacitor/status-bar';
 import { icon, h, esc, toast, sheet, confirm, prompt, closeTopOverlay, overlayStack, dialog, withLoading, form } from './core/ui.js';
-import { listRecent, removeRecent, patchRecent, getBlob, getSettings, setSetting, clearRecent, newId, upsertRecent, putBlob } from './core/store.js';
+import { listRecent, removeRecent, patchRecent, getBlob, getSettings, setSetting, clearRecent, newId, upsertRecent, putBlob, trashRecent, restoreTrash, purgeTrash, emptyTrash, autoPurgeTrash, listTrash, trashDaysLeft } from './core/store.js';
 import { pickFiles, ACCEPT, kindOf, KIND_LABEL, fmtDate, fmtSize, saveToDevice, shareFile, readUri, extOf, baseName, isNative, FileInfo, writeToPath } from './core/io.js';
 import { TEMPLATES } from './templates.js';
 import { initUpdater, checkForUpdate, APP_VERSION, isPlayBuild } from './core/updater.js';
@@ -181,6 +181,7 @@ function renderShell() {
     if (Math.abs(t - lastTop) > 8) lastTop = t;
   }, { passive: true });
   if (state.tab === 'home') renderHome(screen);
+  else if (state.tab === 'files' && state.cloud === 'trash') renderTrash(screen);
   else if (state.tab === 'files' && state.cloud) renderCloud(screen, state.cloud);
   else if (state.tab === 'files') renderFiles(screen);
   else if (state.tab === 'apps') renderTools(screen);
@@ -374,10 +375,10 @@ function renderHome(screen) {
   });
   screen.querySelector('#bulkDel')?.addEventListener('click', async () => {
     if (!state.selected.size) return toast('Select files first');
-    if (await confirm('Delete selected files?', `${state.selected.size} file(s) will be removed from OfficeMate.`, 'Delete', true)) {
-      for (const id of state.selected) await removeRecent(id);
-      toast(`Deleted ${state.selected.size} file(s)`); state.selectMode = false; state.selected.clear(); renderShell();
-    }
+    const ids = [...state.selected];
+    ids.forEach(id => trashRecent(id));
+    state.selectMode = false; state.selected.clear(); renderShell();
+    toast(`${ids.length} file(s) moved to Recycle bin`, 5000, { label: 'Undo', run: () => { ids.forEach(id => restoreTrash(id)); renderShell(); } });
   });
   screen.querySelector('#sortBtn').onclick = async () => {
     const r = await sheet('Sort by', [['recent', 'Newest first', 'clock'], ['name', 'Name (A–Z)', 'arrow-down-a-z'], ['size', 'Largest first', 'hard-drive']].map(([v, l, ic]) => ({ value: v, label: l + (state.sort === v ? '  ✓' : ''), icon: ic })));
@@ -402,6 +403,7 @@ function renderFiles(screen) {
       <button class="list-item" id="phoneDocs">${icon('smartphone')}<div class="grow">On this phone<div class="sub">${phoneSub()}</div></div>${icon('chevron-right', 'sm')}</button>
       ${Object.entries(Cloud.PROVIDERS).map(([p, P]) => `<button class="list-item" data-cloud="${p}">${icon(p === 'google' ? 'sheet' : 'cloud')}<div class="grow">${P.name}<div class="sub">${Cloud.account(p) ? 'Connected' + (Cloud.account(p).email ? ' · ' + esc(Cloud.account(p).email) : '') + ' · syncs automatically' : 'Tap to connect and sync your sheets'}</div></div>${icon('chevron-right', 'sm')}</button>`).join('')}
       <button class="list-item" id="openPhone">${icon('folder-open')}<div class="grow">Pick a file…<div class="sub">Open a file with the Android file picker</div></div>${icon('chevron-right', 'sm')}</button>
+      <button class="list-item" id="trashBtn">${icon('trash-2')}<div class="grow">Recycle bin<div class="sub">${listTrash().length ? listTrash().length + ' file(s) · kept 30 days' : 'Empty'}</div></div>${icon('chevron-right', 'sm')}</button>
       <button class="list-item" id="starred">${icon('star')}<div class="grow">Starred<div class="sub">${all.filter(f => f.starred).length} files</div></div>${icon('chevron-right', 'sm')}</button>
       <div class="list-item">${icon('folder')}<div class="grow">Saved files<div class="sub">${isNative() ? 'Documents/OfficeMate' : 'Browser downloads'}</div></div></div>
     </div>
@@ -426,6 +428,7 @@ function renderFiles(screen) {
   screen.querySelectorAll('.cat').forEach(b => b.classList.toggle('on', b.dataset.k === state.filter));
   screen.querySelector('#clrF')?.addEventListener('click', () => { state.filter = 'all'; renderShell(); });
   screen.querySelector('#openPhone').onclick = async () => { const [f] = await pickFiles(ACCEPT.any); if (f) openFile(f); };
+  screen.querySelector('#trashBtn').onclick = () => { state.cloud = 'trash'; renderShell(); };
   screen.querySelector('#starred').onclick = () => { state.tab = 'home'; state.homeTab = 'star'; renderShell(); };
   screen.querySelectorAll('[data-cloud]').forEach(b => b.onclick = () => { state.cloud = b.dataset.cloud; renderShell(); });
   screen.querySelector('#phoneDocs').onclick = () => { state.tab = 'home'; state.homeTab = 'phone'; renderShell(); };
@@ -616,6 +619,32 @@ function renderCloud(screen, p) {
   load(Date.now() - (cloudCache[p]?.t || 0) > 60000);
 }
 
+function fileInfo(f) {
+  const typeName = { word: 'Word document', excel: 'Excel spreadsheet', ppt: 'PowerPoint presentation', pdf: 'PDF document', image: 'Photo' }[f.kind] || 'File';
+  const when = (t) => t ? new Date(t).toLocaleString([], { day: 'numeric', month: 'short', year: 'numeric', hour: '2-digit', minute: '2-digit' }) : '—';
+  const rows = [['Name', f.name], ['Type', `${typeName} (.${extOf(f.name)})`], ['Size', fmtSize(f.size || 0)], ['Modified', when(f.updated)], ['Last opened', when(f.opened)], ['Stored in', f.cloud ? 'Cloud + OfficeMate' : 'OfficeMate (on this phone)'], ['Starred', f.starred ? 'Yes' : 'No']];
+  dialog({ title: 'File info', body: `<div class="info-grid">${rows.map(([k, v]) => `<span>${k}</span><b>${esc(String(v))}</b>`).join('')}</div>`, buttons: [{ label: 'Close', value: null, kind: 'primary' }] });
+}
+
+/* ---------------- Recycle bin ---------------- */
+function renderTrash(screen) {
+  const list = listTrash();
+  screen.innerHTML = `<div class="appbar" style="padding-top:calc(var(--safe-top) + 8px)"><button class="icon-btn" id="tBack">${icon('chevron-left')}</button><div class="title" style="flex:1"><b>Recycle bin</b><small style="display:block;opacity:.65;font-weight:500">Files are deleted forever after 30 days</small></div>${list.length ? `<button class="icon-btn" id="tEmpty" title="Empty Recycle bin">${icon('trash-2')}</button>` : ''}</div>
+    <div class="file-list" id="tList"></div><div style="height:90px"></div>`;
+  screen.querySelector('#tBack').onclick = () => { state.cloud = null; renderShell(); };
+  const el = screen.querySelector('#tList');
+  if (!list.length) { el.innerHTML = `<div class="empty"><div class="empty-art">${icon('trash-2')}</div><b>Recycle bin is empty</b><div>Files you delete stay here for 30 days, so you can restore them.</div></div>`; return; }
+  list.forEach(f => {
+    const left = trashDaysLeft(f);
+    const row = h(`<div class="file-row trash-row">${ficon(f.kind)}<div class="meta"><div class="name">${esc(f.name)}</div><div class="sub">${fmtSize(f.size || 0)} · <b>${left ? `${left} day${left > 1 ? 's' : ''} left` : 'Deleting soon'}</b></div></div>
+      <button class="icon-btn" data-a="restore" title="Restore">${icon('rotate-ccw', 'sm')}</button><button class="icon-btn" data-a="purge" title="Delete forever">${icon('x', 'sm')}</button></div>`);
+    row.querySelector('[data-a=restore]').onclick = () => { restoreTrash(f.id); toast(`Restored “${f.name}”`); renderShell(); };
+    row.querySelector('[data-a=purge]').onclick = async () => { if (await confirm('Delete forever?', `"${f.name}" will be permanently deleted. This cannot be undone.`, 'Delete', true)) { await purgeTrash(f.id); renderShell(); } };
+    el.appendChild(row);
+  });
+  screen.querySelector('#tEmpty').onclick = async () => { if (await confirm('Empty Recycle bin?', `${list.length} file(s) will be permanently deleted. This cannot be undone.`, 'Empty', true)) { await emptyTrash(); toast('Recycle bin emptied'); renderShell(); } };
+}
+
 async function fileMenu(f) {
   const r = await sheet(f.name, [
     { icon: 'folder-open', label: 'Open', value: 'open' },
@@ -624,11 +653,12 @@ async function fileMenu(f) {
     { icon: 'pencil', label: 'Rename', value: 'rename' },
     { icon: 'copy', label: 'Make a copy', value: 'copy' },
     { icon: 'star', label: f.starred ? 'Remove star' : 'Star', value: 'star' },
+    { icon: 'info', label: 'File info', value: 'info' },
     '-',
-    { icon: 'trash-2', label: 'Remove from OfficeMate', value: 'del', danger: true },
+    { icon: 'trash-2', label: 'Move to Recycle bin', value: 'del', danger: true },
   ]);
   if (!r) return;
-  const blob = r !== 'open' && r !== 'rename' && r !== 'star' && r !== 'del' ? await getBlob(f.id) : null;
+  const blob = ['save', 'share', 'copy'].includes(r) ? await getBlob(f.id) : null;
   try {
     if (r === 'open') openRecent(f);
     else if (r === 'save') { const s = await saveToDevice(blob, f.name); toast(`Saved to ${s.where}/${s.name}`); }
@@ -642,8 +672,9 @@ async function fileMenu(f) {
       renderShell();
     } else if (r === 'star') { patchRecent(f.id, { starred: !f.starred }); renderShell(); }
     else if (r === 'del') {
-      if (await confirm('Remove file?', `"${f.name}" will be removed from OfficeMate. Copies you saved to your phone are not affected.`, 'Remove', true)) { await removeRecent(f.id); renderShell(); }
-    }
+      trashRecent(f.id); renderShell();
+      toast('Moved to Recycle bin', 5000, { label: 'Undo', run: () => { restoreTrash(f.id); renderShell(); } });
+    } else if (r === 'info') fileInfo(f);
   } catch (e) { toast('Failed: ' + e.message); }
 }
 
@@ -833,4 +864,25 @@ renderShell();
   if (sp) setTimeout(() => { sp.style.opacity = '0'; sp.style.transform = 'scale(1.06)'; sp.style.pointerEvents = 'none'; setTimeout(() => sp.remove(), 400); }, Math.max(0, 1500 - performance.now()));
 }
 initUpdater({ canRestart: () => !state.editor }).catch(e => console.warn('updater', e));
+autoPurgeTrash().catch(() => {});
+
+/* ---------------- What's new (shown once after an update) ---------------- */
+const WHATS_NEW = {
+  version: '2.4.0',
+  items: [
+    ['trash-2', 'Recycle bin', 'Deleted files are kept for 30 days. Restore them from Files → Recycle bin, or tap Undo right after deleting.'],
+    ['info', 'File info', 'See type, size and dates of any file from its ⋮ menu.'],
+    ['table', 'Excel text overflow', 'Long text now flows into empty cells next to it, just like Excel.'],
+    ['sparkles', 'Polish', 'Cleaner home screen layout and many small fixes.'],
+  ],
+};
+(function whatsNew() {
+  const seen = localStorage.getItem('om_seen_ver');
+  localStorage.setItem('om_seen_ver', APP_VERSION);
+  if (!seen || seen === APP_VERSION || APP_VERSION !== WHATS_NEW.version) return;
+  setTimeout(() => {
+    if (state.editor || document.querySelector('.scrim')) return;
+    dialog({ title: "What's new", body: `<div class="whatsnew"><span class="wn-badge">Version ${esc(APP_VERSION)}</span>${WHATS_NEW.items.map(([ic, t, d]) => `<div class="wn-item"><i>${icon(ic)}</i><div><b>${esc(t)}</b><span>${esc(d)}</span></div></div>`).join('')}</div>`, buttons: [{ label: 'Got it', value: true, kind: 'primary' }] });
+  }, 900);
+})();
 Phone.startAutoSync();

@@ -675,3 +675,5 @@ table.grid td span.rot-v { display: inline-block; writing-mode: vertical-rl; tex
 .doc-page pre { background: #F4F4F4; padding: 8px 10px; border-radius: 4px; white-space: pre-wrap; }
 .doc-page h4 { font-size: 12pt; color: #2F5496; margin: 8pt 0 4pt; }
 .doc-page.mobile { background-size: 100% auto; background-position: center 80px; }
+table.grid td.ovf-td { overflow: visible; text-overflow: clip; position: relative; }
+table.grid td.ovf-td .ovf { position: absolute; left: 5px; top: 0; bottom: 0; display: flex; align-items: center; white-space: nowrap; overflow: hidden; pointer-events: none; z-index: 1; }

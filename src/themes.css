@@ -587,3 +587,24 @@
 @media (prefers-reduced-motion: reduce) {
   .screen.enter, .sheet, .dialog, .scrim, .bulk-bar, .ui-glass body::before { animation: none !important; }
 }
+
+/* v2.4: keep Recent / Starred / On phone + select / sort / filter on one line */
+.ui-modern .home-tabs { gap: 4px; padding-left: 12px; padding-right: 12px; }
+.ui-modern .home-tabs button[data-ht] { padding: 8px 11px; }
+.ui-modern .sort-row { gap: 0; }
+.ui-modern .sort-row .filter-btn { width: 36px; height: 36px; }
+.toast.has-act { display: flex; align-items: center; gap: 14px; padding-right: 8px; }
+.toast-act { color: #A5B4FC; font-weight: 700; font-size: 14px; padding: 6px 10px; border-radius: 8px; background: none; border: 0; }
+.toast-act:active { background: rgba(255,255,255,.12); }
+.trash-row .sub b { color: #D93025; font-weight: 600; }
+.whatsnew ul { margin: 6px 0 0; padding-left: 18px; } .whatsnew li { margin: 6px 0; line-height: 1.4; }
+.whatsnew .wn-badge { display: inline-block; font-size: 12px; font-weight: 700; padding: 3px 10px; border-radius: 999px; background: color-mix(in srgb, var(--brand) 14%, transparent); color: var(--brand); margin-bottom: 8px; }
+.whatsnew .wn-item { display: flex; gap: 12px; align-items: flex-start; margin: 12px 0; }
+.whatsnew .wn-item i { flex: none; width: 36px; height: 36px; border-radius: 11px; display: grid; place-items: center; background: color-mix(in srgb, var(--brand) 12%, transparent); color: var(--brand); }
+.whatsnew .wn-item i svg { width: 18px; height: 18px; }
+.whatsnew .wn-item b { display: block; font-size: 14.5px; margin-bottom: 2px; }
+.whatsnew .wn-item span { font-size: 13px; color: var(--muted); line-height: 1.4; }
+.info-grid { display: grid; grid-template-columns: auto 1fr; gap: 10px 16px; font-size: 14px; }
+.info-grid span { color: var(--muted); }
+.info-grid b { font-weight: 600; word-break: break-word; }
+.toast.has-act span { white-space: nowrap; }

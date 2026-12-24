@@ -46,6 +46,33 @@ export async function removeRecent(id) {
   saveRecent(listRecent().filter(f => f.id !== id));
   try { await delBlob(id); } catch {}
 }
+/* ---------- Recycle bin: deleted files are kept 30 days ---------- */
+const TKEY = 'om_trash_v1', TRASH_DAYS = 30;
+export function listTrash() { try { return JSON.parse(localStorage.getItem(TKEY) || '[]'); } catch { return []; } }
+function saveTrash(list) { localStorage.setItem(TKEY, JSON.stringify(list)); }
+export function trashRecent(id) {
+  const f = getMeta(id); if (!f) return null;
+  saveRecent(listRecent().filter(x => x.id !== id));
+  saveTrash([{ ...f, deletedAt: Date.now() }, ...listTrash().filter(x => x.id !== id)]);
+  return f;
+}
+export function restoreTrash(id) {
+  const f = listTrash().find(x => x.id === id); if (!f) return null;
+  saveTrash(listTrash().filter(x => x.id !== id));
+  const { deletedAt, ...meta } = f;
+  saveRecent([meta, ...listRecent().filter(x => x.id !== id)]);
+  return meta;
+}
+export async function purgeTrash(id) {
+  saveTrash(listTrash().filter(x => x.id !== id));
+  try { await delBlob(id); } catch {}
+}
+export async function emptyTrash() { for (const f of listTrash()) await purgeTrash(f.id); }
+export async function autoPurgeTrash() {
+  const cut = Date.now() - TRASH_DAYS * 86400e3;
+  for (const f of listTrash()) if ((f.deletedAt || 0) < cut) await purgeTrash(f.id);
+}
+export const trashDaysLeft = (f) => Math.max(0, Math.ceil(((f.deletedAt || 0) + TRASH_DAYS * 86400e3 - Date.now()) / 86400e3));
 export async function clearRecent() {
   for (const f of listRecent()) { try { await delBlob(f.id); } catch {} }
   saveRecent([]);

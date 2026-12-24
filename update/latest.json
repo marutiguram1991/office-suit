@@ -1,8 +1,8 @@
 {
-  "version": "2.3.3",
-  "dir": "v2.3.3",
-  "notes": "v2.3.3: New app version (APK 2.3.3) with the latest OfficeMate built in: PowerPoint Pro, new PDF tools, backup, languages, better edge-to-edge screen fit; AI removed",
-  "date": "2026-12-24T00:35:07.873Z",
+  "version": "2.4.0",
+  "dir": "v2.4.0",
+  "notes": "v2.4.0: Recycle bin (restore deleted files for 30 days) with Undo, File info, Excel-style text overflow, What's new screen, cleaner home layout",
+  "date": "2026-12-24T00:59:00.089Z",
   "apk": {
     "version": "2.3.3",
     "url": "https://github.com/Marutiguram1991/office-suit/raw/main/apk/OfficeMate.apk"

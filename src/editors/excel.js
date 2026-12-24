@@ -465,6 +465,25 @@ export async function mount(container, ctx, opts) {
     if (cl?.n) td.classList.add('note');
     if (cl?.l) td.classList.add('link');
   }
+  // Excel-style overflow: long left-aligned text spills into empty cells on its right
+  function overflowText() {
+    const cols = Math.max(S.cols, MIN_COLS);
+    for (const td of table.querySelectorAll('td')) {
+      if (!td.textContent || td.classList.contains('hx')) continue;
+      const r = +td.dataset.r, c = +td.dataset.c, cl = S.cells[key(r, c)], st = cl?.s || {};
+      if (td.classList.contains('num') || td.classList.contains('err') || st.wrap || st.rot || (st.al && st.al !== 'left') || mergeAt(r, c) || td.colSpan > 1) continue;
+      if (td.scrollWidth <= td.clientWidth + 1) continue;
+      const need = td.scrollWidth; let w = td.clientWidth;
+      for (let cc = c + 1; cc < cols && w < need; cc++) {
+        if (S.hidC[cc]) continue;
+        if (display(r, cc).text !== '' || mergeAt(r, cc)) break;
+        w += colW(cc);
+      }
+      if (w <= td.clientWidth) continue;
+      const sp = document.createElement('span'); sp.className = 'ovf'; sp.textContent = td.textContent; sp.style.width = (w - 10) + 'px';
+      td.textContent = ''; td.appendChild(sp); td.classList.add('ovf-td');
+    }
+  }
   const BCSS = { thin: '1px solid', hair: '1px solid', dotted: '1px dotted', dashed: '1px dashed', mediumDashed: '2px dashed', medium: '2px solid', thick: '3px solid', double: '3px double' };
   const BRANK = { hair: 1, dotted: 1, dashed: 1, thin: 2, mediumDashed: 3, medium: 4, double: 5, thick: 6 };
   const strongest = (a, b, col) => { const x = (BRANK[a] || 0) >= (BRANK[b] || 0) ? a : b; return x ? `${BCSS[x]} ${col || '#000'}` : ''; };
@@ -478,6 +497,7 @@ export async function mount(container, ctx, opts) {
       if (r >= g.r1 && r <= g.r2 && c >= g.c1 && c <= g.c2 && (g.r1 !== g.r2 || g.c1 !== g.c2)) td.classList.add('insel');
       if (r === cur.r && c === cur.c) td.classList.add('cur');
     });
+    overflowText();
     applyFreeze();
     table.querySelectorAll('th[data-c]').forEach(th => th.classList.toggle('hsel', +th.dataset.c >= g.c1 && +th.dataset.c <= g.c2));
     table.querySelectorAll('th[data-r]').forEach(th => th.classList.toggle('hsel', +th.dataset.r >= g.r1 && +th.dataset.r <= g.r2));
