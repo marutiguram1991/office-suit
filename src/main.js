@@ -893,12 +893,12 @@ autoPurgeTrash().catch(() => {});
 
 /* ---------------- What's new (shown once after an update) ---------------- */
 const WHATS_NEW = {
-  version: '2.7.0',
+  version: '2.8.0',
   items: [
-    ['text-cursor', 'Select & copy PDF text', 'In a PDF tap Draw → Select, drag over the text, then Copy it — or Highlight, Underline or Strike it in one tap.'],
-    ['highlighter', 'Smart PDF highlight', 'Highlight, Underline and Strike snap neatly to whole words and lines.'],
-    ['scan', 'Auto page detection', 'The scanner finds the edges of the page by itself.'],
-    ['hard-drive', 'Storage manager', 'Me → Storage manager shows space used and your largest files.'],
+    ['list-tree', 'PDF contents', 'PDF ⋮ → Contents & bookmarks shows the chapters of the PDF. Tap one to jump there.'],
+    ['bookmark', 'Your own bookmarks', 'Bookmark any page with a name and come back to it in one tap.'],
+    ['book-open', 'Continue reading', 'PDFs open on the page where you stopped, with a Start over button.'],
+    ['text-cursor', 'Select & copy PDF text', 'Draw → Select, drag over text, then Copy or Highlight it.'],
   ],
 };
 (function whatsNew() {

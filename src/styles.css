@@ -701,3 +701,13 @@ table.grid td.ovf-nb { border-right-color: transparent; }
 .sel-bar button { display: flex; align-items: center; gap: 4px; padding: 8px 10px; border: 0; background: none; color: #fff; font-size: 13.5px; border-radius: 8px; }
 .sel-bar button:active { background: rgba(255,255,255,.12); }
 .sel-bar svg { width: 17px; height: 17px; }
+.pdf-toc { max-height: 60vh; overflow: auto; margin: 0 -6px; }
+.pdf-toc .toc-h { font-size: 12px; font-weight: 700; letter-spacing: .6px; text-transform: uppercase; color: var(--muted); margin: 10px 8px 4px; }
+.pdf-toc .toc-row { display: flex; align-items: center; }
+.pdf-toc .toc-go { display: flex; align-items: center; gap: 10px; width: 100%; padding: 10px 8px; background: none; border: 0; border-radius: 10px; color: var(--text); text-align: left; font-size: 14px; }
+.pdf-toc .toc-go:active { background: color-mix(in srgb, var(--brand) 10%, transparent); }
+.pdf-toc .toc-go span { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.pdf-toc .toc-go small { color: var(--muted); font-size: 12.5px; }
+.pdf-toc .toc-go.dis { opacity: .55; }
+.pdf-toc .toc-go svg { color: var(--brand); flex: none; }
+.pdf-toc .toc-empty { font-size: 13px; color: var(--muted); margin: 4px 8px 8px; }

@@ -1,8 +1,8 @@
 {
-  "version": "2.7.0",
-  "dir": "v2.7.0",
-  "notes": "v2.7.0: Select and copy text in PDFs, with one-tap Highlight / Underline / Strike on the selection",
-  "date": "2026-12-24T15:24:51.092Z",
+  "version": "2.8.0",
+  "dir": "v2.8.0",
+  "notes": "v2.8.0: PDF contents (outline), named bookmarks, and continue reading from the last page",
+  "date": "2026-12-24T17:49:50.559Z",
   "apk": {
     "version": "2.3.3",
     "url": "https://github.com/Marutiguram1991/office-suit/raw/main/apk/OfficeMate.apk"

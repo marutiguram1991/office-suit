@@ -32,6 +32,8 @@ export async function mount(container, ctx, opts) {
       { label: 'Organize pages (PDF tools)', icon: 'layers', run: async () => { const m = await import('../tools/pdftools.js'); m.runTool('reorder', { files: [new File([await buildPdf()], ctx.name, { type: 'application/pdf' })] }); } },
     ],
     extraMenu: [
+      { label: 'Contents & bookmarks', icon: 'list-tree', run: contents },
+      { label: 'Bookmark this page', icon: 'bookmark-plus', run: addMark },
       { label: 'Go to page', icon: 'hash', run: goToPage },
       { label: night ? 'Day mode' : 'Night mode', icon: 'moon', run: () => { night = !night; scroll.classList.toggle('night', night); } },
       { label: 'Page thumbnails', icon: 'layout-grid', run: thumbnails },
@@ -445,6 +447,7 @@ export async function mount(container, ctx, opts) {
   scroll.addEventListener('scroll', () => {
     const mid = scroll.scrollTop + scroll.clientHeight / 3; let n = 1;
     for (const p of pages) { if (p.div.offsetTop <= mid) n = +p.div.dataset.i + 1; else break; }
+    curPage = n; clearTimeout(saveT); saveT = setTimeout(() => saveState({ page: n }), 600);
     badge.textContent = `${n} / ${N}`; badge.style.opacity = 1; clearTimeout(badge._t); badge._t = setTimeout(() => { badge.style.opacity = 0.0; }, 1500);
   }, { passive: true });
 
@@ -481,6 +484,58 @@ export async function mount(container, ctx, opts) {
     scroll.scrollTop = pg.div.offsetTop + Math.min(ay, by) - scroll.clientHeight / 3;
   }
 
+  /* ---------- reading position, bookmarks, outline ---------- */
+  let curPage = 1, saveT = 0;
+  const SKEY = 'om_pdf_state_v1', fkey = (ctx.name || 'doc') + '|' + N;
+  const allState = () => { try { return JSON.parse(localStorage.getItem(SKEY)) || {}; } catch { return {}; } };
+  const myState = () => allState()[fkey] || { page: 1, marks: [] };
+  function saveState(patch) {
+    const all = allState(); all[fkey] = { ...myState(), ...patch, t: Date.now() };
+    const keys = Object.keys(all); if (keys.length > 150) keys.sort((a, b) => (all[a].t || 0) - (all[b].t || 0)).slice(0, keys.length - 150).forEach(k => delete all[k]);
+    try { localStorage.setItem(SKEY, JSON.stringify(all)); } catch {}
+  }
+  const jump = (i) => { i = Math.max(0, Math.min(N - 1, i)); scroll.scrollTop = pages[i].div.offsetTop - 8; };
+  async function addMark() {
+    const st = myState(), marks = st.marks || [];
+    if (marks.some(m => m.p === curPage)) return toast(`Page ${curPage} is already bookmarked`);
+    const label = await prompt('Bookmark this page', `Page ${curPage}`, { label: 'Name', okLabel: 'Save' });
+    if (label == null) return;
+    marks.push({ p: curPage, label: label.trim() || `Page ${curPage}` }); marks.sort((a, b) => a.p - b.p);
+    saveState({ marks }); toast(`Bookmarked page ${curPage}`);
+  }
+  async function outlineItems() {
+    const out = [];
+    const walk = async (items, depth) => {
+      for (const it of items || []) {
+        let pi = null;
+        try { const dest = typeof it.dest === 'string' ? await doc.getDestination(it.dest) : it.dest; if (dest && dest[0]) pi = typeof dest[0] === 'number' ? dest[0] : await doc.getPageIndex(dest[0]); } catch {}
+        out.push({ title: it.title || '(untitled)', depth, pi });
+        if (out.length < 400) await walk(it.items, depth + 1);
+      }
+    };
+    try { await walk(await doc.getOutline(), 0); } catch {}
+    return out;
+  }
+  async function contents() {
+    const ol = await outlineItems(), marks = myState().marks || [];
+    const body = h(`<div class="pdf-toc">
+      <div class="toc-h">Bookmarks</div>
+      ${marks.length ? marks.map((m, k) => `<div class="toc-row"><button class="toc-go" data-p="${m.p - 1}">${icon('bookmark', 'sm')}<span>${esc(m.label)}</span><small>p. ${m.p}</small></button><button class="icon-btn" data-del="${k}">${icon('x', 'sm')}</button></div>`).join('') : `<p class="toc-empty">No bookmarks yet.</p>`}
+      <button class="btn tonal block" data-add style="margin:6px 0 4px">${icon('bookmark-plus', 'sm')} Bookmark page ${curPage}</button>
+      <div class="toc-h">Contents</div>
+      ${ol.length ? ol.map(o => `<button class="toc-go${o.pi == null ? ' dis' : ''}" data-p="${o.pi ?? ''}" style="padding-left:${8 + Math.min(o.depth, 5) * 16}px"><span>${esc(o.title)}</span>${o.pi != null ? `<small>${o.pi + 1}</small>` : ''}</button>`).join('') : `<p class="toc-empty">This PDF has no table of contents.</p>`}
+    </div>`);
+    const r = await dialog({ title: 'Contents & bookmarks', body, buttons: [{ label: 'Close', value: null, kind: 'primary' }],
+      onOpen: (el, fin) => {
+        el.querySelectorAll('.toc-go').forEach(b => b.onclick = () => { if (b.dataset.p !== '') fin('p:' + b.dataset.p); });
+        el.querySelectorAll('[data-del]').forEach(b => b.onclick = () => fin('d:' + b.dataset.del));
+        el.querySelector('[data-add]').onclick = () => fin('add');
+      } });
+    if (!r) return;
+    if (r.startsWith('p:')) jump(+r.slice(2));
+    else if (r.startsWith('d:')) { const m = myState().marks || []; m.splice(+r.slice(2), 1); saveState({ marks: m }); toast('Bookmark removed'); contents(); }
+    else if (r === 'add') { await addMark(); contents(); }
+  }
   async function goToPage() {
     const n = await prompt('Go to page', '', { type: 'number', label: `1 – ${N}` });
     const i = Math.max(1, Math.min(N, +n || 1)) - 1; scroll.scrollTop = pages[i].div.offsetTop - 8;
@@ -580,6 +635,7 @@ export async function mount(container, ctx, opts) {
   const ro = new ResizeObserver(() => { const old = fitScale; computeFit(); if (Math.abs(old - fitScale) > 0.01) layout(); }); ro.observe(scroll);
   if (!opts.id) ctx.persist(opts.file, 'pdf');
   shell.setDirty(false); shell.status(`${N} page${N > 1 ? 's' : ''}`);
+  { const last = myState().page; if (last > 1 && last <= N && opts.mode !== 'sign') { requestAnimationFrame(() => jump(last - 1)); toast(`Continued from page ${last}`, 5000, { label: 'Start over', run: () => jump(0) }); } }
   if (opts.mode === 'sign') { shell.bar.querySelector('[data-a=draw]').click(); setTool('sign'); }
 
   return {
