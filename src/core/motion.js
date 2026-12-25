@@ -190,3 +190,44 @@ export function watchOverlays(rootEl, closeTop) {
     if (n.classList.contains('toast')) toastSwipe(n);
   }))).observe(rootEl, { childList: true });
 }
+
+/* ===================== v2.15 Clay: melt transition + karaoke words ===================== */
+let meltSvg = null;
+function ensureMelt() {
+  if (meltSvg) return;
+  meltSvg = document.createElementNS('http://www.w3.org/2000/svg', 'svg');
+  meltSvg.setAttribute('width', '0'); meltSvg.setAttribute('height', '0'); meltSvg.style.position = 'absolute';
+  meltSvg.innerHTML = ['a', 'b'].map((k, i) => `<filter id="om-melt-${k}" x="-15%" y="-15%" width="130%" height="130%" color-interpolation-filters="sRGB">
+    <feTurbulence type="fractalNoise" baseFrequency="0.011 0.016" numOctaves="2" seed="${7 + i * 5}" result="n"/>
+    <feDisplacementMap in="SourceGraphic" in2="n" scale="0" xChannelSelector="R" yChannelSelector="G"/></filter>`).join('');
+  document.body.appendChild(meltSvg);
+}
+const ease = (t) => 1 - Math.pow(1 - t, 3);
+/** The old screen melts into liquid blobs and blurs away; the new one firms up out of the blur. */
+export function meltTransition(update) {
+  if (!document.startViewTransition || reduced()) { update(); return; }
+  ensureMelt();
+  const da = meltSvg.querySelector('#om-melt-a feDisplacementMap'), db = meltSvg.querySelector('#om-melt-b feDisplacementMap');
+  const html = document.documentElement; html.classList.add('vt-melt');
+  const vt = document.startViewTransition(update);
+  vt.ready.then(() => {
+    const t0 = performance.now(), OUT = 300, IN = 520, GAP = 140;
+    const tick = (now) => {
+      const t = now - t0;
+      da.setAttribute('scale', (90 * ease(Math.min(1, t / OUT))).toFixed(1));
+      const u = Math.min(1, Math.max(0, (t - GAP) / IN)); db.setAttribute('scale', (80 * (1 - ease(u))).toFixed(1));
+      if (t < GAP + IN) requestAnimationFrame(tick);
+    };
+    requestAnimationFrame(tick);
+    html.animate({ opacity: [1, 0], filter: ['url(#om-melt-a) blur(0px)', 'url(#om-melt-a) blur(9px)'] }, { duration: OUT, easing: 'cubic-bezier(.4,0,1,1)', fill: 'both', pseudoElement: '::view-transition-old(root)' });
+    html.animate({ opacity: [0, 1], transform: ['scale(.965)', 'scale(1)'], filter: ['url(#om-melt-b) blur(12px)', 'url(#om-melt-b) blur(0px)'] }, { duration: IN, delay: GAP, easing: 'cubic-bezier(.2,.9,.3,1)', fill: 'both', pseudoElement: '::view-transition-new(root)' });
+  }).catch(() => {});
+  vt.finished.finally(() => html.classList.remove('vt-melt'));
+}
+
+/** Karaoke caption: words light up one by one with a yellow marker, like a reel subtitle. */
+export function karaoke(el, step = 260) {
+  if (!el || el.dataset.kara || reduced()) return; el.dataset.kara = '1';
+  const words = el.textContent.trim().split(/\s+/); if (!words.length) return;
+  el.innerHTML = words.map((w, i) => `<span class="kw${i === words.length - 1 ? ' last' : ''}" style="animation-delay:${180 + i * step}ms">${w.replace(/[&<>]/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;' }[c]))}</span>`).join(' ');
+}

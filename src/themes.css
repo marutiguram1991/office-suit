@@ -914,3 +914,107 @@
 /* snackbar swipe */
 .toast { touch-action: pan-y; }
 @media (prefers-reduced-motion: reduce) { .rv { opacity: 1; transform: none; } }
+
+/* ===================== v2.15 Clay style (soft 3D, sage background, melt motion) ===================== */
+.ui-clay { --clay-hi: rgba(255,255,255,.92); --clay-lo: rgba(84,104,78,.24); --clay-ink: #5B3FE0; --clay-mark: #FFD43B;
+  --clay-shadow: 9px 11px 24px var(--clay-lo), -7px -7px 18px var(--clay-hi), inset 1px 1px 0 rgba(255,255,255,.95), inset -3px -4px 8px rgba(110,130,100,.12);
+  --clay-press: 3px 4px 10px var(--clay-lo), -3px -3px 8px var(--clay-hi), inset 2px 3px 8px rgba(110,130,100,.18);
+  --clay-inset: inset 4px 5px 10px rgba(110,130,100,.20), inset -4px -4px 10px rgba(255,255,255,.9); }
+.ui-clay.dark { --clay-hi: rgba(255,255,255,.05); --clay-lo: rgba(0,0,0,.55); --clay-ink: #A898FF;
+  --clay-shadow: 9px 11px 24px var(--clay-lo), -6px -6px 16px var(--clay-hi), inset 1px 1px 0 rgba(255,255,255,.07), inset -3px -4px 8px rgba(0,0,0,.25);
+  --clay-press: 3px 4px 10px var(--clay-lo), inset 2px 3px 8px rgba(0,0,0,.35);
+  --clay-inset: inset 4px 5px 10px rgba(0,0,0,.45), inset -3px -3px 8px rgba(255,255,255,.04); }
+/* background: sage gradient with soft embossed bubbles */
+.ui-clay body { background-color: var(--bg);
+  background-image:
+    radial-gradient(circle at 8% 22%, rgba(255,255,255,.38) 0 70px, rgba(90,110,85,.07) 72px, transparent 92px),
+    radial-gradient(circle at 96% 48%, rgba(255,255,255,.32) 0 96px, rgba(90,110,85,.07) 98px, transparent 122px),
+    radial-gradient(circle at 18% 74%, rgba(255,255,255,.30) 0 110px, rgba(90,110,85,.06) 112px, transparent 138px),
+    radial-gradient(circle at 84% 92%, rgba(255,255,255,.34) 0 84px, rgba(90,110,85,.07) 86px, transparent 108px),
+    radial-gradient(circle at 60% 6%, rgba(255,255,255,.30) 0 60px, rgba(90,110,85,.06) 62px, transparent 80px),
+    linear-gradient(180deg, #E9EFE2 0%, #DFE8DA 60%, #D5E1D3 100%);
+  background-attachment: fixed; }
+.ui-clay.dark body { background-image:
+    radial-gradient(circle at 8% 22%, rgba(255,255,255,.035) 0 70px, rgba(0,0,0,.25) 72px, transparent 92px),
+    radial-gradient(circle at 96% 48%, rgba(255,255,255,.03) 0 96px, rgba(0,0,0,.22) 98px, transparent 122px),
+    radial-gradient(circle at 18% 74%, rgba(255,255,255,.03) 0 110px, rgba(0,0,0,.2) 112px, transparent 138px),
+    radial-gradient(circle at 84% 92%, rgba(255,255,255,.035) 0 84px, rgba(0,0,0,.22) 86px, transparent 108px),
+    linear-gradient(180deg, #1E241F 0%, #1A1F1B 100%); }
+.ui-clay :is(#app, .screen, .topbar) { background: transparent !important; }
+.ui-clay body.scrolled::after { background: color-mix(in srgb, var(--bg) 92%, transparent); }
+/* type: small dark line + heavy indigo headline */
+.ui-clay .tb-title { color: var(--clay-ink); font-weight: 800 !important; letter-spacing: -1px; }
+.ui-clay .tb-greet { color: var(--text) !important; font-weight: 700; opacity: 1; }
+.ui-clay .section-title { color: var(--text); font-weight: 800; letter-spacing: -.2px; }
+/* clay cards */
+.ui-clay :is(.list-group, .cat, .tools-grid, .apps-banner, .me-stats, .style-pick button, .file-row, .stat-grid > *, .empty, .dialog, .sheet) {
+  background: linear-gradient(145deg, color-mix(in srgb, var(--surface) 100%, #fff 18%), var(--surface)) !important;
+  box-shadow: var(--clay-shadow) !important; border: none !important; }
+.ui-clay.dark :is(.list-group, .cat, .tools-grid, .apps-banner, .me-stats, .style-pick button, .file-row, .empty, .dialog, .sheet) { background: linear-gradient(145deg, #2B322C, #232924) !important; }
+.ui-clay :is(.list-group, .tools-grid, .apps-banner, .me-stats, .empty) { border-radius: 30px !important; }
+.ui-clay .cat, .ui-clay .style-pick button { border-radius: 26px !important; }
+.ui-clay .list-group { overflow: visible; }
+.ui-clay .list-group .list-item { background: transparent !important; }
+.ui-clay .list-group .list-item + .list-item { border-top: 1px solid var(--border); }
+.ui-clay :is(.cat, .file-row, .style-pick button, .q-item):active { box-shadow: var(--clay-press) !important; transform: scale(.97); }
+.ui-clay .empty { padding: 26px 18px; margin: 8px 14px; }
+.ui-clay .apps-banner { color: var(--text) !important; }
+.ui-clay .apps-banner b { color: var(--clay-ink); }
+/* quick icons sit on a clay tile */
+.ui-clay .q-item i { box-shadow: 6px 8px 16px var(--clay-lo), -4px -4px 12px var(--clay-hi), inset 2px 2px 0 rgba(255,255,255,.35), inset -3px -4px 8px rgba(0,0,0,.15) !important; }
+.ui-clay .tool .ti { box-shadow: 4px 6px 12px var(--clay-lo), inset 2px 2px 0 rgba(255,255,255,.3), inset -2px -3px 6px rgba(0,0,0,.14); }
+/* pressed-in fields */
+.ui-clay .searchbar, .ui-clay .seg { background: var(--bg) !important; box-shadow: var(--clay-inset) !important; border: none !important; }
+.ui-clay .seg button.on { box-shadow: 3px 4px 10px var(--clay-lo), -2px -2px 6px var(--clay-hi); }
+/* buttons: glossy indigo pill like the reel's Run button */
+.ui-clay .btn.primary, .ui-clay .apps-banner .btn, .ui-clay .empty .btn { background: linear-gradient(180deg, #7A62FF, #5B3FE0) !important; color: #fff !important;
+  box-shadow: 0 10px 22px -6px rgba(91,63,224,.6), inset 0 1px 0 rgba(255,255,255,.35), inset 0 -3px 6px rgba(40,20,140,.35) !important; }
+.ui-clay .fab { background: linear-gradient(180deg, #7A62FF, #5B3FE0) !important; color: #fff !important; box-shadow: 0 14px 28px -8px rgba(91,63,224,.65), inset 0 1px 0 rgba(255,255,255,.35), inset 0 -4px 8px rgba(40,20,140,.35) !important; }
+.ui-clay .fab svg { color: #fff !important; }
+/* floating clay nav */
+.ui-clay .bottom-nav { background: linear-gradient(145deg, color-mix(in srgb, var(--surface) 100%, #fff 18%), var(--surface)) !important; box-shadow: var(--clay-shadow) !important; border: none !important; backdrop-filter: none !important; }
+.ui-clay.dark .bottom-nav { background: linear-gradient(145deg, #2B322C, #232924) !important; }
+.ui-clay .nav-ind::before { background: var(--bg) !important; box-shadow: var(--clay-inset); }
+.ui-clay .bottom-nav button.on svg, .ui-clay .bottom-nav button.on span { color: var(--clay-ink) !important; }
+/* green check badge on the selected style card */
+.ui-clay .style-pick button.on { outline: none !important; }
+.ui-clay .style-pick button.on::after { content: ''; position: absolute; top: -6px; right: -6px; width: 24px; height: 24px; border-radius: 50%;
+  background: #22C55E url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='white' stroke-width='3.4' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M5 12.5l4.5 4.5L19 7.5'/%3E%3C/svg%3E") center/15px no-repeat;
+  box-shadow: 0 3px 8px rgba(34,197,94,.45), inset 0 1px 0 rgba(255,255,255,.4); animation: clayCheck .5s cubic-bezier(.34,1.7,.5,1) .25s backwards; }
+.ui-clay .style-pick button { position: relative; overflow: visible; }
+@keyframes clayCheck { from { transform: scale(0) rotate(-40deg); } }
+/* items arrive: blurred liquid blob that firms up into a card */
+@keyframes clayIn { 0% { opacity: 0; filter: blur(10px); transform: scale(.9); border-radius: 46% 54% 42% 58% / 52% 40% 60% 48%; }
+  55% { opacity: 1; filter: blur(1.5px); border-radius: 34% 30% 38% 28% / 30% 38% 28% 36%; transform: scale(1.02); } 100% { filter: blur(0); transform: none; } }
+.ui-clay .screen.enter :is(.quick > *, .cat, .tool, .list-group, .file-row, .me-stats, .me-stats > div, .apps-banner, .tools-grid, .empty, .style-pick > *) { animation-name: clayIn !important; animation-duration: .7s !important; animation-timing-function: cubic-bezier(.2,.9,.3,1) !important; }
+.ui-clay .rv.rv-in { animation: clayIn .7s cubic-bezier(.2,.9,.3,1) both; transition: none; }
+/* karaoke caption words */
+.kw { color: color-mix(in srgb, var(--text) 30%, transparent); border-radius: 4px; padding: 0 2px; margin: 0 -2px;
+  background: linear-gradient(var(--clay-mark, #FFD43B), var(--clay-mark, #FFD43B)) left / 0% 100% no-repeat; animation: kWord .52s ease both; }
+.kw.last { animation-name: kWordLast; }
+@keyframes kWord { 0% { color: color-mix(in srgb, var(--text) 30%, transparent); background-size: 0% 100%; } 18% { color: #111; background-size: 100% 100%; } 72% { color: #111; background-size: 100% 100%; } 100% { color: var(--text); background-size: 100% 0%; background-position: left bottom; } }
+@keyframes kWordLast { 0% { color: color-mix(in srgb, var(--text) 30%, transparent); background-size: 0% 100%; } 30%, 100% { color: #111; background-size: 100% 100%; } }
+/* melt transition */
+.vt-melt::view-transition-old(root), .vt-melt::view-transition-new(root) { animation: none; mix-blend-mode: normal; }
+/* preview tile in the style picker */
+.pv.cly { background: linear-gradient(180deg, #E9EFE2, #D5E1D3); }
+.pv.cly i { position: absolute; left: 10px; width: calc(50% - 15px); height: 30px; top: 10px; background: #F4F6F0; border-radius: 9px; box-shadow: 3px 4px 8px rgba(84,104,78,.3), -2px -2px 5px #fff; }
+.pv.cly i:nth-child(2) { left: auto; right: 10px; }
+.pv.cly i:nth-child(3) { top: 48px; width: calc(100% - 20px); height: 18px; }
+.pv.cly b { position: absolute; right: 12px; bottom: 6px; width: 30px; height: 10px; border-radius: 6px; background: linear-gradient(#7A62FF, #5B3FE0); }
+.ui-clay .me-card { background: transparent !important; color: var(--text) !important; }
+.ui-clay .me-card .me-name { color: var(--clay-ink); font-weight: 800; }
+.ui-clay .me-card .me-sub { color: var(--muted); }
+.ui-clay .avatar.big { background: linear-gradient(180deg, #7A62FF, #5B3FE0) !important; color: #fff !important; box-shadow: 0 10px 22px -6px rgba(91,63,224,.55), inset 0 2px 0 rgba(255,255,255,.3) !important; }
+.ui-clay .tb-greet { display: block; font-size: 14px; letter-spacing: 0; margin-bottom: 1px; }
+.ui-clay .fab-menu button { background: linear-gradient(145deg, color-mix(in srgb, var(--surface) 100%, #fff 18%), var(--surface)) !important; color: var(--text) !important; box-shadow: var(--clay-shadow) !important; }
+.ui-clay .fab-menu button svg { color: var(--clay-ink) !important; }
+/* melt-out: cards lose their content and wobble into blank liquid blobs before the next screen arrives */
+@keyframes clayOut { 0% { filter: blur(0); } 100% { filter: blur(5px); transform: scale(.95) translateY(4px); border-radius: 44% 56% 40% 60% / 56% 42% 58% 44%; opacity: .55; } }
+@keyframes clayOutInner { to { opacity: 0; filter: blur(8px); } }
+.ui-clay .screen.melting :is(.quick > *, .cat, .list-group, .file-row, .me-stats, .apps-banner, .tools-grid, .empty, .style-pick > *, .searchbar, .home-tabs, .seg) { animation: clayOut .24s cubic-bezier(.5,0,.9,.5) forwards !important; }
+.ui-clay .screen.melting :is(.cat, .list-group, .file-row, .me-stats, .apps-banner, .tools-grid, .empty, .style-pick > *) > *,
+.ui-clay .screen.melting :is(.tb-title, .tb-greet, .section-title, .hint, .me-card) { animation: clayOutInner .2s ease-in forwards !important; }
+/* the new cards start as blank blobs too: their content fades in a beat later */
+@keyframes clayInner { from { opacity: 0; filter: blur(8px); } }
+.ui-clay .screen.enter :is(.cat, .list-group, .file-row, .me-stats, .apps-banner, .empty, .style-pick > *) > * { animation: clayInner .45s ease-out .22s backwards; }

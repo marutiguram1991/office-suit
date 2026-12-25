@@ -8,8 +8,8 @@ android {
         minSdkVersion rootProject.ext.minSdkVersion
         targetSdkVersion rootProject.ext.targetSdkVersion
         // CI (GitHub Actions) passes a growing number: Play needs a new versionCode for every upload
-        versionCode((System.getenv("OM_VERSION_CODE") ?: "33").toInteger())
-        versionName System.getenv("OM_VERSION_NAME") ?: "2.14.0"
+        versionCode((System.getenv("OM_VERSION_CODE") ?: "34").toInteger())
+        versionName System.getenv("OM_VERSION_NAME") ?: "2.15.0"
         testInstrumentationRunner "androidx.test.runner.AndroidJUnitRunner"
         aaptOptions {
              // Files and dirs to omit from the packaged assets dir, modified to accommodate modern web apps.

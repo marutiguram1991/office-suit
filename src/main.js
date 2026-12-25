@@ -6,7 +6,7 @@ import { App } from '@capacitor/app';
 import { StatusBar, Style } from '@capacitor/status-bar';
 import { icon, h, esc, toast, sheet, confirm, prompt, closeTopOverlay, overlayStack, dialog, withLoading, form } from './core/ui.js';
 import { SchemeTonalSpot, Hct, argbFromHex, hexFromArgb, MaterialDynamicColors as MDC } from '@material/material-color-utilities';
-import { morphOpen, morphClose, rowOut, flash, countUp, themeReveal, stretchOverscroll, scrollReveal, watchOverlays } from './core/motion.js';
+import { morphOpen, morphClose, rowOut, flash, countUp, themeReveal, stretchOverscroll, scrollReveal, watchOverlays, karaoke } from './core/motion.js';
 import { listRecent, removeRecent, patchRecent, getBlob, getSettings, setSetting, clearRecent, newId, upsertRecent, putBlob, trashRecent, restoreTrash, purgeTrash, emptyTrash, autoPurgeTrash, listTrash, trashDaysLeft } from './core/store.js';
 import { pickFiles, ACCEPT, kindOf, KIND_LABEL, fmtDate, fmtSize, saveToDevice, shareFile, readUri, extOf, baseName, isNative, FileInfo, writeToPath } from './core/io.js';
 import { TEMPLATES } from './templates.js';
@@ -41,14 +41,17 @@ export function schemeColors(seed, dark) {
 }
 export function applyTheme() {
   if (!localStorage.getItem('om_ui16')) { localStorage.setItem('om_ui16', '1'); setSetting('uiStyle', 'x'); } // v2.13: everyone gets the new Android 16 look once
+  if (!localStorage.getItem('om_clay')) { localStorage.setItem('om_clay', '1'); setSetting('uiStyle', 'clay'); } // v2.15: new Clay look once
   const t = getSettings().theme;
   const dark = t === 'dark' || (t === 'system' && matchMedia('(prefers-color-scheme: dark)').matches);
-  const us = getSettings().uiStyle, ui = us === 'glass' || us === 'material' || us === 'modern' ? us : 'x';
+  const us = getSettings().uiStyle, clay = us === 'clay', ui = us === 'glass' || us === 'material' || us === 'modern' ? us : 'x';
   const root = document.documentElement;
   root.classList.toggle('dark', dark);
-  root.classList.toggle('ui-glass', ui === 'glass'); root.classList.toggle('ui-material', ui === 'material' || ui === 'x'); root.classList.toggle('ui-modern', ui === 'modern'); root.classList.toggle('ui-x', ui === 'x');
+  root.classList.toggle('ui-glass', ui === 'glass'); root.classList.toggle('ui-material', ui === 'material' || ui === 'x'); root.classList.toggle('ui-modern', ui === 'modern'); root.classList.toggle('ui-x', ui === 'x'); root.classList.toggle('ui-clay', clay);
   let bar = ui === 'glass' ? (dark ? '#10121E' : '#E3E8FB') : ui === 'modern' ? (dark ? '#0B0C11' : '#F4F5F9') : (dark ? '#111318' : '#F7F6FD');
-  if (ui === 'x' || ui === 'material') { const v = schemeColors(getSettings().seed || SEEDS[0][0], dark); XVARS.forEach((k, i) => root.style.setProperty(k, v[i])); bar = v[10]; }
+  if (ui === 'x' || ui === 'material') { const v = schemeColors(clay ? '#5B3FE0' : (getSettings().seed || SEEDS[0][0]), dark); XVARS.forEach((k, i) => root.style.setProperty(k, v[i])); bar = v[10];
+    if (clay) { const C = dark ? ['#1B201C', '#262C27', '#2C332D', '#343C35', '#EEF1EA', '#A3AA9F', 'rgba(255,255,255,.07)'] : ['#E6EDE0', '#F4F6F0', '#EDF1E8', '#E3E9DD', '#15161A', '#6B7068', 'rgba(60,80,55,.10)'];
+      ['--bg', '--surface', '--surface-2', '--surface-3', '--text', '--muted', '--border'].forEach((k, i) => root.style.setProperty(k, C[i])); bar = C[0]; } }
   else XVARS.forEach(k => root.style.removeProperty(k));
   document.querySelector('meta[name=theme-color]')?.setAttribute('content', bar);
   if (isNative()) {
@@ -209,6 +212,7 @@ function renderShell() {
   else if (state.tab === 'apps') renderTools(screen);
   else if (state.tab === 'me') renderSettings(screen);
   stretchOverscroll(screen);
+  if (document.documentElement.classList.contains('ui-clay') && anim === 'enter') screen.querySelectorAll('.tb-greet, .apps-banner p, .empty p, .hint').forEach((e) => karaoke(e));
   requestAnimationFrame(() => scrollReveal(screen, '.tool, .cat, .list-group, .list-item, .file-row, .group-h, .style-pick > *, .color-pick, .me-stats'));
   screen.querySelectorAll('.me-stats b').forEach((b) => { const n = +b.textContent; if (n > 0 && anim === 'enter') { b.textContent = '0'; countUp(b, n, (v) => Math.round(v), 650); } });
   const nav = h(`<nav class="bottom-nav"><span class="nav-ind"></span>${NAV.map(([t, ic, l]) => `<button data-t="${t}">${icon(ic)}<span>${tr(t) || l}</span></button>`).join('')}</nav>`);
@@ -267,6 +271,10 @@ function niTo(c) { NI.tL = NI.tR = c; niKick(); }
 function goTab(t) {
   if (state.tab === t && !state.cloud) return;
   state.tab = t; state.cloud = null;
+  const clay = document.documentElement.classList.contains('ui-clay');
+  if (clay && !matchMedia('(prefers-reduced-motion: reduce)').matches) { // cards melt into soft blobs, then the new screen firms up
+    const sc = document.querySelector('.screen'); sc?.classList.add('melting'); clearTimeout(goTab.t); goTab.t = setTimeout(renderShell, 230); return;
+  }
   requestAnimationFrame(() => requestAnimationFrame(renderShell)); // let the pill start moving first
 }
 function bindNav(nav) {
@@ -874,12 +882,13 @@ function renderSettings(screen) {
     </div>
     <div class="section-title">App style</div>
     <div class="style-pick">
-      <button data-ui="x" class="${!['glass', 'material', 'modern'].includes(s.uiStyle) ? 'on' : ''}"><div class="pv x16"><i></i><i></i><i></i><b></b><em></em></div>Android 16<small>Material Expressive</small></button>
+      <button data-ui="clay" class="${s.uiStyle === 'clay' ? 'on' : ''}"><div class="pv cly"><i></i><i></i><i></i><b></b></div>Clay<small>Soft 3D &amp; melt motion</small></button>
+      <button data-ui="x" class="${!['glass', 'material', 'modern', 'clay'].includes(s.uiStyle) ? 'on' : ''}"><div class="pv x16"><i></i><i></i><i></i><b></b><em></em></div>Android 16<small>Material Expressive</small></button>
       <button data-ui="modern" class="${s.uiStyle === 'modern' ? 'on' : ''}"><div class="pv mdn"><i></i><i></i><i></i><b></b></div>Modern<small>Clean &amp; minimal</small></button>
       <button data-ui="material" class="${s.uiStyle === 'material' ? 'on' : ''}"><div class="pv mat"><i></i><i></i><i></i><b></b></div>Material You<small>Android style</small></button>
       <button data-ui="glass" class="${s.uiStyle === 'glass' ? 'on' : ''}"><div class="pv gls"><i></i><i></i><b></b></div>Liquid Glass<small>iOS glass</small></button>
     </div>
-    ${!['glass', 'modern'].includes(s.uiStyle) ? `<div class="section-title">Colours</div><div class="color-pick">${SEEDS.map(([c, l]) => { const v = schemeColors(c, document.documentElement.classList.contains('dark')); return `<button data-seed="${c}" aria-label="${l}" class="${(s.seed || SEEDS[0][0]) === c ? 'on' : ''}"><span style="--a:${v[0]};--b:${v[4]};--c:${v[6]}"></span></button>`; }).join('')}</div>` : ''}
+    ${!['glass', 'modern', 'clay'].includes(s.uiStyle) ? `<div class="section-title">Colours</div><div class="color-pick">${SEEDS.map(([c, l]) => { const v = schemeColors(c, document.documentElement.classList.contains('dark')); return `<button data-seed="${c}" aria-label="${l}" class="${(s.seed || SEEDS[0][0]) === c ? 'on' : ''}"><span style="--a:${v[0]};--b:${v[4]};--c:${v[6]}"></span></button>`; }).join('')}</div>` : ''}
     <div class="section-title">Editing</div>
     <div class="list-group">
       <button class="list-item" id="author">${icon('user')}<div class="grow">Author name<div class="sub">${esc(s.author || 'Not set')}</div></div></button>
@@ -1011,13 +1020,12 @@ autoPurgeTrash().catch(() => {});
 
 /* ---------------- What's new (shown once after an update) ---------------- */
 const WHATS_NEW = {
-  version: '2.14.0',
+  version: '2.15.0',
   items: [
-    ['sun-moon', 'Circular theme switch', 'Tap the sun/moon button: the new theme spreads out from it in a circle.'],
-    ['move-vertical', 'Stretchy scrolling', 'Lists stretch like Android when you pull past the top or bottom, and the big title shrinks smoothly as you scroll.'],
-    ['sparkles', 'Items glide in', 'Tools and settings rise into place as you scroll down to them; counters on the Me screen count up.'],
-    ['hand', 'Swipe to dismiss', 'Pull a bottom sheet down to close it, or swipe a message sideways to hide it.'],
-    ['waves', 'Fluid navigation bar', 'The tab pill stretches like liquid, follows your finger and flings to the next tab.'],
+    ['sparkles', 'New Clay look', 'Soft sage background with embossed bubbles, puffy 3D cards, pressed-in search bar and glossy purple buttons.'],
+    ['droplets', 'Melt transition', 'Switching tabs melts the cards into soft liquid blobs that firm up into the next screen.'],
+    ['highlighter', 'Karaoke captions', 'Greetings and hints light up word by word with a yellow marker.'],
+    ['palette', 'Your choice', 'Me → App style: switch back to Android 16, Modern, Material You or Liquid Glass any time.'],
   ],
 };
 (function whatsNew() {

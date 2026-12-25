@@ -1,8 +1,8 @@
 {
-  "version": "2.14.0",
-  "dir": "v2.14.0",
-  "notes": "v2.14.0: Circular theme switch, stretch overscroll, scroll-linked title, items glide in, swipe-to-dismiss sheets and snackbars",
-  "date": "2026-12-25T11:15:22.925Z",
+  "version": "2.15.0",
+  "dir": "v2.15.0",
+  "notes": "v2.15.0: New Clay look with melt transitions and karaoke captions",
+  "date": "2026-12-25T20:18:30.105Z",
   "apk": {
     "version": "2.12.1",
     "url": "https://github.com/Marutiguram1991/office-suit/raw/main/apk/OfficeMate.apk"
