@@ -1,8 +1,8 @@
 {
-  "version": "2.10.1",
-  "dir": "v2.10.1",
-  "notes": "v2.10.1: Updates can no longer get stuck on 'Already downloading' \u2014 timeouts, retries, faster parallel download, visible progress",
-  "date": "2026-12-25T02:32:08.725Z",
+  "version": "2.11.0",
+  "dir": "v2.11.0",
+  "notes": "v2.11.0: Everyday tools \u2014 QR code maker (UPI, WiFi, contact), QR/barcode scanner, passport photo sheets, photo collage, GST and EMI calculators",
+  "date": "2026-12-25T02:49:19.981Z",
   "apk": {
     "version": "2.3.3",
     "url": "https://github.com/Marutiguram1991/office-suit/raw/main/apk/OfficeMate.apk"

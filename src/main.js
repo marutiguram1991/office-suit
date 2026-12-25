@@ -329,6 +329,7 @@ async function editPhoto() {
 
 async function runToolById(id) {
   if (id === 'imgedit') return editPhoto();
+  if (['qr', 'qrscan', 'passport', 'collage', 'gst', 'emi'].includes(id)) return (await import('./tools/utils.js')).runUtil(id);
   const mod = await import('./tools/pdftools.js');
   if (id === 'scan') return mod.runTool('img2pdf', { camera: true });
   if (id === 'sign') { const [f] = await pickFiles(ACCEPT.pdf); if (f) openEditor('pdf', { file: f, name: f.name, mode: 'sign' }); return; }
@@ -744,8 +745,15 @@ export const TOOL_LIST = [
   ['flatten', 'Flatten PDF', 'layers', '#6366F1'],
   ['splitn', 'Split by N pages', 'scissors', '#EA580C'],
   ['unlock', 'Unlock PDF', 'lock-open', '#059669'],
+  ['qr', 'QR code maker', 'qr-code', '#0F766E'],
+  ['qrscan', 'Scan QR / Barcode', 'scan-qr-code', '#1D4ED8'],
+  ['passport', 'Passport photo', 'contact', '#BE185D'],
+  ['collage', 'Photo collage', 'layout-dashboard', '#7C3AED'],
+  ['gst', 'GST calculator', 'percent', '#B45309'],
+  ['emi', 'EMI calculator', 'landmark', '#047857'],
 ];
 const TOOL_GROUPS = [
+  ['Everyday tools', ['qr', 'qrscan', 'passport', 'collage', 'gst', 'emi']],
   ['Photos', ['imgedit', 'img2pdf', 'scan', 'pdf2img']],
   ['PDF editing', ['merge', 'split', 'splitn', 'rotate', 'delete', 'reorder', 'extract', 'sign', 'watermark', 'pagenum', 'crop', 'nup', 'flatten', 'unlock', 'meta']],
   ['Convert', ['pdf2word', 'pdf2txt', 'pdf2csv', 'office2pdf', 'compress', 'grayscale']],
@@ -909,13 +917,12 @@ autoPurgeTrash().catch(() => {});
 
 /* ---------------- What's new (shown once after an update) ---------------- */
 const WHATS_NEW = {
-  version: '2.10.1',
+  version: '2.11.0',
   items: [
-    ['download', 'Reliable updates', 'Updates download faster and can no longer get stuck on "Already downloading". Tap Check for updates to see the progress.'],
-    ['maximize-2', 'Files open with motion', 'A file grows from where you tapped it into the editor, and shrinks back into its place when you close it.'],
-    ['arrow-left-right', 'Smoother navigation', 'Tabs slide in the direction you move. Deleted files slide away, and Undo brings them back with a glow.'],
-    ['circle-check', 'Feel-good feedback', 'An animated ✓ when you save or finish a tool, and storage numbers count up.'],
-    ['file-diff', 'Track changes in Word', 'Review → Track changes marks every edit, then Accept or Reject.'],
+    ['qr-code', 'QR code maker', 'Apps → QR code maker: links, text, WiFi, contacts and UPI payment QR codes with your shop name.'],
+    ['scan-qr-code', 'Scan QR / Barcode', 'Read any QR code or barcode from a photo — open links, pay with UPI, see WiFi passwords.'],
+    ['contact', 'Passport photos', 'Make 8 passport photos on 4×6 paper (or 30 on A4), ready to print. PAN, stamp and US sizes too.'],
+    ['layout-dashboard', 'Collage, GST & EMI', 'Photo collage maker, GST calculator (CGST/SGST/IGST) and EMI calculator with the schedule in Excel.'],
   ],
 };
 (function whatsNew() {
