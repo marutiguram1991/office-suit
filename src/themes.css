@@ -709,3 +709,155 @@
 .mm-chips button.chip:active { transform: scale(.96); }
 .mm-steps { padding-left: 20px; line-height: 1.6; }
 .doc-page .mm-field { background: #E8F0FE; color: #1A56C4; border-radius: 4px; padding: 0 3px; font-weight: 600; white-space: nowrap; }
+
+/* =====================================================================
+   Android 16 · Material 3 Expressive (default). Root gets .ui-material + .ui-x.
+   Colours come from one seed colour (Me → Colours), like Android's dynamic colour.
+   ===================================================================== */
+:root {
+  --shape-circle: polygon(100.0% 50.0%,99.7% 55.2%,98.9% 60.4%,97.6% 65.5%,95.7% 70.3%,93.3% 75.0%,90.5% 79.4%,87.2% 83.5%,83.5% 87.2%,79.4% 90.5%,75.0% 93.3%,70.3% 95.7%,65.5% 97.6%,60.4% 98.9%,55.2% 99.7%,50.0% 100.0%,44.8% 99.7%,39.6% 98.9%,34.5% 97.6%,29.7% 95.7%,25.0% 93.3%,20.6% 90.5%,16.5% 87.2%,12.8% 83.5%,9.5% 79.4%,6.7% 75.0%,4.3% 70.3%,2.4% 65.5%,1.1% 60.4%,0.3% 55.2%,0.0% 50.0%,0.3% 44.8%,1.1% 39.6%,2.4% 34.5%,4.3% 29.7%,6.7% 25.0%,9.5% 20.6%,12.8% 16.5%,16.5% 12.8%,20.6% 9.5%,25.0% 6.7%,29.7% 4.3%,34.5% 2.4%,39.6% 1.1%,44.8% 0.3%,50.0% 0.0%,55.2% 0.3%,60.4% 1.1%,65.5% 2.4%,70.3% 4.3%,75.0% 6.7%,79.4% 9.5%,83.5% 12.8%,87.2% 16.5%,90.5% 20.6%,93.3% 25.0%,95.7% 29.7%,97.6% 34.5%,98.9% 39.6%,99.7% 44.8%);
+  --shape-cookie9: polygon(100.0% 50.0%,98.1% 55.1%,93.9% 59.3%,90.3% 63.1%,89.2% 67.5%,89.9% 73.0%,89.8% 78.9%,87.0% 83.3%,81.6% 85.1%,75.7% 85.4%,71.1% 86.5%,67.8% 90.0%,64.6% 95.0%,60.4% 98.7%,55.1% 99.0%,50.0% 96.1%,45.5% 92.7%,41.2% 91.4%,36.1% 92.7%,30.3% 94.2%,25.0% 93.3%,21.6% 89.1%,20.0% 83.3%,18.5% 78.3%,15.3% 75.2%,10.1% 73.0%,5.0% 70.0%,2.6% 65.4%,3.7% 59.8%,6.5% 54.6%,7.8% 50.0%,6.5% 45.4%,3.7% 40.2%,2.6% 34.6%,5.0% 30.0%,10.1% 27.0%,15.3% 24.8%,18.5% 21.7%,20.0% 16.7%,21.6% 10.9%,25.0% 6.7%,30.3% 5.8%,36.1% 7.3%,41.2% 8.6%,45.5% 7.3%,50.0% 3.9%,55.1% 1.0%,60.4% 1.3%,64.6% 5.0%,67.8% 10.0%,71.1% 13.5%,75.7% 14.6%,81.6% 14.9%,87.0% 16.7%,89.8% 21.1%,89.9% 27.0%,89.2% 32.5%,90.3% 36.9%,93.9% 40.7%,98.1% 44.9%);
+  --shape-cookie12: polygon(100.0% 50.0%,97.9% 55.0%,94.3% 59.4%,93.1% 64.0%,94.0% 69.6%,93.3% 75.0%,89.0% 78.3%,83.7% 80.3%,80.3% 83.7%,78.3% 89.0%,75.0% 93.3%,69.6% 94.0%,64.0% 93.1%,59.4% 94.3%,55.0% 97.9%,50.0% 100.0%,45.0% 97.9%,40.6% 94.3%,36.0% 93.1%,30.4% 94.0%,25.0% 93.3%,21.7% 89.0%,19.7% 83.7%,16.3% 80.3%,11.0% 78.3%,6.7% 75.0%,6.0% 69.6%,6.9% 64.0%,5.7% 59.4%,2.1% 55.0%,0.0% 50.0%,2.1% 45.0%,5.7% 40.6%,6.9% 36.0%,6.0% 30.4%,6.7% 25.0%,11.0% 21.7%,16.3% 19.7%,19.7% 16.3%,21.7% 11.0%,25.0% 6.7%,30.4% 6.0%,36.0% 6.9%,40.6% 5.7%,45.0% 2.1%,50.0% 0.0%,55.0% 2.1%,59.4% 5.7%,64.0% 6.9%,69.6% 6.0%,75.0% 6.7%,78.3% 11.0%,80.3% 16.3%,83.7% 19.7%,89.0% 21.7%,93.3% 25.0%,94.0% 30.4%,93.1% 36.0%,94.3% 40.6%,97.9% 45.0%);
+  --shape-sunny: polygon(100.0% 50.0%,98.1% 55.1%,93.6% 59.3%,89.0% 62.7%,86.7% 66.4%,86.9% 71.3%,87.7% 77.4%,86.8% 83.2%,83.2% 86.8%,77.4% 87.7%,71.3% 86.9%,66.4% 86.7%,62.7% 89.0%,59.3% 93.6%,55.1% 98.1%,50.0% 100.0%,44.9% 98.1%,40.7% 93.6%,37.3% 89.0%,33.6% 86.7%,28.7% 86.9%,22.6% 87.7%,16.8% 86.8%,13.2% 83.2%,12.3% 77.4%,13.1% 71.3%,13.3% 66.4%,11.0% 62.7%,6.4% 59.3%,1.9% 55.1%,0.0% 50.0%,1.9% 44.9%,6.4% 40.7%,11.0% 37.3%,13.3% 33.6%,13.1% 28.7%,12.3% 22.6%,13.2% 16.8%,16.8% 13.2%,22.6% 12.3%,28.7% 13.1%,33.6% 13.3%,37.3% 11.0%,40.7% 6.4%,44.9% 1.9%,50.0% 0.0%,55.1% 1.9%,59.3% 6.4%,62.7% 11.0%,66.4% 13.3%,71.3% 13.1%,77.4% 12.3%,83.2% 13.2%,86.8% 16.8%,87.7% 22.6%,86.9% 28.7%,86.7% 33.6%,89.0% 37.3%,93.6% 40.7%,98.1% 44.9%);
+  --shape-clover4: polygon(94.6% 94.6%,89.1% 98.3%,82.5% 100.0%,75.3% 99.7%,68.4% 98.1%,62.2% 95.7%,56.9% 93.5%,52.2% 92.2%,47.8% 92.2%,43.1% 93.5%,37.8% 95.7%,31.6% 98.1%,24.7% 99.7%,17.5% 100.0%,10.9% 98.3%,5.4% 94.6%,1.7% 89.1%,-0.0% 82.5%,0.3% 75.3%,1.9% 68.4%,4.3% 62.2%,6.5% 56.9%,7.8% 52.2%,7.8% 47.8%,6.5% 43.1%,4.3% 37.8%,1.9% 31.6%,0.3% 24.7%,0.0% 17.5%,1.7% 10.9%,5.4% 5.4%,10.9% 1.7%,17.5% 0.0%,24.7% 0.3%,31.6% 1.9%,37.8% 4.3%,43.1% 6.5%,47.8% 7.8%,52.2% 7.8%,56.9% 6.5%,62.2% 4.3%,68.4% 1.9%,75.3% 0.3%,82.5% 0.0%,89.1% 1.7%,94.6% 5.4%,98.3% 10.9%,100.0% 17.5%,99.7% 24.7%,98.1% 31.6%,95.7% 37.8%,93.5% 43.1%,92.2% 47.8%,92.2% 52.2%,93.5% 56.9%,95.7% 62.2%,98.1% 68.4%,99.7% 75.3%,100.0% 82.5%,98.3% 89.1%);
+  --shape-pentagon: polygon(50.0% 0.0%,54.9% 3.0%,59.4% 5.7%,63.5% 8.3%,67.4% 10.9%,71.1% 13.4%,74.7% 16.0%,78.3% 18.6%,81.8% 21.3%,85.4% 24.3%,89.2% 27.4%,93.2% 30.8%,97.6% 34.5%,96.2% 40.2%,95.0% 45.3%,93.8% 50.0%,92.6% 54.5%,91.3% 58.8%,90.0% 63.0%,88.6% 67.2%,87.1% 71.4%,85.4% 75.7%,83.6% 80.3%,81.6% 85.1%,79.4% 90.5%,73.6% 90.9%,68.4% 91.3%,63.5% 91.7%,58.9% 91.9%,54.4% 92.0%,50.0% 92.1%,45.6% 92.0%,41.1% 91.9%,36.5% 91.7%,31.6% 91.3%,26.4% 90.9%,20.6% 90.5%,18.4% 85.1%,16.4% 80.3%,14.6% 75.7%,12.9% 71.4%,11.4% 67.2%,10.0% 63.0%,8.7% 58.8%,7.4% 54.5%,6.2% 50.0%,5.0% 45.3%,3.8% 40.2%,2.4% 34.5%,6.8% 30.8%,10.8% 27.4%,14.6% 24.3%,18.2% 21.3%,21.7% 18.6%,25.3% 16.0%,28.9% 13.4%,32.6% 10.9%,36.5% 8.3%,40.6% 5.7%,45.1% 3.0%);
+  --shape-softburst: polygon(100.0% 50.0%,96.9% 54.9%,90.5% 58.6%,86.6% 61.9%,87.8% 66.8%,90.8% 73.6%,90.5% 79.4%,85.0% 81.5%,77.7% 80.7%,72.6% 81.1%,70.7% 85.8%,69.2% 93.0%,65.5% 97.6%,59.8% 96.1%,54.3% 91.1%,50.0% 88.5%,45.7% 91.1%,40.2% 96.1%,34.5% 97.6%,30.8% 93.0%,29.3% 85.8%,27.4% 81.1%,22.3% 80.7%,15.0% 81.5%,9.5% 79.4%,9.2% 73.6%,12.2% 66.8%,13.4% 61.9%,9.5% 58.6%,3.1% 54.9%,0.0% 50.0%,3.1% 45.1%,9.5% 41.4%,13.4% 38.1%,12.2% 33.2%,9.2% 26.4%,9.5% 20.6%,15.0% 18.5%,22.3% 19.3%,27.4% 18.9%,29.3% 14.2%,30.8% 7.0%,34.5% 2.4%,40.2% 3.9%,45.7% 8.9%,50.0% 11.5%,54.3% 8.9%,59.8% 3.9%,65.5% 2.4%,69.2% 7.0%,70.7% 14.2%,72.6% 18.9%,77.7% 19.3%,85.0% 18.5%,90.5% 20.6%,90.8% 26.4%,87.8% 33.2%,86.6% 38.1%,90.5% 41.4%,96.9% 45.1%);
+  --shape-gem: polygon(93.3% 75.0%,88.8% 78.2%,84.6% 81.2%,80.5% 83.9%,76.5% 86.5%,72.4% 88.9%,68.3% 91.2%,64.1% 93.4%,59.7% 95.6%,55.0% 97.8%,50.0% 100.0%,45.0% 97.8%,40.3% 95.6%,35.9% 93.4%,31.7% 91.2%,27.6% 88.9%,23.5% 86.5%,19.5% 83.9%,15.4% 81.2%,11.2% 78.2%,6.7% 75.0%,6.1% 69.5%,5.7% 64.4%,5.4% 59.5%,5.2% 54.7%,5.1% 50.0%,5.2% 45.3%,5.4% 40.5%,5.7% 35.6%,6.1% 30.5%,6.7% 25.0%,11.2% 21.8%,15.4% 18.8%,19.5% 16.1%,23.5% 13.5%,27.6% 11.1%,31.7% 8.8%,35.9% 6.6%,40.3% 4.4%,45.0% 2.2%,50.0% 0.0%,55.0% 2.2%,59.7% 4.4%,64.1% 6.6%,68.3% 8.8%,72.4% 11.1%,76.5% 13.5%,80.5% 16.1%,84.6% 18.8%,88.8% 21.8%,93.3% 25.0%,93.9% 30.5%,94.3% 35.6%,94.6% 40.5%,94.8% 45.3%,94.9% 50.0%,94.8% 54.7%,94.6% 59.5%,94.3% 64.4%,93.9% 69.5%);
+  /*pill*/ --shape-pill: polygon(100.0% 50.0%,99.7% 55.2%,98.9% 60.4%,97.6% 65.5%,95.7% 70.3%,93.3% 75.0%,90.5% 79.4%,87.2% 83.5%,83.5% 87.2%,79.4% 90.5%,75.0% 93.3%,70.3% 95.7%,65.5% 97.6%,60.4% 98.9%,55.2% 99.7%,50.0% 100.0%,44.8% 99.7%,39.6% 98.9%,34.5% 97.6%,29.7% 95.7%,25.0% 93.3%,20.6% 90.5%,16.5% 87.2%,12.8% 83.5%,9.5% 79.4%,6.7% 75.0%,4.3% 70.3%,2.4% 65.5%,1.1% 60.4%,0.3% 55.2%,0.0% 50.0%,0.3% 44.8%,1.1% 39.6%,2.4% 34.5%,4.3% 29.7%,6.7% 25.0%,9.5% 20.6%,12.8% 16.5%,16.5% 12.8%,20.6% 9.5%,25.0% 6.7%,29.7% 4.3%,34.5% 2.4%,39.6% 1.1%,44.8% 0.3%,50.0% 0.0%,55.2% 0.3%,60.4% 1.1%,65.5% 2.4%,70.3% 4.3%,75.0% 6.7%,79.4% 9.5%,83.5% 12.8%,87.2% 16.5%,90.5% 20.6%,93.3% 25.0%,95.7% 29.7%,97.6% 34.5%,98.9% 39.6%,99.7% 44.8%);
+}
+
+:root.ui-x { --x-spring: cubic-bezier(.34, 1.42, .5, 1); --x-fast: cubic-bezier(.3, 1.7, .45, 1); --x-ease: cubic-bezier(.2, 0, 0, 1); --radius: 28px; }
+.ui-x body { background: var(--bg); }
+/* big, bold headline top bar */
+.ui-x .topbar { padding: calc(var(--safe-top) + 14px) 16px 10px; background: var(--bg); transition: background .3s; }
+.ui-x body.scrolled .topbar { background: var(--x-scl); }
+.ui-x .tb-title { font-size: 30px !important; font-weight: 700; letter-spacing: -.8px; }
+.ui-x .avatar { border-radius: 14px; clip-path: var(--shape-cookie9); width: 38px; height: 38px; background: var(--md-tc); color: var(--md-on-tc); }
+.ui-x .topbar .searchbar { height: 58px; border-radius: 29px; background: var(--surface-2); padding: 0 20px; }
+.ui-x .topbar .icon-btn { background: var(--surface-2); border-radius: 50%; transition: border-radius .35s var(--x-spring); }
+.ui-x .topbar .icon-btn:active { border-radius: 14px; }
+/* expressive shapes for the quick actions — they morph to a circle when pressed */
+.ui-x .q-item i { width: 62px; height: 62px; border-radius: 0 !important; clip-path: var(--shape-cookie9); transition: clip-path .55s var(--x-spring), transform .35s var(--x-fast); }
+.ui-x .q-item:nth-child(8n+2) i { clip-path: var(--shape-clover4); }
+.ui-x .q-item:nth-child(8n+3) i { clip-path: var(--shape-sunny); }
+.ui-x .q-item:nth-child(8n+4) i { clip-path: var(--shape-pentagon); }
+.ui-x .q-item:nth-child(8n+5) i { clip-path: var(--shape-softburst); }
+.ui-x .q-item:nth-child(8n+6) i { clip-path: var(--shape-gem); }
+.ui-x .q-item:nth-child(8n+7) i { clip-path: var(--shape-cookie12); }
+.ui-x .q-item:nth-child(8n) i { clip-path: var(--shape-circle); }
+.ui-x .q-item:active i { clip-path: var(--shape-circle) !important; transform: scale(.9) rotate(-8deg) !important; }
+.ui-x .q-item span, .ui-x .q-item { font-weight: 600; }
+/* chips */
+.ui-x .home-tabs button[data-ht] { border-radius: 10px; transition: border-radius .4s var(--x-spring), background .2s; }
+.ui-x .home-tabs button[data-ht].on { background: var(--md-primary); color: var(--md-on-primary); border-radius: 20px; }
+/* connected, rounded lists */
+.ui-x .file-row { border-radius: 8px; margin-bottom: 3px; background: var(--surface); }
+.ui-x .group-h + .file-row, .ui-x .file-list > .file-row:first-child { border-top-left-radius: 28px; border-top-right-radius: 28px; }
+.ui-x .file-row:has(+ .group-h), .ui-x .file-row:last-child { border-bottom-left-radius: 28px; border-bottom-right-radius: 28px; }
+.ui-x .list-item { border-radius: 8px; padding: 14px 16px; gap: 14px; }
+.ui-x .list-group > .list-item:first-child { border-radius: 28px 28px 8px 8px; }
+.ui-x .list-group > .list-item:last-child { border-radius: 8px 8px 28px 28px; }
+.ui-x .list-group > .list-item:only-child { border-radius: 28px; }
+/* Android 16 settings: each icon sits in a coloured circle */
+.ui-x .list-item > svg:first-child { width: 40px; height: 40px; padding: 9px; border-radius: 50%; flex: none; background: var(--md-pc); color: var(--md-on-pc); box-sizing: border-box; }
+.ui-x .list-group > .list-item:nth-child(3n+2) > svg:first-child { background: var(--md-sc); color: var(--md-on-sc); }
+.ui-x .list-group > .list-item:nth-child(3n) > svg:first-child { background: var(--md-tc); color: var(--md-on-tc); }
+.ui-x .section-title { font-size: 14.5px; font-weight: 700; color: var(--md-primary); padding-top: 18px; }
+.ui-x .cat { border-radius: 28px; }
+.ui-x .tools-grid { border-radius: 32px; }
+.ui-x .tool .ti { clip-path: var(--shape-cookie12); border-radius: 0; transition: clip-path .5s var(--x-spring), transform .3s var(--x-fast); }
+.ui-x .tool:nth-child(3n+2) .ti { clip-path: var(--shape-sunny); }
+.ui-x .tool:nth-child(3n) .ti { clip-path: var(--shape-cookie9); }
+.ui-x .tool:active .ti { clip-path: var(--shape-circle); transform: scale(.9); }
+.ui-x .apps-banner { border-radius: 32px; }
+.ui-x .me-card { border-radius: 0 0 40px 40px; }
+.ui-x .avatar.big { clip-path: var(--shape-cookie9); border-radius: 0; width: 76px; height: 76px; font-size: 30px; }
+/* connected button groups (Theme / Language) */
+.ui-x .seg { background: transparent; padding: 0; gap: 3px; border-radius: 0; }
+.ui-x .seg button { background: var(--surface-2); color: var(--text); border-radius: 8px; padding: 9px 13px; box-shadow: none; transition: border-radius .45s var(--x-spring), background .25s, color .25s; }
+.ui-x .seg button:first-child { border-radius: 20px 8px 8px 20px; }
+.ui-x .seg button:last-child { border-radius: 8px 20px 20px 8px; }
+.ui-x .seg button.on { background: var(--md-primary); color: var(--md-on-primary); border-radius: 20px; box-shadow: none; }
+.ui-x .seg button:active { border-radius: 6px; }
+/* buttons: pill → squarer when pressed */
+.ui-x .btn { border-radius: 28px; padding: 12px 22px; font-weight: 650; transition: border-radius .4s var(--x-spring), transform .25s var(--x-fast), background .2s; }
+.ui-x .btn:active { border-radius: 14px; transform: scale(.97); }
+/* switch with a check in the thumb */
+.ui-x .switch { position: relative; }
+.ui-x .switch::before { content: ''; position: absolute; z-index: 2; left: 26px; top: 6px; width: 16px; height: 16px; background: var(--md-on-pc); opacity: 0; transform: scale(.4) rotate(-45deg); transition: opacity .2s, transform .4s var(--x-spring);
+  -webkit-mask: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='black' stroke-width='3.2' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M5 12.5l4.5 4.5L19 7.5'/%3E%3C/svg%3E") center / contain no-repeat;
+          mask: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='black' stroke-width='3.2' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M5 12.5l4.5 4.5L19 7.5'/%3E%3C/svg%3E") center / contain no-repeat; }
+.ui-x .switch.on::before { opacity: 1; transform: none; }
+.ui-x .switch.on::after { background: var(--md-on-primary); }
+/* floating navigation bar */
+.ui-x .bottom-nav { position: fixed; left: 50%; transform: translateX(-50%); width: min(calc(100% - 32px), 440px); bottom: calc(14px + var(--safe-bottom)); border-radius: 36px; padding: 6px; z-index: 20; background: var(--surface-3);
+  box-shadow: 0 8px 24px -8px rgba(0,0,0,.28), 0 2px 6px -2px rgba(0,0,0,.12); touch-action: none; transition: width .55s var(--x-spring), bottom .4s var(--x-ease), padding .4s var(--x-ease); }
+.ui-x .bottom-nav button { padding: 8px 0 7px; font-size: 12px; font-weight: 650; gap: 4px; border-radius: 30px; }
+.ui-x .bottom-nav button.on { color: var(--text); }
+.ui-x .bottom-nav button span { transition: opacity .25s, max-height .4s var(--x-ease); max-height: 16px; overflow: hidden; }
+.ui-x .nav-ind { top: 10px; left: 6px; width: calc((100% - 12px) / 4); transition: top .4s var(--x-ease); }
+.ui-x .nav-ind::before { width: 60px; height: 32px; background: var(--md-sc); border-radius: 16px; transition: transform .45s var(--x-spring), width .45s var(--x-spring); }
+.ui-x .bottom-nav.pressing .nav-ind::before { transform: scale(1.12); }
+.ui-x .bottom-nav.dragging .nav-ind { transition: none; }
+.ui-x body.nav-min .bottom-nav { width: min(calc(100% - 140px), 270px); padding: 5px; }
+.ui-x body.nav-min .bottom-nav button { padding: 11px 0; }
+.ui-x body.nav-min .bottom-nav button span { opacity: 0; max-height: 0; }
+.ui-x body.nav-min .nav-ind { top: 9px; left: 5px; width: calc((100% - 10px) / 4); }
+.ui-x body.nav-min .nav-ind::before { width: 52px; }
+.ui-x .screen { padding-bottom: 104px; }
+/* big expressive FAB + FAB menu */
+.ui-x .fab { width: 72px; height: 72px; border-radius: 22px; right: 18px; bottom: calc(104px + var(--safe-bottom)); background: var(--md-pc); color: var(--md-on-pc); z-index: 21;
+  box-shadow: 0 6px 16px -4px rgba(0,0,0,.25), 0 2px 5px rgba(0,0,0,.12); transition: border-radius .45s var(--x-spring), transform .45s var(--x-spring), background .3s, color .3s, bottom .4s var(--x-ease); }
+.ui-x .fab svg { width: 30px; height: 30px; transition: transform .45s var(--x-spring); }
+.ui-x .fab:active { transform: scale(.92); border-radius: 36px; }
+.ui-x body.nav-min .fab { bottom: calc(96px + var(--safe-bottom)); }
+.ui-x .fab.open { border-radius: 50%; background: var(--md-primary); color: var(--md-on-primary); transform: scale(.86); z-index: 62; }
+.ui-x .fab.open svg { transform: rotate(135deg); }
+.fab-scrim { position: fixed; inset: 0; z-index: 60; background: color-mix(in srgb, var(--bg) 78%, transparent); animation: omFade .25s both; }
+.fab-scrim.out { animation: omFade .2s reverse both; }
+.fab-menu { position: fixed; right: 18px; bottom: calc(186px + var(--safe-bottom)); z-index: 61; display: flex; flex-direction: column; align-items: flex-end; gap: 6px; }
+.fab-menu button { display: flex; align-items: center; gap: 12px; height: 56px; padding: 0 24px 0 18px; border-radius: 28px; background: var(--md-primary); color: var(--md-on-primary); font-size: 16px; font-weight: 650; border: 0;
+  box-shadow: 0 4px 12px -4px rgba(0,0,0,.3); transform-origin: right center; animation: omFabItem .5s var(--x-spring) both; animation-delay: calc(var(--i) * 32ms); transition: border-radius .35s var(--x-spring); }
+.fab-menu button:active { border-radius: 14px; }
+.fab-menu button svg { width: 22px; height: 22px; }
+.fab-menu.out button { animation: omFabOut .2s var(--x-ease) both; animation-delay: calc((5 - var(--i)) * 18ms); }
+@keyframes omFabItem { from { opacity: 0; transform: translateY(30px) scale(.5); } }
+@keyframes omFabOut { to { opacity: 0; transform: translateY(16px) scale(.7); } }
+@keyframes omFade { from { opacity: 0; } }
+/* morphing-shape loading indicator */
+.ui-x .loading .box { border-radius: 28px; background: var(--surface-2); padding: 18px 24px 18px 18px; }
+.ui-x .spinner { width: 40px; height: 40px; border: 0; border-radius: 0; background: var(--md-primary); clip-path: var(--shape-softburst); animation: omShapes 3.2s infinite; }
+@keyframes omShapes {
+  0% { clip-path: var(--shape-softburst); transform: rotate(0); animation-timing-function: cubic-bezier(.5, 0, .2, 1.4); }
+  20% { clip-path: var(--shape-cookie9); transform: rotate(150deg); animation-timing-function: cubic-bezier(.5, 0, .2, 1.4); }
+  40% { clip-path: var(--shape-pentagon); transform: rotate(300deg); animation-timing-function: cubic-bezier(.5, 0, .2, 1.4); }
+  60% { clip-path: var(--shape-clover4); transform: rotate(450deg); animation-timing-function: cubic-bezier(.5, 0, .2, 1.4); }
+  80% { clip-path: var(--shape-sunny); transform: rotate(600deg); animation-timing-function: cubic-bezier(.5, 0, .2, 1.4); }
+  100% { clip-path: var(--shape-softburst); transform: rotate(720deg); }
+}
+/* dialogs, sheets, snackbars */
+.ui-x .dialog { border-radius: 28px; background: var(--surface-2); }
+.ui-x .dialog h3 { font-size: 24px; font-weight: 600; letter-spacing: -.3px; }
+.ui-x .sheet { border-radius: 32px 32px 0 0; background: var(--x-scl); }
+.ui-x .sheet-item { border-radius: 18px; }
+.ui-x .toast { background: var(--x-inv); color: var(--x-on-inv); border-radius: 16px; box-shadow: 0 6px 18px -6px rgba(0,0,0,.35); bottom: calc(104px + var(--safe-bottom)); }
+.ui-x .toast .toast-act { color: var(--x-inv-primary); }
+.ui-x .field input, .ui-x .field select, .ui-x .field textarea { border-radius: 16px; background: var(--surface-2); }
+/* style + colour pickers */
+.style-pick:has(> :nth-child(4)) { grid-template-columns: 1fr 1fr; }
+.style-pick:has(> :nth-child(4)) .pv { height: 84px; }
+.pv.x16 { background: #EEF0FF; }
+.pv.x16 i { position: absolute; left: 10px; right: 10px; height: 16px; background: #fff; border-radius: 4px; }
+.pv.x16 i:nth-child(1) { top: 10px; height: 20px; border-radius: 10px; background: #DCE1FF; }
+.pv.x16 i:nth-child(2) { top: 36px; border-radius: 12px 12px 4px 4px; }
+.pv.x16 i:nth-child(3) { top: 54px; border-radius: 4px 4px 12px 12px; }
+.pv.x16 b { position: absolute; left: 22px; right: 22px; bottom: 5px; height: 14px; border-radius: 8px; background: #fff; box-shadow: 0 2px 6px rgba(0,0,0,.15); }
+.pv.x16 em { position: absolute; right: 12px; bottom: 24px; width: 22px; height: 22px; background: #3B5BDB; clip-path: var(--shape-cookie9); }
+.color-pick { display: flex; flex-wrap: wrap; gap: 10px; padding: 4px 16px 8px; }
+.color-pick button { width: 52px; height: 52px; border-radius: 50%; padding: 5px; border: 0; background: var(--surface); transition: transform .35s var(--x-spring, ease), border-radius .35s; }
+.color-pick button span { display: block; width: 100%; height: 100%; border-radius: 50%; background: conic-gradient(from 90deg, var(--c) 0 25%, var(--b) 0 50%, var(--a) 0); position: relative; }
+.color-pick button.on { border-radius: 16px; box-shadow: 0 0 0 2px var(--md-primary, var(--brand)); }
+.color-pick button.on span::after { content: ''; position: absolute; inset: 30%; border-radius: 50%; background: #fff; -webkit-mask: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='black' stroke-width='3.4' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M5 12.5l4.5 4.5L19 7.5'/%3E%3C/svg%3E") center / contain no-repeat; mask: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='black' stroke-width='3.4' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M5 12.5l4.5 4.5L19 7.5'/%3E%3C/svg%3E") center / contain no-repeat; }
+.color-pick button:active { transform: scale(.9); }
+@media (prefers-reduced-motion: reduce) { .ui-x .spinner { animation-duration: 8s; } .fab-menu button { animation: none; } }
+:root.ui-x, .ui-x body { overflow-x: clip; max-width: 100vw; }

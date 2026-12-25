@@ -5,6 +5,7 @@ import { Capacitor } from '@capacitor/core';
 import { App } from '@capacitor/app';
 import { StatusBar, Style } from '@capacitor/status-bar';
 import { icon, h, esc, toast, sheet, confirm, prompt, closeTopOverlay, overlayStack, dialog, withLoading, form } from './core/ui.js';
+import { SchemeTonalSpot, Hct, argbFromHex, hexFromArgb, MaterialDynamicColors as MDC } from '@material/material-color-utilities';
 import { morphOpen, morphClose, rowOut, flash, countUp } from './core/motion.js';
 import { listRecent, removeRecent, patchRecent, getBlob, getSettings, setSetting, clearRecent, newId, upsertRecent, putBlob, trashRecent, restoreTrash, purgeTrash, emptyTrash, autoPurgeTrash, listTrash, trashDaysLeft } from './core/store.js';
 import { pickFiles, ACCEPT, kindOf, KIND_LABEL, fmtDate, fmtSize, saveToDevice, shareFile, readUri, extOf, baseName, isNative, FileInfo, writeToPath } from './core/io.js';
@@ -30,14 +31,25 @@ const app = document.getElementById('app');
 const state = { tab: 'home', homeTab: 'recent', filter: 'all', sort: 'recent', query: '', editor: null, selectMode: false, selected: new Set() };
 
 /* ---------------- Theme ---------------- */
+// Android 16 (Material 3 Expressive) colours, made from one seed colour exactly like Android's dynamic colour
+export const SEEDS = [['#3B5BDB', 'Blue'], ['#00897B', 'Teal'], ['#2E7D32', 'Green'], ['#E8710A', 'Orange'], ['#C2185B', 'Pink'], ['#7B4BC9', 'Purple'], ['#8D6E63', 'Brown'], ['#546E7A', 'Slate']];
+const XVARS = ['--md-primary', '--md-on-primary', '--md-pc', '--md-on-pc', '--md-sc', '--md-on-sc', '--md-tc', '--md-on-tc', '--md-secondary', '--md-tertiary', '--bg', '--surface', '--surface-2', '--surface-3', '--text', '--muted', '--border', '--x-scl', '--x-inv', '--x-on-inv', '--x-inv-primary'];
+export function schemeColors(seed, dark) {
+  const sc = new SchemeTonalSpot(Hct.fromInt(argbFromHex(seed)), dark, 0.0), c = (k) => hexFromArgb(MDC[k].getArgb(sc));
+  return [c('primary'), c('onPrimary'), c('primaryContainer'), c('onPrimaryContainer'), c('secondaryContainer'), c('onSecondaryContainer'), c('tertiaryContainer'), c('onTertiaryContainer'), c('secondary'), c('tertiary'),
+    c('surface'), dark ? c('surfaceContainer') : c('surfaceContainerLowest'), c('surfaceContainerHigh'), c('surfaceContainerHighest'), c('onSurface'), c('onSurfaceVariant'), c('outlineVariant'), c('surfaceContainerLow'), c('inverseSurface'), c('inverseOnSurface'), c('inversePrimary')];
+}
 export function applyTheme() {
+  if (!localStorage.getItem('om_ui16')) { localStorage.setItem('om_ui16', '1'); setSetting('uiStyle', 'x'); } // v2.13: everyone gets the new Android 16 look once
   const t = getSettings().theme;
   const dark = t === 'dark' || (t === 'system' && matchMedia('(prefers-color-scheme: dark)').matches);
-  const us = getSettings().uiStyle, ui = us === 'glass' || us === 'material' ? us : 'modern';
+  const us = getSettings().uiStyle, ui = us === 'glass' || us === 'material' || us === 'modern' ? us : 'x';
   const root = document.documentElement;
   root.classList.toggle('dark', dark);
-  root.classList.toggle('ui-glass', ui === 'glass'); root.classList.toggle('ui-material', ui === 'material'); root.classList.toggle('ui-modern', ui === 'modern');
-  const bar = ui === 'glass' ? (dark ? '#10121E' : '#E3E8FB') : ui === 'modern' ? (dark ? '#0B0C11' : '#F4F5F9') : (dark ? '#111318' : '#F7F6FD');
+  root.classList.toggle('ui-glass', ui === 'glass'); root.classList.toggle('ui-material', ui === 'material' || ui === 'x'); root.classList.toggle('ui-modern', ui === 'modern'); root.classList.toggle('ui-x', ui === 'x');
+  let bar = ui === 'glass' ? (dark ? '#10121E' : '#E3E8FB') : ui === 'modern' ? (dark ? '#0B0C11' : '#F4F5F9') : (dark ? '#111318' : '#F7F6FD');
+  if (ui === 'x' || ui === 'material') { const v = schemeColors(getSettings().seed || SEEDS[0][0], dark); XVARS.forEach((k, i) => root.style.setProperty(k, v[i])); bar = v[10]; }
+  else XVARS.forEach(k => root.style.removeProperty(k));
   document.querySelector('meta[name=theme-color]')?.setAttribute('content', bar);
   if (isNative()) {
     StatusBar.setStyle({ style: dark ? Style.Dark : Style.Light }).catch(() => {});
@@ -242,8 +254,31 @@ function renderShell() {
   if (anim === 'list') { const fl = screen.querySelector('#files'); if (fl) { fl.classList.add('enter-list'); setTimeout(() => fl.classList.remove('enter-list'), 900); } }
   if (state.tab === 'home' || state.tab === 'files') {
     const fab = h(`<button class="fab" aria-label="Create">${icon('plus')}<span class="fab-l">New</span></button>`);
-    fab.onclick = createMenu; if (anim !== 'enter') fab.style.animation = 'none'; app.appendChild(fab);
+    fab.onclick = () => (document.documentElement.classList.contains('ui-x') ? fabMenu(fab) : createMenu()); if (anim !== 'enter') fab.style.animation = 'none'; app.appendChild(fab);
   }
+}
+
+/** Android 16 FAB menu: the + turns into ×, and pill-shaped actions spring up above it. */
+function fabMenu(fab) {
+  if (fab._close) return fab._close();
+  const items = [['word', 'file-text', 'Document', '--word'], ['excel', 'sheet', 'Spreadsheet', '--excel'], ['ppt', 'presentation', 'Presentation', '--ppt'], ['scan', 'scan-line', 'Scan to PDF', ''], ['open', 'folder-open', 'Open a file', ''], ['more', 'layout-template', 'Templates & more', '']];
+  const scrim = h('<div class="fab-scrim"></div>');
+  const menu = h(`<div class="fab-menu">${items.map(([k, ic, l], i) => `<button data-k="${k}" style="--i:${items.length - 1 - i}">${icon(ic)}<span>${l}</span></button>`).join('')}</div>`);
+  app.append(scrim, menu); fab.classList.add('open'); fab.setAttribute('aria-expanded', 'true');
+  const entry = { el: menu, close: () => close() }; overlayStack.push(entry);
+  const close = async (k) => {
+    const i = overlayStack.indexOf(entry); if (i >= 0) overlayStack.splice(i, 1);
+    fab._close = null; fab.classList.remove('open'); fab.removeAttribute('aria-expanded');
+    menu.classList.add('out'); scrim.classList.add('out'); setTimeout(() => { menu.remove(); scrim.remove(); }, 260);
+    if (!k) return;
+    if (k === 'more') return createMenu();
+    if (k === 'open') { const [f] = await pickFiles(ACCEPT.any); if (f) openFile(f); return; }
+    if (k === 'scan') return (await import('./tools/pdftools.js')).runTool('img2pdf', { camera: true });
+    pickTemplate(k);
+  };
+  fab._close = () => close();
+  scrim.onclick = () => close();
+  menu.querySelectorAll('button').forEach(b => b.onclick = () => close(b.dataset.k));
 }
 
 /** WPS-style "New" panel: big coloured circles, then quick PDF actions and templates. */
@@ -787,10 +822,12 @@ function renderSettings(screen) {
     </div>
     <div class="section-title">App style</div>
     <div class="style-pick">
-      <button data-ui="modern" class="${s.uiStyle !== 'glass' && s.uiStyle !== 'material' ? 'on' : ''}"><div class="pv mdn"><i></i><i></i><i></i><b></b></div>Modern<small>Clean &amp; minimal</small></button>
+      <button data-ui="x" class="${!['glass', 'material', 'modern'].includes(s.uiStyle) ? 'on' : ''}"><div class="pv x16"><i></i><i></i><i></i><b></b><em></em></div>Android 16<small>Material Expressive</small></button>
+      <button data-ui="modern" class="${s.uiStyle === 'modern' ? 'on' : ''}"><div class="pv mdn"><i></i><i></i><i></i><b></b></div>Modern<small>Clean &amp; minimal</small></button>
       <button data-ui="material" class="${s.uiStyle === 'material' ? 'on' : ''}"><div class="pv mat"><i></i><i></i><i></i><b></b></div>Material You<small>Android style</small></button>
       <button data-ui="glass" class="${s.uiStyle === 'glass' ? 'on' : ''}"><div class="pv gls"><i></i><i></i><b></b></div>Liquid Glass<small>iOS glass</small></button>
     </div>
+    ${!['glass', 'modern'].includes(s.uiStyle) ? `<div class="section-title">Colours</div><div class="color-pick">${SEEDS.map(([c, l]) => { const v = schemeColors(c, document.documentElement.classList.contains('dark')); return `<button data-seed="${c}" aria-label="${l}" class="${(s.seed || SEEDS[0][0]) === c ? 'on' : ''}"><span style="--a:${v[0]};--b:${v[4]};--c:${v[6]}"></span></button>`; }).join('')}</div>` : ''}
     <div class="section-title">Editing</div>
     <div class="list-group">
       <button class="list-item" id="author">${icon('user')}<div class="grow">Author name<div class="sub">${esc(s.author || 'Not set')}</div></div></button>
@@ -814,11 +851,15 @@ function renderSettings(screen) {
       <button class="list-item" id="privBtn">${icon('shield-check')}<div class="grow">Privacy policy<div class="sub">Works offline. No ads, no tracking. Files go to Google/OneDrive only when you connect them.</div></div>${icon('chevron-right', 'sm')}</button>
     </div><div style="height:90px"></div>`;
   screen.querySelectorAll('[data-ui]').forEach(b => b.onclick = () => {
-    if (getSettings().uiStyle === b.dataset.ui || (!getSettings().uiStyle && b.dataset.ui === 'modern')) return;
+    if (getSettings().uiStyle === b.dataset.ui || (!getSettings().uiStyle && b.dataset.ui === 'x')) return;
     const go = () => { setSetting('uiStyle', b.dataset.ui); applyTheme(); const st = screen.scrollTop; renderShell(); document.querySelector('.screen').scrollTop = st; };
     if (document.startViewTransition) document.startViewTransition(go); else go();
   });
   screen.querySelectorAll('[data-th]').forEach(b => b.onclick = () => { setSetting('theme', b.dataset.th); applyTheme(); renderShell(); });
+  screen.querySelectorAll('[data-seed]').forEach(b => b.onclick = () => {
+    const go = () => { setSetting('seed', b.dataset.seed); applyTheme(); const st = screen.scrollTop; renderShell(); document.querySelector('.screen').scrollTop = st; };
+    if (document.startViewTransition) document.startViewTransition(go); else go();
+  });
   screen.querySelectorAll('[data-lang]').forEach(b => b.onclick = () => { setSetting('lang', b.dataset.lang); renderShell(); });
   screen.querySelector('#bkExport').onclick = async () => {
     try {
@@ -917,13 +958,12 @@ autoPurgeTrash().catch(() => {});
 
 /* ---------------- What's new (shown once after an update) ---------------- */
 const WHATS_NEW = {
-  version: '2.12.1',
+  version: '2.13.0',
   items: [
-    ['download', 'Faster, safer updates', 'Updates now show KB progress, keep going on slow internet, and switch to a backup server if GitHub is slow.'],
-    ['mails', 'Word: Mail merge', 'Insert → Mail merge: one letter, certificate or invoice for every row of an Excel / CSV file.'],
-    ['whole-word', 'Number to words', 'Write ₹15,250 as "Rupees Fifteen Thousand Two Hundred Fifty Only" — in Word and Excel (Lakh / Crore).'],
-    ['clipboard-list', 'Excel: Data form & more', 'Data tab: entry form, fill blanks, statistics, random numbers, shuffle rows, plus 18 new functions (ROMAN, TOCOL, CUMIPMT…).'],
-    ['sparkles', 'Word: tidy tools', 'Sort lines, clean up spaces, text to table, QR code, and document statistics with reading time.'],
+    ['smartphone', 'New Android 16 look', 'Material 3 Expressive design: floating navigation bar, big bold titles, rounded connected lists and coloured setting icons.'],
+    ['palette', 'Pick your colours', 'Me → Colours: 8 colour themes. The whole app is coloured from your choice, like Android\'s dynamic colour.'],
+    ['plus', 'New + menu', 'Tap + to open a menu of actions: Document, Spreadsheet, Presentation, Scan, Open file.'],
+    ['shapes', 'Expressive shapes', 'Cookie, clover and sunny shaped icons that morph when you tap, and a shape-changing loading indicator.'],
   ],
 };
 (function whatsNew() {
