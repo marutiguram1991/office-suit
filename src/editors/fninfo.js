@@ -205,6 +205,24 @@ TYPE|Information|value|Returns data type code (1 num, 2 text, 4 bool, 16 err, 64
 HYPERLINK|Lookup|url, [label]|Displays clickable label for a link
 BASE|Math|number, radix, [min_length]|Converts number to base 2–36 text
 DECIMAL|Math|text, radix|Converts base 2–36 text to decimal
+TOCOL|Array|array, [ignore], [scan_by_column]|Turns a range into one column
+TOROW|Array|array, [ignore], [scan_by_column]|Turns a range into one row
+WRAPROWS|Array|vector, wrap_count, [pad_with]|Wraps a list into rows of N
+WRAPCOLS|Array|vector, wrap_count, [pad_with]|Wraps a list into columns of N
+FIXED|Text|number, [decimals], [no_commas]|Number as text with fixed decimals
+DOLLAR|Text|number, [decimals]|Number as $ currency text
+ROMAN|Math|number|Number as Roman numerals (XIV)
+ARABIC|Math|text|Roman numerals to a number
+DEC2BIN|Math|number, [places]|Decimal to binary
+BIN2DEC|Math|binary|Binary to decimal
+DEC2HEX|Math|number, [places]|Decimal to hexadecimal
+HEX2DEC|Math|hex|Hexadecimal to decimal
+DEC2OCT|Math|number, [places]|Decimal to octal
+OCT2DEC|Math|octal|Octal to decimal
+LOOKUP|Lookup|lookup_value, lookup_vector, [result_vector]|Finds a value in a sorted list
+DDB|Financial|cost, salvage, life, period, [factor]|Double-declining depreciation
+CUMIPMT|Financial|rate, nper, pv, start, end, type|Total interest paid between two periods
+CUMPRINC|Financial|rate, nper, pv, start, end, type|Total principal paid between two periods
 ISOWEEKNUM|Date & Time|date|ISO week number of the year
 YEARFRAC|Date & Time|start_date, end_date|Fraction of year between two dates
 TIMEVALUE|Date & Time|time_text|Converts time string to Excel serial fraction

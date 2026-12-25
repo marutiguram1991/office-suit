@@ -6,6 +6,7 @@ import { pickFiles, ACCEPT, extOf, baseName, blobToDataURL } from '../core/io.js
 import { getSettings } from '../core/store.js';
 import { htmlToDocx } from './docx-export.js';
 import { elementToPdf } from './pdf-export.js';
+import { numberToWords } from '../core/words.js';
 
 const FONTS = ['Calibri', 'Arial', 'Times New Roman', 'Georgia', 'Verdana', 'Courier New', 'Trebuchet MS', 'Garamond', 'Comic Sans MS', 'Noto Sans Devanagari'];
 const SIZES = [8, 9, 10, 10.5, 11, 12, 14, 16, 18, 20, 24, 28, 32, 36, 48, 72];
@@ -358,6 +359,11 @@ export async function mount(container, ctx, opts) {
         tb(r, { icon: 'superscript', label: 'Footnote', onClick: insertFootnote });
         tb(r, { icon: 'message-square-plus', label: 'Comment', onClick: addComment });
         tb(r, { icon: 'type', label: 'Drop cap', onClick: dropCap });
+        sep(r);
+        tb(r, { icon: 'mails', label: 'Mail merge', onClick: mailMerge });
+        tb(r, { icon: 'qr-code', label: 'QR code', onClick: insertQr });
+        tb(r, { icon: 'whole-word', label: 'Number to words', onClick: numWords });
+        tb(r, { icon: 'table-2', label: 'Text to table', onClick: textToTable });
       },
       Table(r) {
         const need = (fn) => () => { restore(); const c = cellAt(); if (!c) return toast('Place the cursor inside a table'); fn(c); changed(); };
@@ -401,6 +407,9 @@ export async function mount(container, ctx, opts) {
         tb(r, { icon: 'message-square-plus', label: 'Comment', onClick: addComment });
         tb(r, { icon: 'messages-square', label: 'Comments', onClick: commentsList });
         tb(r, { icon: 'list-tree', label: 'Update contents', onClick: insertToc });
+        tb(r, { icon: 'arrow-down-a-z', label: 'Sort lines', onClick: sortLines });
+        tb(r, { icon: 'sparkles', label: 'Clean up text', onClick: cleanupText });
+        tb(r, { icon: 'chart-bar', label: 'Statistics', onClick: wordCount });
       },
     },
   });
@@ -677,9 +686,159 @@ export async function mount(container, ctx, opts) {
     shell.markDirty();
   }
   function wordCount() {
-    const t = page.innerText; const words = t.trim() ? t.trim().split(/\s+/).length : 0;
-    const paras = page.querySelectorAll('p,h1,h2,h3,li').length;
-    dialog({ title: 'Word count', body: `<table style="width:100%;font-size:15px;line-height:2"><tr><td>Words</td><td align=right><b>${words.toLocaleString()}</b></td></tr><tr><td>Characters (with spaces)</td><td align=right><b>${t.length.toLocaleString()}</b></td></tr><tr><td>Characters (no spaces)</td><td align=right><b>${t.replace(/\s/g, '').length.toLocaleString()}</b></td></tr><tr><td>Paragraphs</td><td align=right><b>${paras}</b></td></tr><tr><td>Reading time</td><td align=right><b>${Math.max(1, Math.round(words / 220))} min</b></td></tr></table>` });
+    const t = page.innerText, words = t.trim() ? t.trim().split(/\s+/) : [], n = words.length;
+    const paras = [...page.querySelectorAll('p,h1,h2,h3,h4,li')].filter(p => p.textContent.trim()).length;
+    const sentences = Math.max(n ? 1 : 0, (t.match(/[.!?।]+(\s|$)/g) || []).length);
+    const syl = (w) => { w = w.toLowerCase().replace(/[^a-z]/g, ''); if (!w) return 0; if (w.length <= 3) return 1; return Math.max(1, (w.replace(/(?:[^laeiouy]es|ed|[^laeiouy]e)$/, '').replace(/^y/, '').match(/[aeiouy]{1,2}/g) || []).length); };
+    const latin = words.filter(w => /[a-z]/i.test(w)), sy = latin.reduce((a, w) => a + syl(w), 0);
+    const flesch = latin.length > 20 && latin.length / n > 0.6 ? Math.round(206.835 - 1.015 * (latin.length / sentences) - 84.6 * (sy / latin.length)) : null;
+    const ease = flesch == null ? '' : flesch >= 70 ? 'Easy' : flesch >= 50 ? 'Fairly difficult' : 'Difficult';
+    const STOP = new Set('the a an and or but of to in on at for with is are was were be been it this that as by from i you he she we they my your his her our their not no so if then than there here have has had do does did will would can could should may might also into about over just very more most all any some such only its which who what when where why how la ani ahe ani te ha hi he ki va'.split(' '));
+    const freq = new Map(); words.forEach(w => { const k = w.toLowerCase().replace(/^[^\p{L}\p{N}]+|[^\p{L}\p{N}]+$/gu, ''); if (k.length > 2 && !STOP.has(k)) freq.set(k, (freq.get(k) || 0) + 1); });
+    const top = [...freq].sort((x, y) => y[1] - x[1]).slice(0, 8);
+    const mins = (wpm) => { const m = n / wpm; return m < 1 ? `${Math.max(1, Math.round(m * 60))} sec` : `${Math.round(m)} min`; };
+    const row = (k, v) => `<span>${k}</span><b>${v}</b>`;
+    dialog({
+      title: 'Document statistics',
+      body: `<div class="stat-grid">${row('Words', n.toLocaleString())}${row('Characters (with spaces)', t.length.toLocaleString())}${row('Characters (no spaces)', t.replace(/\s/g, '').length.toLocaleString())}${row('Sentences', sentences.toLocaleString())}${row('Paragraphs', paras.toLocaleString())}${row('Pages (approx.)', Math.max(1, Math.ceil(n / 450)))}${row('Words per sentence', sentences ? (n / sentences).toFixed(1) : 0)}${row('Reading time', mins(230))}${row('Speaking time', mins(130))}${flesch == null ? '' : row('Readability', `${Math.max(0, Math.min(100, flesch))} · ${ease}`)}</div>
+        ${top.length ? `<div class="section-title" style="margin:14px 0 6px">Most used words</div><div class="mm-chips">${top.map(([w, k]) => `<span class="chip">${esc(w)} <b>${k}</b></span>`).join('')}</div>` : ''}`,
+      buttons: [{ label: 'Close', value: true, kind: 'primary' }],
+    });
+  }
+  /* ---------- v2.12 tools ---------- */
+  const domEdit = (msg, fn) => {
+    if (layout.track) { toast('Turn off Track changes first'); return false; }
+    const before = page.innerHTML; if (fn() === false) return false;
+    changed(); toast(msg, 6000, { label: 'Undo', run: () => { page.innerHTML = before; changed(); } }); return true;
+  };
+  const BLOCK = 'P,H1,H2,H3,H4,H5,H6,LI,DIV,BLOCKQUOTE,PRE';
+  // top-level blocks touched by the selection (or all of them)
+  function selBlocks({ all = true } = {}) {
+    const s = getSelection(); const r = s.rangeCount && page.contains(s.anchorNode) && !s.isCollapsed ? s.getRangeAt(0) : (savedRange && !savedRange.collapsed ? savedRange : null);
+    const kids = [...page.children];
+    if (!r) return all ? { blocks: kids, whole: true } : { blocks: [], whole: false };
+    return { blocks: kids.filter(k => r.intersectsNode(k)), whole: false, range: r };
+  }
+  function sortLines() {
+    restore();
+    const { blocks, range } = selBlocks();
+    // inside a single list → sort its items
+    const anc = range ? (range.commonAncestorContainer.nodeType === 1 ? range.commonAncestorContainer : range.commonAncestorContainer.parentElement) : null;
+    const inList = anc?.closest('ul,ol');
+    const list = inList && page.contains(inList) ? inList : (blocks.length === 1 && /^(UL|OL)$/.test(blocks[0].tagName) ? blocks[0] : null);
+    const items = list ? [...list.children].filter(x => x.tagName === 'LI') : blocks.filter(b => b.textContent.trim() || b.querySelector('img'));
+    if (!list && items.some(b => !BLOCK.split(',').includes(b.tagName) || b.querySelector('table,img'))) return toast('Select the lines (paragraphs or a list) you want to sort');
+    if (items.length < 2) return toast('Select at least 2 lines to sort');
+    sheet('Sort lines', [{ label: 'A → Z', icon: 'arrow-down-a-z', value: 1 }, { label: 'Z → A', icon: 'arrow-down-z-a', value: -1 }, { label: 'A → Z and remove repeated lines', icon: 'copy-x', value: 2 }]).then(dir => {
+      if (!dir) return;
+      domEdit(`Sorted ${items.length} lines`, () => {
+        const coll = new Intl.Collator(undefined, { numeric: true, sensitivity: 'base' });
+        let order = items.map(b => ({ html: b.innerHTML, text: b.textContent.trim(), tag: b.tagName, attrs: [...b.attributes] }));
+        order.sort((x, y) => coll.compare(x.text, y.text) * (dir === -1 ? -1 : 1));
+        if (dir === 2) { const seen = new Set(); order = order.filter(o => { const k = o.text.toLowerCase(); if (seen.has(k)) return false; seen.add(k); return true; }); }
+        items.forEach((b, i) => { if (i < order.length) b.innerHTML = order[i].html; else b.remove(); });
+      });
+    });
+  }
+  async function cleanupText() {
+    const o = await form('Clean up text', [
+      { key: 'sp', label: 'Remove double spaces', type: 'checkbox', value: true },
+      { key: 'empty', label: 'Remove empty lines', type: 'checkbox', value: true },
+      { key: 'punct', label: 'Fix spaces around , . ; : ! ?', type: 'checkbox', value: true },
+      { key: 'caps', label: 'Capital letter at the start of sentences', type: 'checkbox', value: false },
+      { key: 'quotes', label: 'Curly quotes “ ” instead of " "', type: 'checkbox', value: false },
+    ], 'Clean up', 'Works on the selected text, or the whole document when nothing is selected.');
+    if (!o) return;
+    restore(); const { blocks } = selBlocks();
+    let n = 0;
+    domEdit('Text cleaned up', () => {
+      blocks.forEach(b => {
+        const tw = document.createTreeWalker(b, NodeFilter.SHOW_TEXT); const nodes = []; while (tw.nextNode()) nodes.push(tw.currentNode);
+        nodes.forEach((tn, idx) => {
+          let v = tn.nodeValue; const v0 = v;
+          if (o.sp) { v = v.replace(/[ \u00A0]{2,}/g, ' '); if (idx === 0) v = v.replace(/^[ \u00A0]+/, ''); }
+          if (o.punct) v = v.replace(/[ \u00A0]+([,.;:!?])/g, '$1').replace(/([,;:!?])(?=[A-Za-z\u0900-\u097F])/g, '$1 ');
+          if (o.quotes) v = v.replace(/(^|[\s(\[{])"/g, '$1“').replace(/"/g, '”').replace(/(^|[\s(\[{])'/g, '$1‘').replace(/'/g, '’');
+          if (o.caps) v = v.replace(/(^|[.!?]\s+)([a-z])/g, (m, p1, c) => (idx === 0 || p1 ? p1 + c.toUpperCase() : m));
+          if (v !== v0) { tn.nodeValue = v; n++; }
+        });
+        if (o.empty && /^(P|DIV|H[1-6])$/.test(b.tagName) && !b.textContent.replace(/\u200B/g, '').trim() && !b.querySelector('img,table,hr,svg') && page.children.length > 1) { b.remove(); n++; }
+      });
+      if (!n) { toast('Nothing to clean up'); return false; }
+    });
+  }
+  async function textToTable() {
+    restore(); const { blocks, whole } = selBlocks({ all: false });
+    const lines = blocks.filter(b => /^(P|DIV)$/.test(b.tagName) && b.textContent.trim());
+    if (whole || lines.length < 1) return toast('Select the lines to turn into a table');
+    const o = await form('Text to table', [
+      { key: 'sep', label: 'Columns are separated by', type: 'select', value: 'auto', options: [['auto', 'Detect automatically'], ['\t', 'Tabs'], [',', 'Commas'], [';', 'Semicolons'], ['|', 'Pipes |'], ['  ', 'Two or more spaces']] },
+      { key: 'hdr', label: 'First line is a header row', type: 'checkbox', value: true },
+    ], 'Convert');
+    if (!o) return;
+    const texts = lines.map(b => b.innerText.replace(/\n+$/, ''));
+    let sep = o.sep; if (sep === 'auto') sep = ['\t', '|', ';', ','].find(c => texts.every(t => t.includes(c))) || '  ';
+    const split = (t) => (sep === '  ' ? t.trim().split(/\s{2,}/) : t.split(sep)).map(x => x.trim());
+    const rows = texts.map(split), cols = Math.max(...rows.map(r => r.length));
+    const html = `<table><tbody>${rows.map((r, i) => `<tr>${Array.from({ length: cols }, (_, c) => { const v = esc(r[c] ?? '') || '<br>'; return i === 0 && o.hdr ? `<th style="background:#D9E2F3">${v}</th>` : `<td>${v}</td>`; }).join('')}</tr>`).join('')}</tbody></table>`;
+    domEdit(`Made a ${rows.length}×${cols} table`, () => { const t = h(html); lines[0].before(t); lines.forEach(b => b.remove()); if (!t.nextElementSibling) t.after(h('<p><br></p>')); });
+  }
+  async function insertQr() {
+    saveSel();
+    const o = await form('Insert QR code', [
+      { key: 't', label: 'Link or text', type: 'textarea', value: '', placeholder: 'https://…  or  upi://pay?pa=name@bank' },
+      { key: 'size', label: 'Size', type: 'select', value: '25', options: [['15', 'Small'], ['25', 'Medium'], ['40', 'Large']] },
+    ], 'Insert');
+    if (!o || !o.t.trim()) return;
+    const QR = (await import('qrcode')).default;
+    const src = await QR.toDataURL(o.t.trim(), { width: 600, margin: 2, errorCorrectionLevel: 'M' });
+    exec('insertHTML', `<img src="${src}" alt="QR code" style="width:${o.size}%">`);
+  }
+  async function numWords() {
+    restore(); const s = getSelection(); const txt = s.rangeCount ? s.toString().trim() : '';
+    const val = parseFloat(txt.replace(/[₹$,\s]|Rs\.?|INR/gi, ''));
+    const o = await form('Number to words', [
+      { key: 'n', label: 'Number', type: 'number', value: Number.isFinite(val) ? val : '' },
+      { key: 'style', label: 'Style', type: 'select', value: 'inr', options: [['inr', 'Rupees … Only (cheques & invoices)'], ['plain', 'Plain words']] },
+      { key: 'sys', label: 'Number system', type: 'select', value: 'indian', options: [['indian', 'Indian (Lakh, Crore)'], ['intl', 'International (Million)']] },
+      { key: 'how', label: 'Insert', type: 'select', value: txt && Number.isFinite(val) ? 'after' : 'words', options: [['after', 'Number followed by (words)'], ['words', 'Words only']] },
+    ], 'Insert', txt && Number.isFinite(val) ? '' : 'Tip: select a number in your text first.');
+    if (!o || o.n === '') return;
+    const w = numberToWords(+o.n, { style: o.style, system: o.sys });
+    const num = (+o.n).toLocaleString('en-IN', { maximumFractionDigits: 2 });
+    exec('insertText', o.how === 'after' ? `${txt && Number.isFinite(val) ? txt : num} (${w})` : w);
+  }
+  let mm = null;
+  async function mmLoad() {
+    const [f] = await pickFiles('.xlsx,.xls,.csv,.ods,text/csv,application/vnd.openxmlformats-officedocument.spreadsheetml.sheet'); if (!f) return;
+    const XLSX = (await import('xlsx-js-style')).default;
+    const wbk = extOf(f.name) === 'csv' ? XLSX.read(await f.text(), { type: 'string' }) : XLSX.read(await f.arrayBuffer(), { type: 'array', cellDates: true });
+    const rows = XLSX.utils.sheet_to_json(wbk.Sheets[wbk.SheetNames[0]], { header: 1, raw: false, defval: '' }).filter(r => r.some(v => String(v).trim()));
+    if (rows.length < 2) return toast('The sheet needs a header row and at least one data row');
+    mm = { name: f.name, fields: rows[0].map((v, i) => String(v).trim() || `Column ${i + 1}`), rows: rows.slice(1).map(r => r.map(v => String(v))) };
+  }
+  async function mailMerge() {
+    saveSel();
+    if (!mm) {
+      const ok = await dialog({ title: 'Mail merge', body: `<p>Make many personalised letters, certificates or invoices from one document.</p><ol class="mm-steps"><li>Choose an Excel or CSV file — the first row has the field names (Name, Address…).</li><li>Put the fields into your document.</li><li>Tap <b>Create</b> — you get one page for every row.</li></ol>`, buttons: [{ label: 'Cancel', value: null }, { label: 'Choose data file', value: true, kind: 'primary' }] });
+      if (!ok) return; await mmLoad(); if (!mm) return;
+    }
+    const w = await dialog({
+      title: 'Mail merge',
+      body: `<p class="hint" style="margin-top:0">Data: <b>${esc(mm.name)}</b> · ${mm.rows.length} row(s). Tap a field to put it at the cursor.</p><div class="mm-chips">${mm.fields.map((f, i) => `<button class="chip" data-i="${i}">${icon('plus', 'sm')} ${esc(f)}</button>`).join('')}</div>
+        <p class="hint">Fields in the document: <b>${page.querySelectorAll('.mm-field').length}</b></p>`,
+      buttons: [{ label: 'Change data', value: 'data' }, { label: 'Close', value: null }, { label: 'Create', value: 'go', kind: 'primary' }],
+      onOpen(el, finish) { el.querySelectorAll('[data-i]').forEach(b => b.onclick = () => finish({ f: mm.fields[+b.dataset.i] })); },
+    });
+    if (!w) return;
+    if (w === 'data') { mm = null; await mmLoad(); return mm && mailMerge(); }
+    if (w.f) { exec('insertHTML', `<span class="mm-field" contenteditable="false" data-f="${esc(w.f)}">«${esc(w.f)}»</span>&#8203;`); toast(`Added «${w.f}»`, 1500); return; }
+    if (!page.querySelector('.mm-field')) return toast('Put at least one field into the document first');
+    const tpl = cleanHtml();
+    const html = mm.rows.map(row => { const d = document.createElement('div'); d.innerHTML = tpl; d.querySelectorAll('.mm-field').forEach(sp => sp.replaceWith(document.createTextNode(row[mm.fields.indexOf(sp.dataset.f)] ?? ''))); return d.innerHTML; }).join('<hr class="pagebreak">').replace(/\u200B/g, '');
+    if (shell.isDirty()) await shell.save(true);
+    toast(`Created ${mm.rows.length} page(s)`);
+    window.__om.openEditor('word', { template: { html: () => html }, name: `${baseName(ctx.name)} - merged.docx` });
   }
   async function pageSetup() {
     const r = await form('Page setup', [

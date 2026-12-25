@@ -692,3 +692,20 @@
 .u-donut:empty { display: none; }
 .u-donut p { margin: 6px 0; font-size: 13.5px; display: flex; align-items: center; gap: 8px; }
 .u-donut i { width: 12px; height: 12px; border-radius: 4px; }
+
+/* ===== v2.12 Excel & Word tools ===== */
+.stat-grid { display: grid; grid-template-columns: 1fr auto; gap: 2px 14px; font-size: 14.5px; }
+.stat-grid span { color: var(--muted); padding: 6px 0; border-bottom: 1px solid var(--border); }
+.stat-grid b { padding: 6px 0; text-align: right; border-bottom: 1px solid var(--border); font-variant-numeric: tabular-nums; }
+.dform-nav { display: flex; align-items: center; justify-content: space-between; gap: 8px; margin: 6px 0; }
+.dform-nav .btn { padding: 8px 12px; }
+.dform-nav b { font-size: 14px; text-align: center; flex: 1; }
+.dform-f { max-height: 42vh; overflow: auto; padding-right: 2px; }
+.dform-f .field { display: block; margin: 8px 0; }
+.dform-act { display: grid; grid-template-columns: 1fr 1fr 1.2fr; gap: 8px; margin-top: 10px; }
+.mm-chips { display: flex; flex-wrap: wrap; gap: 8px; margin: 8px 0; }
+.mm-chips .chip { display: inline-flex; align-items: center; gap: 5px; padding: 7px 12px; border-radius: 999px; border: 1px solid var(--border); background: var(--surface); color: var(--text); font-size: 13.5px; }
+.mm-chips .chip b { color: var(--brand); }
+.mm-chips button.chip:active { transform: scale(.96); }
+.mm-steps { padding-left: 20px; line-height: 1.6; }
+.doc-page .mm-field { background: #E8F0FE; color: #1A56C4; border-radius: 4px; padding: 0 3px; font-weight: 600; white-space: nowrap; }

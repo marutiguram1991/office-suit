@@ -917,12 +917,12 @@ autoPurgeTrash().catch(() => {});
 
 /* ---------------- What's new (shown once after an update) ---------------- */
 const WHATS_NEW = {
-  version: '2.11.0',
+  version: '2.12.0',
   items: [
-    ['qr-code', 'QR code maker', 'Apps → QR code maker: links, text, WiFi, contacts and UPI payment QR codes with your shop name.'],
-    ['scan-qr-code', 'Scan QR / Barcode', 'Read any QR code or barcode from a photo — open links, pay with UPI, see WiFi passwords.'],
-    ['contact', 'Passport photos', 'Make 8 passport photos on 4×6 paper (or 30 on A4), ready to print. PAN, stamp and US sizes too.'],
-    ['layout-dashboard', 'Collage, GST & EMI', 'Photo collage maker, GST calculator (CGST/SGST/IGST) and EMI calculator with the schedule in Excel.'],
+    ['mails', 'Word: Mail merge', 'Insert → Mail merge: one letter, certificate or invoice for every row of an Excel / CSV file.'],
+    ['whole-word', 'Number to words', 'Write ₹15,250 as "Rupees Fifteen Thousand Two Hundred Fifty Only" — in Word and Excel (Lakh / Crore).'],
+    ['clipboard-list', 'Excel: Data form & more', 'Data tab: entry form, fill blanks, statistics, random numbers, shuffle rows, plus 18 new functions (ROMAN, TOCOL, CUMIPMT…).'],
+    ['sparkles', 'Word: tidy tools', 'Sort lines, clean up spaces, text to table, QR code, and document statistics with reading time.'],
   ],
 };
 (function whatsNew() {

@@ -6,6 +6,7 @@ import { extOf, baseName } from '../core/io.js';
 import { parse, evaluate, FErr, ERR, isErr, Range, colName, colIndex, addr, parseAddr, formatValue, shiftFormula, adjustRefs, FUNCTION_NAMES, toSerial } from './formula.js';
 import { elementToPdf } from './pdf-export.js';
 import { FN, CATEGORIES, POPULAR } from './fninfo.js';
+import { numberToWords } from '../core/words.js';
 
 const DEF_W = 90, MIN_ROWS = 100, MIN_COLS = 26;
 const key = (r, c) => r + ',' + c;
@@ -374,6 +375,13 @@ export async function mount(container, ctx, opts) {
         tb(r, { icon: 'target', label: 'Goal seek', onClick: goalSeek });
         tb(r, { icon: 'case-sensitive', label: 'Text tools', onClick: textTools });
         tb(r, { icon: 'columns-3', label: 'Text to columns', onClick: textToCols });
+        sep(r);
+        tb(r, { icon: 'clipboard-list', label: 'Data form', onClick: dataForm });
+        tb(r, { icon: 'paint-bucket', label: 'Fill blanks', onClick: fillBlanks });
+        tb(r, { icon: 'whole-word', label: 'Number to words', onClick: numToWords });
+        tb(r, { icon: 'chart-no-axes-column', label: 'Statistics', onClick: statistics });
+        tb(r, { icon: 'dices', label: 'Random numbers', onClick: randomFill });
+        tb(r, { icon: 'shuffle', label: 'Shuffle rows', onClick: shuffleRows });
       },
       View(r) {
         tb(r, { icon: 'panel-top-dashed', label: 'Freeze panes', on: !!(S.freezeR || S.freezeC), onClick: freezeMenu });
@@ -2260,6 +2268,140 @@ export async function mount(container, ctx, opts) {
     styleSel({ fmt: o.f === 'general' ? undefined : (o.nf.trim() && o.f === 'general' ? 'custom' : o.f), nf: o.f === 'custom' || (o.nf.trim() && o.f === 'general') ? o.nf.trim() || '0.00' : undefined, dec: o.dec === '' ? undefined : Math.max(0, Math.min(10, +o.dec)) });
   }
 
+  /* ---------- v2.12 data tools ---------- */
+  const isBlank = (r, c) => { const cl = S.cells[key(r, c)]; return !cl || cl.v === '' || cl.v == null; };
+  function fillBlanks() {
+    let g = selRange(); if (g.r1 === g.r2 && g.c1 === g.c2) g = { r1: 0, r2: usedRows(S) - 1, c1: g.c1, c2: g.c2 };
+    if (g.r2 <= g.r1) return toast('Select a column with blank cells');
+    snapshot(); let n = 0;
+    for (let c = g.c1; c <= g.c2; c++) {
+      let lastR = -1;
+      for (let r = g.r1; r <= g.r2; r++) {
+        if (!isBlank(r, c)) { lastR = r; continue; }
+        if (lastR < 0) continue;
+        const src = S.cells[key(lastR, c)], v = typeof src.v === 'string' && src.v[0] === '=' ? shiftFormula(src.v, r - lastR, 0) : src.v;
+        S.cells[key(r, c)] = { ...(S.cells[key(r, c)] || {}), v, s: { ...(src.s || {}) } }; n++;
+      }
+    }
+    refresh(); changed(); toast(n ? `Filled ${n} blank cell(s) with the value above` : 'No blank cells below a value');
+  }
+  async function numToWords() {
+    const g = selRange();
+    const o = await form('Number to words', [
+      { key: 'style', label: 'Style', type: 'select', value: 'inr', options: [['inr', 'Rupees … Only (for cheques & invoices)'], ['plain', 'Plain words']] },
+      { key: 'sys', label: 'Number system', type: 'select', value: 'indian', options: [['indian', 'Indian (Lakh, Crore)'], ['intl', 'International (Million)']] },
+      { key: 'where', label: 'Write the words in', type: 'select', value: 'right', options: [['right', `Column ${colName(g.c2 + 1)} (next to the numbers)`], ['same', 'The same cells (replace numbers)']] },
+    ], 'Convert', 'Select the cells with amounts first.');
+    if (!o) return;
+    snapshot(); let n = 0;
+    for (let r = g.r1; r <= g.r2; r++) for (let c = g.c1; c <= g.c2; c++) {
+      const v = valueOf(S, r, c); if (typeof v !== 'number') continue;
+      const w = numberToWords(v, { style: o.style, system: o.sys });
+      setCell(r, o.where === 'same' ? c : g.c2 + 1 + (c - g.c1), w, { record: false }); n++;
+    }
+    if (o.where !== 'same' && n) { for (let c = g.c2 + 1; c <= g.c2 + 1 + (g.c2 - g.c1); c++) S.colW[c] = Math.max(colW(c), 320); renderAll(); } else refresh();
+    changed(); toast(n ? `Converted ${n} number(s) to words` : 'No numbers in the selection');
+  }
+  async function dataForm() {
+    const uc = Math.max(1, usedCols(S));
+    const hdr = Array.from({ length: uc }, (_, c) => display(0, c).text || `Column ${colName(c)}`);
+    const last = () => Math.max(0, usedRows(S) - 1);
+    let i = Math.min(Math.max(1, cur.r), Math.max(1, last()));
+    await dialog({
+      title: 'Data entry form',
+      body: `<p class="hint" style="margin:0 0 6px">Row 1 is used as the field names. Fill in a record, then tap Save.</p>
+        <div class="dform-nav"><button class="btn tonal" data-a="prev">${icon('chevron-left', 'sm')}</button><b class="dform-pos"></b><button class="btn tonal" data-a="next">${icon('chevron-right', 'sm')}</button></div>
+        <div class="dform-f">${hdr.map((t, c) => `<label class="field"><span>${esc(t)}</span><input data-c="${c}"></label>`).join('')}</div>
+        <div class="dform-act"><button class="btn tonal" data-a="new">${icon('plus', 'sm')} New</button><button class="btn tonal" data-a="del">${icon('trash-2', 'sm')} Delete</button><button class="btn primary" data-a="save">${icon('check', 'sm')} Save</button></div>`,
+      buttons: [{ label: 'Close', value: null }],
+      onOpen(el) {
+        const ins = [...el.querySelectorAll('[data-c]')];
+        const load = () => {
+          const isNew = i > last();
+          el.querySelector('.dform-pos').textContent = isNew ? `New record · row ${i + 1}` : `Record ${i} of ${last()} · row ${i + 1}`;
+          ins.forEach(x => { x.value = isNew ? '' : rawText(i, +x.dataset.c); });
+          el.querySelector('[data-a=del]').disabled = isNew;
+        };
+        const dirty = () => ins.some(x => x.value !== (i > last() ? '' : rawText(i, +x.dataset.c)));
+        const save = () => {
+          if (!dirty()) return false;
+          if (i > last() && ins.every(x => !x.value.trim())) return false;
+          snapshot(); ins.forEach(x => { const c = +x.dataset.c; if (x.value !== rawText(i, c)) setCell(i, c, x.value, { record: false }); });
+          refresh(); changed(); return true;
+        };
+        el.querySelector('[data-a=prev]').onclick = () => { save(); if (i > 1) i--; load(); };
+        el.querySelector('[data-a=next]').onclick = () => { save(); if (i <= last()) i++; load(); };
+        el.querySelector('[data-a=new]').onclick = () => { save(); i = last() + 1; load(); ins[0]?.focus(); };
+        el.querySelector('[data-a=save]').onclick = () => { const wasNew = i > last(); if (save()) { toast(wasNew ? `Added at row ${i + 1}` : 'Record saved'); if (wasNew) { i = last() + 1; load(); ins[0]?.focus(); } } else toast('Nothing to save'); };
+        el.querySelector('[data-a=del]').onclick = async () => {
+          if (i > last()) return; snapshot();
+          const out = {}; for (const k in S.cells) { const [r, c] = k.split(',').map(Number); if (r < i) out[k] = S.cells[k]; else if (r > i) out[key(r - 1, c)] = S.cells[k]; }
+          S.cells = out; refresh(); changed(); if (i > last()) i = Math.max(1, last()); load(); toast('Record deleted');
+        };
+        load();
+      },
+    });
+  }
+  function statistics() {
+    let g = selRange(); if (g.r1 === g.r2 && g.c1 === g.c2) g = { r1: 0, r2: usedRows(S) - 1, c1: g.c1, c2: g.c1 };
+    const nums = []; let cells = 0, text = 0;
+    for (let r = g.r1; r <= g.r2; r++) for (let c = g.c1; c <= g.c2; c++) { if (isBlank(r, c)) continue; cells++; const v = valueOf(S, r, c); if (typeof v === 'number') nums.push(v); else text++; }
+    if (!nums.length) return toast('No numbers in the selection');
+    const n = nums.length, sum = nums.reduce((a, b) => a + b, 0), mean = sum / n, srt = [...nums].sort((a, b) => a - b);
+    const median = n % 2 ? srt[(n - 1) / 2] : (srt[n / 2 - 1] + srt[n / 2]) / 2;
+    const q = (p) => { const x = (n - 1) * p, lo = Math.floor(x); return srt[lo] + (srt[Math.min(n - 1, lo + 1)] - srt[lo]) * (x - lo); };
+    const freq = new Map(); nums.forEach(v => freq.set(v, (freq.get(v) || 0) + 1)); let mode = null, best = 1; freq.forEach((k, v) => { if (k > best) { best = k; mode = v; } });
+    const vari = n > 1 ? nums.reduce((a, v) => a + (v - mean) ** 2, 0) / (n - 1) : 0;
+    const rows = [['Count (numbers)', n], ['Text cells', text], ['Sum', sum], ['Average (mean)', mean], ['Median', median], ['Mode (most frequent)', mode ?? '—'], ['Minimum', srt[0]], ['Maximum', srt[n - 1]], ['Range', srt[n - 1] - srt[0]], ['Lower quartile (Q1)', q(0.25)], ['Upper quartile (Q3)', q(0.75)], ['Standard deviation', Math.sqrt(vari)], ['Variance', vari]];
+    const f = (v) => (typeof v === 'number' ? v.toLocaleString('en-IN', { maximumFractionDigits: 4 }) : v);
+    const range = `${addr(g.r1, g.c1)}:${addr(g.r2, g.c2)}`;
+    dialog({
+      title: `Statistics · ${range}`,
+      body: `<div class="stat-grid">${rows.map(([k, v]) => `<span>${k}</span><b>${esc(String(f(v)))}</b>`).join('')}</div>`,
+      buttons: [{ label: 'Close', value: null }, { label: 'Copy', value: 'copy' }, { label: 'To new sheet', value: 'sheet', kind: 'primary' }],
+    }).then(async (w) => {
+      if (w === 'copy') { const t = rows.map(([k, v]) => `${k}\t${f(v)}`).join('\n'); try { await navigator.clipboard.writeText(t); toast('Copied'); } catch { toast('Copy is not available'); } }
+      if (w === 'sheet') {
+        let k = 1; while (wb.sheets.some(x => x.name === 'Statistics' + k)) k++;
+        const P = newSheet('Statistics' + k);
+        P.cells[key(0, 0)] = { v: `Statistics of ${S.name}!${range}`, s: { b: true, fs: 14 } };
+        rows.forEach(([a, b], r) => { P.cells[key(r + 2, 0)] = { v: a, s: {} }; P.cells[key(r + 2, 1)] = { v: typeof b === 'number' ? Math.round(b * 1e6) / 1e6 : b, s: {} }; });
+        P.colW[0] = 190; P.colW[1] = 130;
+        wb.sheets.push(P); S = P; cur = { r: 0, c: 0 }; anchor = { ...cur }; renderAll(); changed(); toast('Statistics added on a new sheet');
+      }
+    });
+  }
+  async function randomFill() {
+    const g = selRange();
+    const o = await form(`Random numbers · ${addr(g.r1, g.c1)}:${addr(g.r2, g.c2)}`, [
+      { key: 'min', label: 'From', type: 'number', value: 1 }, { key: 'max', label: 'To', type: 'number', value: 100 },
+      { key: 'dp', label: 'Decimal places', type: 'select', value: '0', options: [['0', 'Whole numbers'], ['1', '1'], ['2', '2']] },
+      { key: 'uniq', label: 'No repeats (whole numbers only)', type: 'checkbox', value: false },
+    ], 'Fill', 'Fills the selected cells with random values (not a formula, so they stay the same).');
+    if (!o) return;
+    const lo = Math.min(+o.min, +o.max), hi = Math.max(+o.min, +o.max), dp = +o.dp, total = (g.r2 - g.r1 + 1) * (g.c2 - g.c1 + 1);
+    if (!Number.isFinite(lo) || !Number.isFinite(hi)) return toast('Enter From and To');
+    let pool = null;
+    if (o.uniq && dp === 0) { const a = Math.ceil(lo), b = Math.floor(hi); if (b - a + 1 < total) return toast(`Only ${b - a + 1} different numbers between ${a} and ${b}`); pool = new Set(); while (pool.size < total) pool.add(a + Math.floor(Math.random() * (b - a + 1))); pool = [...pool]; }
+    snapshot(); let i = 0;
+    for (let r = g.r1; r <= g.r2; r++) for (let c = g.c1; c <= g.c2; c++) {
+      const v = pool ? pool[i++] : dp === 0 ? Math.ceil(lo) + Math.floor(Math.random() * (Math.floor(hi) - Math.ceil(lo) + 1)) : Math.round((lo + Math.random() * (hi - lo)) * 10 ** dp) / 10 ** dp;
+      const cl = S.cells[key(r, c)] || (S.cells[key(r, c)] = { v: '', s: {} }); cl.v = v;
+    }
+    refresh(); changed(); toast(`Filled ${total} cell(s)`);
+  }
+  async function shuffleRows() {
+    let g = selRange(); const whole = g.r1 === g.r2;
+    if (whole) g = { r1: 1, r2: usedRows(S) - 1 };
+    if (g.r2 - g.r1 < 1) return toast('Select at least 2 rows');
+    if (!(await confirm('Shuffle rows', `Put rows ${g.r1 + 1}–${g.r2 + 1} in a random order?${whole ? ' Row 1 is kept as the header.' : ''} You can undo this.`, 'Shuffle'))) return;
+    snapshot();
+    const order = Array.from({ length: g.r2 - g.r1 + 1 }, (_, i) => g.r1 + i);
+    for (let i = order.length - 1; i > 0; i--) { const j = Math.floor(Math.random() * (i + 1)); [order[i], order[j]] = [order[j], order[i]]; }
+    const out = {}; for (const k in S.cells) { const [r, c] = k.split(',').map(Number); if (r < g.r1 || r > g.r2) out[k] = S.cells[k]; }
+    order.forEach((src, i) => { for (const k in S.cells) { const [r, c] = k.split(',').map(Number); if (r === src) out[key(g.r1 + i, c)] = S.cells[k]; } });
+    S.cells = out; refresh(); changed(); toast('Rows shuffled');
+  }
   function changed(mark = true) { if (mark) shell.markDirty(); }
 
   renderAll();
