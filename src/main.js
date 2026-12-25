@@ -6,7 +6,7 @@ import { App } from '@capacitor/app';
 import { StatusBar, Style } from '@capacitor/status-bar';
 import { icon, h, esc, toast, sheet, confirm, prompt, closeTopOverlay, overlayStack, dialog, withLoading, form } from './core/ui.js';
 import { SchemeTonalSpot, Hct, argbFromHex, hexFromArgb, MaterialDynamicColors as MDC } from '@material/material-color-utilities';
-import { morphOpen, morphClose, rowOut, flash, countUp } from './core/motion.js';
+import { morphOpen, morphClose, rowOut, flash, countUp, themeReveal, stretchOverscroll, scrollReveal, watchOverlays } from './core/motion.js';
 import { listRecent, removeRecent, patchRecent, getBlob, getSettings, setSetting, clearRecent, newId, upsertRecent, putBlob, trashRecent, restoreTrash, purgeTrash, emptyTrash, autoPurgeTrash, listTrash, trashDaysLeft } from './core/store.js';
 import { pickFiles, ACCEPT, kindOf, KIND_LABEL, fmtDate, fmtSize, saveToDevice, shareFile, readUri, extOf, baseName, isNative, FileInfo, writeToPath } from './core/io.js';
 import { TEMPLATES } from './templates.js';
@@ -198,6 +198,7 @@ function renderShell() {
   screen.addEventListener('scroll', () => {
     const t = screen.scrollTop, bc = document.body.classList;
     bc.toggle('scrolled', t > 8);
+    screen.style.setProperty('--scr', Math.min(1, Math.max(0, t) / 90).toFixed(3));
     if (t < 60 || t - lastTop < -8) bc.remove('nav-min'); else if (t - lastTop > 8) bc.add('nav-min');
     if (Math.abs(t - lastTop) > 8) lastTop = t;
   }, { passive: true });
@@ -207,6 +208,9 @@ function renderShell() {
   else if (state.tab === 'files') renderFiles(screen);
   else if (state.tab === 'apps') renderTools(screen);
   else if (state.tab === 'me') renderSettings(screen);
+  stretchOverscroll(screen);
+  requestAnimationFrame(() => scrollReveal(screen, '.tool, .cat, .list-group, .list-item, .file-row, .group-h, .style-pick > *, .color-pick, .me-stats'));
+  screen.querySelectorAll('.me-stats b').forEach((b) => { const n = +b.textContent; if (n > 0 && anim === 'enter') { b.textContent = '0'; countUp(b, n, (v) => Math.round(v), 650); } });
   const nav = h(`<nav class="bottom-nav"><span class="nav-ind"></span>${NAV.map(([t, ic, l]) => `<button data-t="${t}">${icon(ic)}<span>${tr(t) || l}</span></button>`).join('')}</nav>`);
   nav.querySelectorAll('button').forEach(b => {
     b.classList.toggle('on', b.dataset.t === state.tab);
@@ -431,7 +435,7 @@ function topBar(title, extra = '') {
 function bindTopBar(screen, onSearch) {
   screen.querySelector('#themeBtn').onclick = () => {
     const dark = document.documentElement.classList.contains('dark');
-    setSetting('theme', dark ? 'light' : 'dark'); applyTheme(); renderShell();
+    themeReveal(screen.querySelector('#themeBtn'), () => { setSetting('theme', dark ? 'light' : 'dark'); applyTheme(); renderShell(); }, !dark);
   };
   screen.querySelector('#avatarBtn').onclick = () => { state.tab = 'me'; renderShell(); };
   const q = screen.querySelector('#q'), clr = screen.querySelector('#clrQ');
@@ -1001,18 +1005,19 @@ renderShell();
   const sp = document.getElementById('splash');
   if (sp) setTimeout(() => { sp.style.opacity = '0'; sp.style.transform = 'scale(1.06)'; sp.style.pointerEvents = 'none'; setTimeout(() => sp.remove(), 400); }, Math.max(0, 1500 - performance.now()));
 }
+watchOverlays(document.getElementById('overlay-root'), () => closeTopOverlay());
 initUpdater({ canRestart: () => !state.editor }).catch(e => console.warn('updater', e));
 autoPurgeTrash().catch(() => {});
 
 /* ---------------- What's new (shown once after an update) ---------------- */
 const WHATS_NEW = {
-  version: '2.13.1',
+  version: '2.14.0',
   items: [
-    ['waves', 'Fluid navigation bar', 'The tab pill now stretches like liquid as it moves, starts on touch, follows your finger and flings to the next tab.'],
-    ['smartphone', 'New Android 16 look', 'Material 3 Expressive design: floating navigation bar, big bold titles, rounded connected lists and coloured setting icons.'],
-    ['palette', 'Pick your colours', 'Me → Colours: 8 colour themes. The whole app is coloured from your choice, like Android\'s dynamic colour.'],
-    ['plus', 'New + menu', 'Tap + to open a menu of actions: Document, Spreadsheet, Presentation, Scan, Open file.'],
-    ['shapes', 'Expressive shapes', 'Cookie, clover and sunny shaped icons that morph when you tap, and a shape-changing loading indicator.'],
+    ['sun-moon', 'Circular theme switch', 'Tap the sun/moon button: the new theme spreads out from it in a circle.'],
+    ['move-vertical', 'Stretchy scrolling', 'Lists stretch like Android when you pull past the top or bottom, and the big title shrinks smoothly as you scroll.'],
+    ['sparkles', 'Items glide in', 'Tools and settings rise into place as you scroll down to them; counters on the Me screen count up.'],
+    ['hand', 'Swipe to dismiss', 'Pull a bottom sheet down to close it, or swipe a message sideways to hide it.'],
+    ['waves', 'Fluid navigation bar', 'The tab pill stretches like liquid, follows your finger and flings to the next tab.'],
   ],
 };
 (function whatsNew() {

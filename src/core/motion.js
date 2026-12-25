@@ -76,3 +76,117 @@ export function countUp(el, to, fmt = (v) => Math.round(v), ms = 700) {
 
 /** Animated check mark (SVG stroke draw). */
 export const checkSvg = (size = 56) => `<svg class="om-check" width="${size}" height="${size}" viewBox="0 0 52 52"><circle cx="26" cy="26" r="23" fill="none"/><path fill="none" d="M15 27l7 7 15-16"/></svg>`;
+
+/* ===================== v2.14 motion pack ===================== */
+
+/** Theme switch as a circle that grows out of the tapped button (View Transitions). */
+export function themeReveal(btn, apply, toDark) {
+  if (!document.startViewTransition || reduced()) { apply(); return; }
+  const r = btn.getBoundingClientRect(), x = r.left + r.width / 2, y = r.top + r.height / 2;
+  const R = Math.hypot(Math.max(x, innerWidth - x), Math.max(y, innerHeight - y));
+  document.documentElement.classList.add('vt-theme');
+  const vt = document.startViewTransition(apply);
+  vt.ready.then(() => {
+    document.documentElement.animate({ clipPath: [`circle(0px at ${x}px ${y}px)`, `circle(${R}px at ${x}px ${y}px)`] },
+      { duration: 620, easing: 'cubic-bezier(.2,0,0,1)', pseudoElement: '::view-transition-new(root)' });
+  }).catch(() => {});
+  vt.finished.finally(() => document.documentElement.classList.remove('vt-theme'));
+  return toDark;
+}
+
+/** Android 12+ style stretch overscroll on a scroller. */
+export function stretchOverscroll(sc, target = sc.firstElementChild ? sc : sc) {
+  if (reduced()) return;
+  let y0 = null, edge = 0, amt = 0, raf = 0;
+  const paint = () => {
+    sc.style.setProperty('--os', amt.toFixed(4));
+    sc.classList.toggle('os-on', amt > 0.0005);
+    sc.style.transformOrigin = edge > 0 ? 'top' : 'bottom';
+  };
+  const release = () => {
+    cancelAnimationFrame(raf);
+    const step = () => { amt *= 0.78; if (amt < 0.0005) amt = 0; paint(); if (amt) raf = requestAnimationFrame(step); };
+    raf = requestAnimationFrame(step);
+  };
+  sc.addEventListener('touchstart', (e) => { if (e.touches.length !== 1) return; y0 = e.touches[0].clientY; edge = 0; cancelAnimationFrame(raf); }, { passive: true });
+  sc.addEventListener('touchmove', (e) => {
+    if (y0 == null) return;
+    const y = e.touches[0].clientY, dy = y - y0;
+    const atTop = sc.scrollTop <= 0, atBot = sc.scrollTop + sc.clientHeight >= sc.scrollHeight - 1;
+    if (!edge) { if (atTop && dy > 0) edge = 1; else if (atBot && dy < 0) edge = -1; else { y0 = y; return; } }
+    const pull = edge > 0 ? Math.max(0, dy) : Math.max(0, -dy);
+    amt = Math.min(0.09, (pull / sc.clientHeight) * 0.35 * (1 - pull / (sc.clientHeight * 2.2)));
+    paint();
+  }, { passive: true });
+  const end = () => { if (y0 == null) return; y0 = null; edge = edge || 1; release(); };
+  sc.addEventListener('touchend', end, { passive: true }); sc.addEventListener('touchcancel', end, { passive: true });
+}
+
+/** Items below the fold rise in as they scroll into view. */
+export function scrollReveal(sc, sel) {
+  if (reduced() || !('IntersectionObserver' in window)) return;
+  const io = new IntersectionObserver((ents) => ents.forEach((en) => {
+    if (en.isIntersecting) { en.target.classList.add('rv-in'); io.unobserve(en.target); }
+  }), { root: sc, rootMargin: '0px 0px -24px 0px', threshold: 0.01 });
+  const vh = sc.clientHeight || innerHeight;
+  sc.querySelectorAll(sel).forEach((el) => {
+    if (el.getBoundingClientRect().top > vh + 10) { el.classList.add('rv'); io.observe(el); }
+  });
+}
+
+/** Drag a bottom sheet down to dismiss it; it follows the finger and springs back if not far enough. */
+export function sheetDrag(scrim, close) {
+  const sh = scrim.querySelector('.sheet'); if (!sh || sh.dataset.drag) return; sh.dataset.drag = '1';
+  let y0 = null, dy = 0, t0 = 0, active = false;
+  sh.addEventListener('touchstart', (e) => {
+    if (e.touches.length !== 1) return;
+    const onGrab = e.target.closest('.grab, h3'); if (!onGrab && sh.scrollTop > 0) return;
+    y0 = e.touches[0].clientY; t0 = performance.now(); dy = 0; active = !!onGrab;
+  }, { passive: true });
+  sh.addEventListener('touchmove', (e) => {
+    if (y0 == null) return;
+    const d = e.touches[0].clientY - y0;
+    if (!active) { if (d > 10 && sh.scrollTop <= 0) { active = true; y0 = e.touches[0].clientY; } else { if (d < -4) y0 = null; return; } }
+    dy = Math.max(0, e.touches[0].clientY - y0);
+    const up = Math.min(0, e.touches[0].clientY - y0);
+    sh.style.transition = 'none'; sh.style.animation = 'none';
+    sh.style.transform = dy ? `translateY(${dy}px)` : `translateY(${up / 6}px)`;
+    scrim.style.setProperty('--sd', Math.min(1, dy / (sh.offsetHeight || 400)).toFixed(3));
+    scrim.classList.add('sheet-dragging');
+  }, { passive: true });
+  const end = () => {
+    if (y0 == null) return; y0 = null; if (!active) return; active = false;
+    const v = dy / Math.max(1, performance.now() - t0);
+    scrim.classList.remove('sheet-dragging');
+    if (dy > (sh.offsetHeight || 400) * 0.3 || (v > 0.6 && dy > 40)) {
+      sh.style.transition = 'transform .26s cubic-bezier(.3,0,.8,.15)'; sh.style.transform = 'translateY(105%)';
+      scrim.style.transition = 'background-color .26s'; scrim.style.backgroundColor = 'transparent';
+      setTimeout(close, 230);
+    } else {
+      sh.style.transition = 'transform .5s cubic-bezier(.34,1.5,.5,1)'; sh.style.transform = '';
+      scrim.style.removeProperty('--sd');
+    }
+  };
+  sh.addEventListener('touchend', end, { passive: true }); sh.addEventListener('touchcancel', end, { passive: true });
+}
+
+/** Swipe a snackbar sideways to dismiss it. */
+export function toastSwipe(t) {
+  let x0 = null, dx = 0;
+  t.addEventListener('touchstart', (e) => { x0 = e.touches[0].clientX; dx = 0; t.style.transition = 'none'; t.style.animation = 'none'; }, { passive: true });
+  t.addEventListener('touchmove', (e) => { if (x0 == null) return; dx = e.touches[0].clientX - x0; t.style.translate = `${dx}px 0`; t.style.opacity = String(1 - Math.min(1, Math.abs(dx) / 220)); }, { passive: true });
+  t.addEventListener('touchend', () => {
+    if (x0 == null) return; x0 = null;
+    if (Math.abs(dx) > 80) { t.style.transition = 'translate .2s ease-in, opacity .2s'; t.style.translate = `${Math.sign(dx) * innerWidth}px 0`; t.style.opacity = '0'; setTimeout(() => t.remove(), 200); }
+    else { t.style.transition = 'translate .45s cubic-bezier(.34,1.5,.5,1), opacity .3s'; t.style.translate = '0 0'; t.style.opacity = ''; }
+  }, { passive: true });
+}
+
+/** Watch the overlay root once: new sheets get drag-to-dismiss, new snackbars get swipe. */
+export function watchOverlays(rootEl, closeTop) {
+  new MutationObserver((muts) => muts.forEach((m) => m.addedNodes.forEach((n) => {
+    if (n.nodeType !== 1) return;
+    if (n.classList.contains('scrim') && n.querySelector(':scope > .sheet')) sheetDrag(n, closeTop);
+    if (n.classList.contains('toast')) toastSwipe(n);
+  }))).observe(rootEl, { childList: true });
+}
