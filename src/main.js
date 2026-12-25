@@ -211,38 +211,9 @@ function renderShell() {
   nav.querySelectorAll('button').forEach(b => {
     b.classList.toggle('on', b.dataset.t === state.tab);
     if (tabChanged && b.dataset.t === state.tab) b.classList.add('pop');
-    b.onclick = () => { state.tab = b.dataset.t; state.cloud = null; renderShell(); };
   });
   app.appendChild(nav);
-  { const idx = Math.max(0, NAV.findIndex(n => n[0] === state.tab)), ind = nav.querySelector('.nav-ind');
-    ind.style.transform = `translateX(${idx * 100}%)`;
-    if (navFromPx != null && ind.animate) { ind.animate([{ transform: `translateX(${navFromPx * 100}%)` }, { transform: `translateX(${idx * 100}%)` }], { duration: 420, easing: 'cubic-bezier(.3,1.35,.4,1)' }); navFromPx = null; }
-    else if (navIdx >= 0 && navIdx !== idx && ind.animate) ind.animate([{ transform: `translateX(${navIdx * 100}%) scaleX(1)` }, { transform: `translateX(${(navIdx + idx) * 50}%) scaleX(1.25)`, offset: .45 }, { transform: `translateX(${idx * 100}%) scaleX(1)` }], { duration: 520, easing: 'cubic-bezier(.3,1.25,.4,1)' });
-    navIdx = idx;
-    // press & drag the glass lens between tabs
-    let drag = null;
-    nav.addEventListener('pointerdown', (e) => {
-      const r = nav.getBoundingClientRect(), w = ind.getBoundingClientRect().width;
-      drag = { x0: e.clientX, r, w, moved: false, pad: ind.offsetLeft }; nav.classList.add('pressing');
-    });
-    nav.addEventListener('pointermove', (e) => {
-      if (!drag) return;
-      if (!drag.moved && Math.abs(e.clientX - drag.x0) < 8) return;
-      drag.moved = true; nav.classList.add('dragging');
-      const x = Math.min(Math.max(e.clientX - drag.r.left - drag.pad - drag.w / 2, 0), drag.r.width - 2 * drag.pad - drag.w);
-      ind.style.transform = `translateX(${x}px)`; drag.x = x;
-    });
-    const end = (e) => {
-      if (!drag) return; const d = drag; drag = null;
-      nav.classList.remove('pressing', 'dragging');
-      if (d.moved && e.type === 'pointerup') {
-        const i = Math.round(d.x / d.w), b = nav.querySelectorAll('button')[i];
-        if (i === idx) { ind.animate([{ transform: `translateX(${d.x}px)` }, { transform: `translateX(${idx * 100}%)` }], { duration: 420, easing: 'cubic-bezier(.3,1.35,.4,1)' }); ind.style.transform = `translateX(${idx * 100}%)`; }
-        else { navIdx = -1; ind.style.transform = `translateX(${d.x}px)`; state.tab = b.dataset.t; state.cloud = null; navFromPx = d.x / d.w; renderShell(); }
-      }
-    };
-    nav.addEventListener('pointerup', end); nav.addEventListener('pointercancel', end); nav.addEventListener('pointerleave', end);
-  }
+  bindNav(nav);
   const ht = screen.querySelector('.home-tabs'), on = ht?.querySelector('[data-ht].on');
   if (on) {
     const lens = document.createElement('span'); lens.className = 'seg-lens'; ht.prepend(lens);
@@ -257,6 +228,83 @@ function renderShell() {
     fab.onclick = () => (document.documentElement.classList.contains('ui-x') ? fabMenu(fab) : createMenu()); if (anim !== 'enter') fab.style.animation = 'none'; app.appendChild(fab);
   }
 }
+
+/* ---------- Fluid navigation indicator ----------
+   The pill's two edges are separate springs: the leading edge is stiff and the trailing edge
+   soft, so the pill stretches like a drop of liquid while it travels and settles with a
+   little bounce. It starts moving on touch-down, follows the finger when dragged, flings
+   to the nearest tab, and keeps its motion across screen re-renders. */
+const NI = { L: null, R: null, vL: 0, vR: 0, tL: 0, tR: 0, raf: 0, last: 0, drag: false, press: 0, pressT: 0, el: null };
+const niCenter = (i) => (i + 0.5) / NAV.length;
+function niPaint() {
+  const el = NI.el; if (!el || !el.isConnected) return;
+  const T = '(100% - 2 * var(--ni-pad, 0px))';
+  el.style.transform = 'none';
+  el.style.left = `calc(var(--ni-pad, 0px) + (${NI.L.toFixed(5)} - var(--ni-hf, 0)) * ${T} - var(--ni-hw, 0px))`;
+  el.style.width = `calc((${(NI.R - NI.L).toFixed(5)} + 2 * var(--ni-hf, 0)) * ${T} + 2 * var(--ni-hw, 0px))`;
+  el.style.setProperty('--st', Math.min(1, (NI.R - NI.L) * NAV.length * 0.9).toFixed(3));
+  el.style.setProperty('--pr', NI.press.toFixed(3));
+}
+function niStep(now) {
+  const dt = Math.min(0.032, (now - (NI.last || now)) / 1000) || 0.016; NI.last = now;
+  const right = (NI.tL + NI.tR) / 2 > (NI.L + NI.R) / 2;
+  const stiff = NI.drag ? 900 : 560, soft = NI.drag ? 700 : 230;
+  const edge = (x, v, t, k, z) => { const c = 2 * Math.sqrt(k) * z; const acc = k * (t - x) - c * v; v += acc * dt; return [x + v * dt, v]; };
+  [NI.L, NI.vL] = edge(NI.L, NI.vL, NI.tL, right ? soft : stiff, right ? 0.86 : 0.62);
+  [NI.R, NI.vR] = edge(NI.R, NI.vR, NI.tR, right ? stiff : soft, right ? 0.62 : 0.86);
+  if (NI.R < NI.L) { const m = (NI.L + NI.R) / 2; NI.L = NI.R = m; }
+  NI.press += ((NI.pressT) - NI.press) * Math.min(1, dt * 18);
+  niPaint();
+  const busy = Math.abs(NI.tL - NI.L) > 1e-4 || Math.abs(NI.tR - NI.R) > 1e-4 || Math.abs(NI.vL) > 1e-3 || Math.abs(NI.vR) > 1e-3 || Math.abs(NI.pressT - NI.press) > 1e-3;
+  if (busy) NI.raf = requestAnimationFrame(niStep); else { NI.raf = 0; NI.last = 0; NI.L = NI.tL; NI.R = NI.tR; niPaint(); }
+}
+function niKick() { if (!NI.raf) { NI.last = 0; NI.raf = requestAnimationFrame(niStep); } }
+function niTo(c) { NI.tL = NI.tR = c; niKick(); }
+function goTab(t) {
+  if (state.tab === t && !state.cloud) return;
+  state.tab = t; state.cloud = null;
+  requestAnimationFrame(() => requestAnimationFrame(renderShell)); // let the pill start moving first
+}
+function bindNav(nav) {
+  const n = NAV.length, idx = Math.max(0, NAV.findIndex(x => x[0] === state.tab));
+  NI.el = nav.querySelector('.nav-ind');
+  if (NI.L == null || reducedMotion()) { NI.L = NI.R = NI.tL = NI.tR = niCenter(idx); NI.vL = NI.vR = 0; }
+  else if (!NI.drag) { NI.tL = NI.tR = niCenter(idx); }
+  niPaint(); niKick();
+  const btns = [...nav.querySelectorAll('button')];
+  let d = null;
+  const frac = (x) => { const r = nav.getBoundingClientRect(), pad = parseFloat(getComputedStyle(nav).getPropertyValue('--ni-pad')) || 0; return (x - r.left - pad) / (r.width - 2 * pad); };
+  nav.addEventListener('pointerdown', (e) => {
+    const b = e.target.closest('button'); if (!b) return;
+    d = { x0: e.clientX, t0: performance.now(), moved: false, i: btns.indexOf(b), hist: [[performance.now(), frac(e.clientX)]] };
+    NI.pressT = 1; nav.classList.add('pressing');
+    if (d.i !== idx) niTo(niCenter(d.i)); else niKick(); // move on touch-down: feels instant
+  });
+  nav.addEventListener('pointermove', (e) => {
+    if (!d) return;
+    if (!d.moved && Math.abs(e.clientX - d.x0) < 8) return;
+    if (!d.moved) { d.moved = true; NI.drag = true; nav.classList.add('dragging'); try { nav.setPointerCapture(e.pointerId); } catch { /* ok */ } }
+    const f = Math.min(Math.max(frac(e.clientX), 0.5 / n), 1 - 0.5 / n);
+    d.hist.push([performance.now(), f]); if (d.hist.length > 6) d.hist.shift();
+    niTo(f);
+  });
+  const end = (e) => {
+    if (!d) return; const g = d; d = null;
+    NI.pressT = 0; NI.drag = false; nav.classList.remove('pressing', 'dragging'); niKick();
+    if (e.type !== 'pointerup') { niTo(niCenter(idx)); return; }
+    let i = g.i;
+    if (g.moved) {
+      const [t1, f1] = g.hist[g.hist.length - 1], [t0, f0] = g.hist[0];
+      const v = (t1 - t0) > 0 ? (f1 - f0) / ((t1 - t0) / 1000) : 0; // track widths per second
+      i = Math.round((f1 + v * 0.07) * n - 0.5); i = Math.max(0, Math.min(n - 1, i));
+    }
+    niTo(niCenter(i));
+    if (i !== idx) goTab(btns[i].dataset.t);
+  };
+  nav.addEventListener('pointerup', end); nav.addEventListener('pointercancel', end);
+  btns.forEach((b, i) => b.addEventListener('click', (e) => { if (e.detail === 0) { niTo(niCenter(i)); goTab(b.dataset.t); } })); // keyboard / accessibility
+}
+const reducedMotion = () => matchMedia('(prefers-reduced-motion: reduce)').matches;
 
 /** Android 16 FAB menu: the + turns into ×, and pill-shaped actions spring up above it. */
 function fabMenu(fab) {
@@ -958,8 +1006,9 @@ autoPurgeTrash().catch(() => {});
 
 /* ---------------- What's new (shown once after an update) ---------------- */
 const WHATS_NEW = {
-  version: '2.13.0',
+  version: '2.13.1',
   items: [
+    ['waves', 'Fluid navigation bar', 'The tab pill now stretches like liquid as it moves, starts on touch, follows your finger and flings to the next tab.'],
     ['smartphone', 'New Android 16 look', 'Material 3 Expressive design: floating navigation bar, big bold titles, rounded connected lists and coloured setting icons.'],
     ['palette', 'Pick your colours', 'Me → Colours: 8 colour themes. The whole app is coloured from your choice, like Android\'s dynamic colour.'],
     ['plus', 'New + menu', 'Tap + to open a menu of actions: Document, Spreadsheet, Presentation, Scan, Open file.'],

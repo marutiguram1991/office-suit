@@ -861,3 +861,29 @@
 .color-pick button:active { transform: scale(.9); }
 @media (prefers-reduced-motion: reduce) { .ui-x .spinner { animation-duration: 8s; } .fab-menu button { animation: none; } }
 :root.ui-x, .ui-x body { overflow-x: clip; max-width: 100vw; }
+
+/* ===== v2.13.1 fluid navigation indicator (positions driven by springs in main.js) ===== */
+.bottom-nav { --ni-pad: 0px; --ni-hw: 0px; --ni-hf: .125; }
+.ui-material .bottom-nav { --ni-pad: 0px; --ni-hw: 32px; --ni-hf: 0; }
+.ui-x .bottom-nav { --ni-pad: 6px; --ni-hw: 30px; --ni-hf: 0; }
+.ui-x body.nav-min .bottom-nav { --ni-pad: 5px; --ni-hw: 26px; }
+.ui-glass .bottom-nav { --ni-pad: 5px; --ni-hw: 0px; --ni-hf: .125; }
+.ui-glass body.nav-min .bottom-nav { --ni-pad: 4px; }
+.ui-modern .bottom-nav { --ni-pad: 6px; --ni-hw: 0px; --ni-hf: .125; }
+.nav-ind { will-change: left, width; }
+.ui-material .nav-ind, .ui-x .nav-ind { display: block; }
+.ui-material .nav-ind::before, .ui-x .nav-ind::before { position: absolute; inset: 0; width: auto !important; height: auto; display: block;
+  transform: scale(calc(1 + var(--pr, 0) * .06), calc(1 - var(--st, 0) * .18 + var(--pr, 0) * .1)); transition: none !important; }
+.ui-modern .nav-ind::before { transform: scaleY(calc(1 - var(--st, 0) * .15)); }
+.ui-glass .nav-ind::before { transform: scale(calc(1 + var(--pr, 0) * .14), calc(1 - var(--st, 0) * .12 + var(--pr, 0) * .22)); transition: background .3s !important; }
+.ui-x .bottom-nav.pressing .nav-ind::before, .ui-glass .bottom-nav.pressing .nav-ind::before { transform: scale(calc(1 + var(--pr, 0) * .06), calc(1 - var(--st, 0) * .18 + var(--pr, 0) * .1)); }
+.ui-glass .bottom-nav.pressing .nav-ind::before { transform: scale(calc(1 + var(--pr, 0) * .14), calc(1 - var(--st, 0) * .12 + var(--pr, 0) * .22)); }
+/* the active icon and label follow the pill smoothly */
+.ui-x .bottom-nav button svg, .ui-material .bottom-nav button svg { transition: transform .45s var(--x-spring, cubic-bezier(.34,1.42,.5,1)), color .25s; }
+.ui-x .bottom-nav button.on svg { transform: translateY(-1px) scale(1.06); }
+.ui-x .bottom-nav button span { transition: opacity .25s, max-height .4s var(--x-ease), font-weight .2s, color .25s; }
+.ui-x .bottom-nav button:not(.on) span { color: var(--muted); }
+.ui-x .bottom-nav button:active { transform: none; }
+.ui-x .bottom-nav button:active svg { transform: scale(.88); }
+.ui-x .nav-ind::before { background: var(--md-pc); }
+.ui-x .bottom-nav button.on svg { color: var(--md-on-pc); }

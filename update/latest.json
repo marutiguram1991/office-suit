@@ -1,8 +1,8 @@
 {
-  "version": "2.13.0",
-  "dir": "v2.13.0",
-  "notes": "v2.13.0: New Android 16 look \u2014 Material 3 Expressive, floating navigation, colour themes, + menu, expressive shapes",
-  "date": "2026-12-25T03:47:55.458Z",
+  "version": "2.13.1",
+  "dir": "v2.13.1",
+  "notes": "v2.13.1: Fluid navigation bar \u2014 liquid stretch, instant touch response, drag and fling between tabs",
+  "date": "2026-12-25T07:12:36.109Z",
   "apk": {
     "version": "2.12.1",
     "url": "https://github.com/Marutiguram1991/office-suit/raw/main/apk/OfficeMate.apk"
