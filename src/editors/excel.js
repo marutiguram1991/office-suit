@@ -1722,7 +1722,7 @@ export async function mount(container, ctx, opts) {
       else ds = datasets.map(d => ({ ...d, fill: t === 'area' || t === 'stackedarea', backgroundColor: t === 'area' || t === 'stackedarea' || t === 'radar' ? d.backgroundColor + '55' : d.backgroundColor, tension: 0.3 }));
       const type = { barh: 'bar', stacked: 'bar', stackedh: 'bar', pct: 'bar', area: 'line', stackedarea: 'line', combo: 'bar' }[t] || t;
       const horiz = t === 'barh' || t === 'stackedh';
-      const scales = pie || t === 'radar' ? undefined : { x: { stacked, type: t === 'scatter' ? 'linear' : undefined }, y: { stacked, beginAtZero: true, ...(t === 'pct' ? { max: 100, ticks: { callback: v => v + '%' } } : {}) } };
+      const scales = pie || t === 'radar' ? undefined : { x: { stacked, type: t === 'scatter' || horiz ? 'linear' : 'category' }, y: { stacked, type: horiz ? 'category' : 'linear', beginAtZero: true, ...(t === 'pct' ? { max: 100, ticks: { callback: v => v + '%' } } : {}) } };
       ch = new Chart(body.querySelector('canvas'), { type, data: { labels, datasets: ds }, plugins: [labelsPlugin], options: { indexAxis: horiz ? 'y' : 'x', animation: false, responsive: true, scales, plugins: { title: { display: true, text: body.querySelector('.ttl').value, font: { size: 16 } }, legend: { display: leg !== 'none' && (pie || datasets.length > 1 || t === 'scatter'), position: leg === 'none' ? 'top' : leg } } } });
     };
     body.querySelectorAll('select, .lbl').forEach(x => x.onchange = draw); body.querySelector('.ttl').oninput = draw;
