@@ -9,7 +9,7 @@ import { morphOpen, morphClose, rowOut, flash, countUp } from './core/motion.js'
 import { listRecent, removeRecent, patchRecent, getBlob, getSettings, setSetting, clearRecent, newId, upsertRecent, putBlob, trashRecent, restoreTrash, purgeTrash, emptyTrash, autoPurgeTrash, listTrash, trashDaysLeft } from './core/store.js';
 import { pickFiles, ACCEPT, kindOf, KIND_LABEL, fmtDate, fmtSize, saveToDevice, shareFile, readUri, extOf, baseName, isNative, FileInfo, writeToPath } from './core/io.js';
 import { TEMPLATES } from './templates.js';
-import { initUpdater, checkForUpdate, APP_VERSION, isPlayBuild } from './core/updater.js';
+import { initUpdater, checkForUpdate, APP_VERSION, isPlayBuild, offerReadyUpdate } from './core/updater.js';
 let PLAY = false; isPlayBuild().then(v => { PLAY = v; });
 
 /* ---------------- Lightweight UI Language (EN / MR / HI) ---------------- */
@@ -148,6 +148,7 @@ async function closeEditor() {
   state.editor = null;
   renderShell();
   if (state.edInfo) { morphClose(state.edInfo.kind, state.edInfo.ctx.id); state.edInfo = null; }
+  setTimeout(() => offerReadyUpdate().catch(() => {}), 900);
 }
 
 export async function openFile(file) {
@@ -908,8 +909,9 @@ autoPurgeTrash().catch(() => {});
 
 /* ---------------- What's new (shown once after an update) ---------------- */
 const WHATS_NEW = {
-  version: '2.10.0',
+  version: '2.10.1',
   items: [
+    ['download', 'Reliable updates', 'Updates download faster and can no longer get stuck on "Already downloading". Tap Check for updates to see the progress.'],
     ['maximize-2', 'Files open with motion', 'A file grows from where you tapped it into the editor, and shrinks back into its place when you close it.'],
     ['arrow-left-right', 'Smoother navigation', 'Tabs slide in the direction you move. Deleted files slide away, and Undo brings them back with a glow.'],
     ['circle-check', 'Feel-good feedback', 'An animated ✓ when you save or finish a tool, and storage numbers count up.'],

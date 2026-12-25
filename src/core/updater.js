@@ -28,9 +28,20 @@ export function cmpVer(a, b) {
 const bad = () => JSON.parse(localStorage.getItem(K.bad) || '[]');
 const isBad = (v) => bad().includes(v);
 const markBad = (v) => localStorage.setItem(K.bad, JSON.stringify([...new Set([...bad(), v])].slice(-10)));
-const getJson = async (url) => { const r = await fetch(url, { cache: 'no-store' }); if (!r.ok) throw new Error('HTTP ' + r.status); return r.json(); };
+// fetch with a timeout and retries, so a dropped connection can never leave the updater stuck
+async function fetchT(url, init = {}, ms = 45000, tries = 3) {
+  let err;
+  for (let k = 0; k < tries; k++) {
+    const ac = new AbortController(), t = setTimeout(() => ac.abort(), ms);
+    try { const r = await fetch(url, { ...init, signal: ac.signal }); if (!r.ok) throw new Error('HTTP ' + r.status); const buf = await r.arrayBuffer(); clearTimeout(t); return buf; }
+    catch (e) { clearTimeout(t); err = e; if (/HTTP 404/.test(e.message)) break; await new Promise(r => setTimeout(r, 1200 * (k + 1))); }
+  }
+  throw err;
+}
+const getJson = async (url) => JSON.parse(new TextDecoder().decode(await fetchT(url, { cache: 'no-store' }, 20000)));
 
-let busy = false, opts = { canRestart: () => true };
+let runId = 0, runSeq = 0, beat = 0, progress = 0, wantDialog = false, opts = { canRestart: () => true };
+const STALE = 3 * 60e3; // a run with no progress for 3 minutes is considered dead
 
 export async function initUpdater(o = {}) {
   opts = { ...opts, ...o };
@@ -66,10 +77,10 @@ async function apply(r) {
 export async function checkForUpdate(manual = false) {
   if (!Capacitor.isNativePlatform()) { if (manual) toast('Updates work in the Android app'); return; }
   if (!configured()) { if (manual) toast('Update server is not set up yet'); return; }
-  if (busy) { if (manual) toast('Already downloading the update…'); return; }
+  if (runId && Date.now() - beat < STALE) { if (manual) { wantDialog = true; toast(`Downloading the update… ${progress}%`); } return; }
   if (!manual && Date.now() - +(localStorage.getItem(K.last) || 0) < 30 * 60e3) return;
   localStorage.setItem(K.last, Date.now());
-  busy = true;
+  const run = runId = ++runSeq; beat = Date.now(); progress = 0; wantDialog = manual;
   try {
     if (manual) toast('Checking for updates…');
     const latest = await getJson(UPDATE_BASE + 'latest.json?t=' + Date.now());
@@ -81,8 +92,10 @@ export async function checkForUpdate(manual = false) {
       if (r === 'dl') window.open(latest.apkUrl, '_system');
       return;
     }
-    const ready = await download(latest, manual);
-    if (opts.canRestart()) {
+    const ready = await download(latest, manual, run);
+    if (runId !== run) return; // a newer run took over
+    runId = 0;
+    if (opts.canRestart() || wantDialog) {
       const r = await dialog({ title: 'Update ready', body: `<p>OfficeMate ${esc(latest.version)} is downloaded.${latest.notes ? '<br><br><b>What\'s new:</b> ' + esc(latest.notes) : ''}</p>`, buttons: [{ label: 'Later', value: null }, { label: 'Restart now', value: 'go', kind: 'primary' }] });
       if (r === 'go') return apply(ready);
     }
@@ -90,13 +103,21 @@ export async function checkForUpdate(manual = false) {
   } catch (e) {
     console.warn('update check failed', e);
     if (manual) toast('Could not check for updates. Check your internet connection.');
-  } finally { busy = false; }
+  } finally { if (runId === run) runId = 0; }
+}
+
+/** If an update finished downloading while a file was open, offer it when the user is back home. */
+export async function offerReadyUpdate() {
+  const ready = JSON.parse(localStorage.getItem(K.ready) || 'null');
+  if (!ready || cmpVer(ready.version, APP_VERSION) <= 0 || isBad(ready.version) || runId) return;
+  const r = await dialog({ title: 'Update ready', body: `<p>OfficeMate ${esc(ready.version)} is downloaded.</p>`, buttons: [{ label: 'Later', value: null }, { label: 'Restart now', value: 'go', kind: 'primary' }] });
+  if (r === 'go') return apply(ready);
 }
 
 async function sha1(buf) { return [...new Uint8Array(await crypto.subtle.digest('SHA-1', buf))].map(b => b.toString(16).padStart(2, '0')).join(''); }
 function b64(buf) { const u = new Uint8Array(buf); let s = ''; for (let i = 0; i < u.length; i += 0x8000) s += String.fromCharCode.apply(null, u.subarray(i, i + 0x8000)); return btoa(s); }
 
-async function download(latest, manual) {
+async function download(latest, manual, run) {
   const base = UPDATE_BASE + latest.dir + '/';
   const man = await getJson(base + 'update-manifest.json?t=' + Date.now());
   // Files that did not change are copied from the bundle that is running now instead of downloaded again.
@@ -104,19 +125,25 @@ async function download(latest, manual) {
   try { (await getJson('./update-manifest.json')).files.forEach(f => cur.set(f.p, f.h)); } catch { /* first live update */ }
   const dir = 'live/' + latest.version;
   await Filesystem.rmdir({ path: dir, directory: Directory.Data, recursive: true }).catch(() => {});
-  let n = 0;
-  for (const f of man.files) {
+  let n = 0, lastToast = 0;
+  const one = async (f) => {
     const enc = f.p.split('/').map(encodeURIComponent).join('/');
     let buf = null;
-    if (cur.get(f.p) === f.h) { try { const r = await fetch('./' + enc); if (r.ok) { buf = await r.arrayBuffer(); if (await sha1(buf) !== f.h) buf = null; } } catch { buf = null; } }
+    if (cur.get(f.p) === f.h) { try { buf = await fetchT('./' + enc, {}, 15000, 1); if (await sha1(buf) !== f.h) buf = null; } catch { buf = null; } }
     if (!buf) {
-      const r = await fetch(base + enc, { cache: 'no-store' }); if (!r.ok) throw new Error(f.p + ': HTTP ' + r.status);
-      buf = await r.arrayBuffer();
-      if (await sha1(buf) !== f.h) throw new Error('Corrupt download: ' + f.p);
+      for (let k = 0; k < 2 && !buf; k++) {
+        const b = await fetchT(base + enc + (k ? '?r=' + Date.now() : ''), { cache: 'no-store' });
+        if (await sha1(b) === f.h) buf = b;
+      }
+      if (!buf) throw new Error('Corrupt download: ' + f.p);
     }
     await Filesystem.writeFile({ path: dir + '/' + f.p, data: b64(buf), directory: Directory.Data, recursive: true });
-    if (manual && ++n % 5 === 0) toast(`Downloading update… ${Math.round(n / man.files.length * 100)}%`);
-  }
+    n++; progress = Math.round(n / man.files.length * 100); beat = Date.now(); // still alive
+    if ((manual || wantDialog) && Date.now() - lastToast > 1500) { lastToast = Date.now(); toast(`Downloading update… ${progress}%`); }
+  };
+  // 4 files at a time: much faster on mobile data
+  const queue = [...man.files];
+  await Promise.all(Array.from({ length: 4 }, async () => { while (queue.length) await one(queue.shift()); }));
   const { uri } = await Filesystem.getUri({ path: dir, directory: Directory.Data });
   const ready = { version: latest.version, dir, path: decodeURI(uri.replace(/^file:\/\//, '')) };
   localStorage.setItem(K.ready, JSON.stringify(ready));
