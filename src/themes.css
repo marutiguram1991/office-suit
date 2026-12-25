@@ -1018,3 +1018,108 @@
 /* the new cards start as blank blobs too: their content fades in a beat later */
 @keyframes clayInner { from { opacity: 0; filter: blur(8px); } }
 .ui-clay .screen.enter :is(.cat, .list-group, .file-row, .me-stats, .apps-banner, .empty, .style-pick > *) > * { animation: clayInner .45s ease-out .22s backwards; }
+
+/* ===================== v2.16 Clay polish: smoother layers, glossier clay, more parts in clay ===================== */
+/* background: the bubbles live on one fixed GPU layer instead of background-attachment:fixed (which repaints on every scroll on Android) */
+:root.ui-clay { background: linear-gradient(180deg, #E9EFE2 0%, #DFE8DA 60%, #D5E1D3 100%); background-color: #E2EADC; }
+:root.ui-clay.dark { background: #1C211D; }
+.ui-clay body { background: transparent !important; background-image: none !important; }
+.ui-clay body::before { content: ''; position: fixed; inset: -40px; z-index: -2; pointer-events: none; transform: translateZ(0);
+  background:
+    radial-gradient(circle at 10% 20%, rgba(255,255,255,.55) 0 64px, rgba(255,255,255,.18) 66px, rgba(90,110,85,.08) 70px, transparent 92px),
+    radial-gradient(circle at 94% 44%, rgba(255,255,255,.48) 0 92px, rgba(255,255,255,.16) 94px, rgba(90,110,85,.08) 98px, transparent 124px),
+    radial-gradient(circle at 16% 72%, rgba(255,255,255,.42) 0 104px, rgba(255,255,255,.14) 106px, rgba(90,110,85,.07) 110px, transparent 140px),
+    radial-gradient(circle at 86% 90%, rgba(255,255,255,.5) 0 80px, rgba(255,255,255,.16) 82px, rgba(90,110,85,.08) 86px, transparent 110px),
+    radial-gradient(circle at 58% 6%, rgba(255,255,255,.42) 0 56px, rgba(90,110,85,.07) 60px, transparent 80px),
+    radial-gradient(circle at 46% 52%, rgba(255,255,255,.22) 0 36px, transparent 52px),
+    radial-gradient(120% 70% at 50% -10%, rgba(255,255,255,.45), transparent 60%); }
+.ui-clay.dark body::before { background:
+    radial-gradient(circle at 10% 20%, rgba(255,255,255,.04) 0 64px, rgba(0,0,0,.28) 68px, transparent 92px),
+    radial-gradient(circle at 94% 44%, rgba(255,255,255,.035) 0 92px, rgba(0,0,0,.24) 96px, transparent 124px),
+    radial-gradient(circle at 16% 72%, rgba(255,255,255,.03) 0 104px, rgba(0,0,0,.22) 108px, transparent 140px),
+    radial-gradient(circle at 86% 90%, rgba(255,255,255,.04) 0 80px, rgba(0,0,0,.24) 84px, transparent 110px),
+    radial-gradient(120% 70% at 50% -10%, rgba(140,120,255,.08), transparent 60%); }
+.ui-clay body.scrolled::after { background: color-mix(in srgb, #E6EDE0 86%, transparent); -webkit-backdrop-filter: blur(10px); backdrop-filter: blur(10px); box-shadow: 0 6px 16px -10px rgba(60,80,55,.35); }
+.ui-clay.dark body.scrolled::after { background: color-mix(in srgb, #1B201C 86%, transparent); }
+
+/* glossier clay: a soft top-left light on every card */
+.ui-clay { --clay-face: radial-gradient(140% 90% at 15% 0%, rgba(255,255,255,.6), rgba(255,255,255,0) 55%), linear-gradient(150deg, #F8FAF4, #EEF2E9); }
+.ui-clay.dark { --clay-face: radial-gradient(140% 90% at 15% 0%, rgba(255,255,255,.06), rgba(255,255,255,0) 55%), linear-gradient(150deg, #2D342E, #232924); }
+.ui-clay :is(.list-group, .cat, .tools-grid, .apps-banner, .me-stats, .style-pick button, .file-row, .empty, .dialog, .sheet, .bottom-nav, .fab-menu button, .stor, .tpl .thumb, .whatsnew, .info-grid > *) { background: var(--clay-face) !important; }
+.ui-clay :is(.stor, .tpl .thumb, .info-grid > *) { box-shadow: var(--clay-shadow) !important; border: none !important; }
+.ui-clay .stor { border-radius: 30px !important; }
+.ui-clay .tpl .thumb { border-radius: 18px !important; }
+
+/* touch: sink fast, spring back slowly (like pressing clay) */
+.ui-clay :is(.cat, .file-row, .style-pick button, .q-item, .tool, .list-item, .tpl, .btn, .fab, .fab-menu button, .filter-btn, .icon-btn, .seg button) {
+  transition: transform .5s cubic-bezier(.22,1.6,.36,1), box-shadow .35s ease, background-color .2s, border-radius .4s ease; -webkit-tap-highlight-color: transparent; }
+.ui-clay :is(.cat, .file-row, .style-pick button, .q-item, .tool, .tpl, .btn, .fab, .fab-menu button, .filter-btn, .seg button):active { transition-duration: .09s; transform: scale(.955); }
+.ui-clay .list-item:active { transition-duration: .09s; transform: scale(.985); background: rgba(110,130,100,.08) !important; }
+.ui-clay .btn.primary:active, .ui-clay .fab:active { box-shadow: 0 4px 10px -4px rgba(91,63,224,.6), inset 0 2px 6px rgba(40,20,140,.45) !important; }
+.ui-clay .q-item:active i { transform: scale(.92); box-shadow: 2px 3px 6px var(--clay-lo), inset 2px 3px 6px rgba(0,0,0,.18) !important; }
+.ui-clay .q-item i { transition: transform .5s cubic-bezier(.22,1.6,.36,1), box-shadow .3s; }
+
+/* gloss sweep across purple buttons, once as they appear */
+.ui-clay .btn.primary { position: relative; overflow: hidden; }
+.ui-clay .fab { overflow: hidden; }
+.ui-clay :is(.btn.primary, .fab)::after { content: ''; position: absolute; inset: 0; pointer-events: none; border-radius: inherit;
+  background: linear-gradient(105deg, transparent 30%, rgba(255,255,255,.45) 48%, transparent 62%) -160% 0 / 250% 100% no-repeat; animation: clayGloss 1.4s ease .5s both; }
+@keyframes clayGloss { to { background-position: 160% 0; } }
+
+/* smoother melt: lighter blur on the big cards, inner content only fades (no blur on dozens of rows) */
+@keyframes clayIn { 0% { opacity: 0; filter: blur(6px); transform: translate3d(0,14px,0) scale(.92); border-radius: 46% 54% 42% 58% / 52% 40% 60% 48%; }
+  55% { opacity: 1; filter: blur(.8px); border-radius: 34% 30% 38% 28% / 30% 38% 28% 36%; transform: translate3d(0,-2px,0) scale(1.015); }
+  100% { filter: none; transform: none; } }
+.ui-clay .screen.enter :is(.quick > *, .cat, .tool, .list-group, .file-row, .me-stats, .apps-banner, .tools-grid, .empty, .style-pick > *) { animation-duration: .62s !important; animation-timing-function: cubic-bezier(.2,.85,.25,1) !important; }
+@keyframes clayInner { from { opacity: 0; } }
+.ui-clay .screen.enter :is(.cat, .list-group, .file-row, .me-stats, .apps-banner, .empty, .style-pick > *) > * { animation: clayInner .4s cubic-bezier(.2,.8,.2,1) .2s backwards; }
+@keyframes clayOut { 0% { filter: none; } 100% { filter: blur(4px); transform: translate3d(0,6px,0) scale(.95); border-radius: 44% 56% 40% 60% / 56% 42% 58% 44%; opacity: .45; } }
+@keyframes clayOutInner { to { opacity: 0; } }
+.ui-clay .screen.melting :is(.quick > *, .cat, .list-group, .file-row, .me-stats, .apps-banner, .tools-grid, .empty, .style-pick > *, .searchbar, .home-tabs, .seg) { animation-duration: .2s !important; }
+.ui-clay .screen.melting :is(.cat, .list-group, .file-row, .me-stats, .apps-banner, .tools-grid, .empty, .style-pick > *) > *,
+.ui-clay .screen.melting :is(.tb-title, .tb-greet, .section-title, .hint, .me-card) { animation: clayOutInner .16s ease-in forwards !important; }
+.ui-clay .screen.melting { pointer-events: none; }
+
+/* home tabs, filter, icon buttons */
+.ui-clay .home-tabs { background: transparent !important; border-bottom: none !important; }
+.ui-clay .home-tabs button[data-ht] { background: var(--clay-face); box-shadow: 4px 5px 10px var(--clay-lo), -3px -3px 8px var(--clay-hi); border-radius: 999px !important; padding: 7px 14px !important; color: var(--muted); }
+.ui-clay .home-tabs button[data-ht].on { background: linear-gradient(180deg, #7A62FF, #5B3FE0) !important; color: #fff !important; box-shadow: 0 8px 16px -6px rgba(91,63,224,.6), inset 0 1px 0 rgba(255,255,255,.35), inset 0 -3px 6px rgba(40,20,140,.35); }
+.ui-clay .home-tabs button[data-ht].on::after { display: none; }
+.ui-clay .filter-btn { background: var(--clay-face) !important; box-shadow: 4px 5px 10px var(--clay-lo), -3px -3px 8px var(--clay-hi) !important; border-radius: 999px; }
+.ui-clay .topbar .icon-btn:active { background: transparent; box-shadow: var(--clay-inset); }
+
+/* switch: pressed-in track, puffy knob, indigo when on */
+.ui-clay .switch { background: var(--bg) !important; box-shadow: var(--clay-inset); }
+.ui-clay .switch::after { background: linear-gradient(150deg, #fff, #E9EEE4); box-shadow: 2px 3px 6px rgba(60,80,55,.35), inset 0 1px 0 #fff; }
+.ui-clay .switch.on { background: linear-gradient(180deg, #7A62FF, #5B3FE0) !important; box-shadow: inset 2px 3px 6px rgba(40,20,140,.45), 0 4px 10px -4px rgba(91,63,224,.55); }
+.ui-clay.dark .switch::after { background: linear-gradient(150deg, #EEF1EA, #C9D0C4); }
+
+/* text fields: pressed into the clay, indigo glow on focus */
+.ui-clay :is(.field input, .field select, .field textarea) { background: var(--bg) !important; border: none !important; border-radius: 16px !important; box-shadow: var(--clay-inset); transition: box-shadow .25s; }
+.ui-clay :is(.field input, .field select, .field textarea):focus { box-shadow: var(--clay-inset), 0 0 0 2px color-mix(in srgb, var(--clay-ink) 55%, transparent); }
+.ui-clay .searchbar:focus-within { box-shadow: var(--clay-inset), 0 0 0 2px color-mix(in srgb, var(--clay-ink) 45%, transparent) !important; }
+
+/* toast: light clay pill with indigo action */
+.ui-clay .toast { background: var(--clay-face) !important; color: var(--text) !important; border-radius: 22px; box-shadow: 8px 10px 24px var(--clay-lo), -4px -4px 14px var(--clay-hi), inset 1px 1px 0 rgba(255,255,255,.9) !important; font-weight: 600; }
+.ui-clay .toast .toast-act { color: var(--clay-ink) !important; font-weight: 800; }
+
+/* sheets & dialogs: sage scrim, rounder clay, puffy arrival */
+.ui-clay .scrim { background: rgba(40,55,38,.28) !important; -webkit-backdrop-filter: blur(3px); backdrop-filter: blur(3px); }
+.ui-clay.dark .scrim { background: rgba(0,0,0,.5) !important; }
+.ui-clay .sheet { border-radius: 32px 32px 0 0 !important; }
+.ui-clay .dialog { border-radius: 30px !important; animation: clayPop .5s cubic-bezier(.22,1.4,.36,1) both; }
+.ui-clay .sheet .grab { background: rgba(110,130,100,.3); box-shadow: inset 1px 1px 2px rgba(0,0,0,.12); height: 5px; }
+@keyframes clayPop { 0% { opacity: 0; transform: scale(.88); border-radius: 46% 54% 42% 58% / 52% 40% 60% 48%; } 60% { opacity: 1; border-radius: 34px; } }
+.ui-clay .sheet-item:active { background: rgba(110,130,100,.1) !important; }
+
+/* storage bar pressed in */
+.ui-clay .stor-bar { box-shadow: var(--clay-inset); background: var(--bg) !important; border-radius: 999px; }
+
+/* nav: selected icon pops, pill gets a faint indigo glow */
+.ui-clay .nav-ind::before { box-shadow: var(--clay-inset), 0 0 0 1px color-mix(in srgb, var(--clay-ink) 10%, transparent) !important; }
+.ui-clay .bottom-nav button.on svg { animation: clayIcon .55s cubic-bezier(.22,1.7,.36,1) both; }
+@keyframes clayIcon { 0% { transform: scale(.7) translateY(3px); } 60% { transform: scale(1.15) translateY(-2px); } }
+
+@media (prefers-reduced-motion: reduce) {
+  .ui-clay body::before, .ui-clay :is(.btn.primary, .fab)::after, .ui-clay .dialog, .ui-clay .bottom-nav button.on svg { animation: none !important; }
+}

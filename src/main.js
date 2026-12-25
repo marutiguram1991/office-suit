@@ -273,7 +273,7 @@ function goTab(t) {
   state.tab = t; state.cloud = null;
   const clay = document.documentElement.classList.contains('ui-clay');
   if (clay && !matchMedia('(prefers-reduced-motion: reduce)').matches) { // cards melt into soft blobs, then the new screen firms up
-    const sc = document.querySelector('.screen'); sc?.classList.add('melting'); clearTimeout(goTab.t); goTab.t = setTimeout(renderShell, 230); return;
+    const sc = document.querySelector('.screen'); sc?.classList.add('melting'); clearTimeout(goTab.t); goTab.t = setTimeout(renderShell, 190); return;
   }
   requestAnimationFrame(() => requestAnimationFrame(renderShell)); // let the pill start moving first
 }
@@ -1020,12 +1020,12 @@ autoPurgeTrash().catch(() => {});
 
 /* ---------------- What's new (shown once after an update) ---------------- */
 const WHATS_NEW = {
-  version: '2.15.0',
+  version: '2.16.0',
   items: [
-    ['sparkles', 'New Clay look', 'Soft sage background with embossed bubbles, puffy 3D cards, pressed-in search bar and glossy purple buttons.'],
-    ['droplets', 'Melt transition', 'Switching tabs melts the cards into soft liquid blobs that firm up into the next screen.'],
-    ['highlighter', 'Karaoke captions', 'Greetings and hints light up word by word with a yellow marker.'],
-    ['palette', 'Your choice', 'Me → App style: switch back to Android 16, Modern, Material You or Liquid Glass any time.'],
+    ['gauge', 'Smoother Clay', 'Lighter melt animation and a background that no longer repaints while you scroll, so tabs and lists feel smoother.'],
+    ['sparkles', 'Glossier cards', 'Soft top light on every clay card, a shine sweep on purple buttons and a bouncy nav icon.'],
+    ['hand', 'Squishy touch', 'Cards and buttons sink quickly when pressed and spring back like soft clay.'],
+    ['toggle-right', 'More in Clay', 'Switches, text fields, toasts, tab chips, sheets and dialogs now match the Clay look.'],
   ],
 };
 (function whatsNew() {
