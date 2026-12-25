@@ -1,10 +1,10 @@
 {
-  "version": "2.12.0",
-  "dir": "v2.12.0",
-  "notes": "v2.12.0: Excel & Word upgrade \u2014 mail merge, number to words (Lakh/Crore), data entry form, fill blanks, statistics, random numbers, shuffle rows, sort lines, clean up text, text to table, QR in documents, 18 new formulas",
-  "date": "2026-12-25T03:09:05.193Z",
+  "version": "2.12.1",
+  "dir": "v2.12.1",
+  "notes": "v2.12.1: More reliable updates \u2014 KB progress, no cut-off on slow internet, backup download server",
+  "date": "2026-12-25T03:21:08.318Z",
   "apk": {
-    "version": "2.3.3",
+    "version": "2.12.1",
     "url": "https://github.com/Marutiguram1991/office-suit/raw/main/apk/OfficeMate.apk"
   },
   "minApk": "2.3.3",

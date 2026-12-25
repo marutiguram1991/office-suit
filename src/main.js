@@ -917,8 +917,9 @@ autoPurgeTrash().catch(() => {});
 
 /* ---------------- What's new (shown once after an update) ---------------- */
 const WHATS_NEW = {
-  version: '2.12.0',
+  version: '2.12.1',
   items: [
+    ['download', 'Faster, safer updates', 'Updates now show KB progress, keep going on slow internet, and switch to a backup server if GitHub is slow.'],
     ['mails', 'Word: Mail merge', 'Insert → Mail merge: one letter, certificate or invoice for every row of an Excel / CSV file.'],
     ['whole-word', 'Number to words', 'Write ₹15,250 as "Rupees Fifteen Thousand Two Hundred Fifty Only" — in Word and Excel (Lakh / Crore).'],
     ['clipboard-list', 'Excel: Data form & more', 'Data tab: entry form, fill blanks, statistics, random numbers, shuffle rows, plus 18 new functions (ROMAN, TOCOL, CUMIPMT…).'],

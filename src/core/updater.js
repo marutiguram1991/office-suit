@@ -28,20 +28,54 @@ export function cmpVer(a, b) {
 const bad = () => JSON.parse(localStorage.getItem(K.bad) || '[]');
 const isBad = (v) => bad().includes(v);
 const markBad = (v) => localStorage.setItem(K.bad, JSON.stringify([...new Set([...bad(), v])].slice(-10)));
-// fetch with a timeout and retries, so a dropped connection can never leave the updater stuck
-async function fetchT(url, init = {}, ms = 45000, tries = 3) {
+// Mirrors of the update folder: GitHub raw first, then the jsDelivr CDN (faster on some mobile networks).
+// Every file is checked against its SHA-1 from the manifest, so a mirror can never install a wrong file.
+const MIRRORS = [UPDATE_BASE, UPDATE_BASE.replace(/^https:\/\/raw\.githubusercontent\.com\/([^/]+)\/([^/]+)\/([^/]+)\//, 'https://cdn.jsdelivr.net/gh/$1/$2@$3/')].filter((v, i, a) => a.indexOf(v) === i);
+let mirror = 0; // the mirror that worked last
+const sleep = (ms) => new Promise(r => setTimeout(r, ms));
+const withTimeout = (p, ms, what) => Promise.race([p, new Promise((_, rej) => setTimeout(() => rej(new Error(what + ' timed out')), ms))]);
+// One download that is only given up when no data arrives for `stall` ms (a slow but working
+// connection is never cut off). onBytes(n) reports progress while the file comes in.
+async function fetchOnce(url, init, stall, onBytes) {
+  const ac = new AbortController(); let t = setTimeout(() => ac.abort(), stall);
+  const kick = () => { clearTimeout(t); t = setTimeout(() => ac.abort(), stall); };
+  try {
+    const r = await fetch(url, { ...init, signal: ac.signal }); kick();
+    if (!r.ok) throw new Error('HTTP ' + r.status);
+    if (!r.body || !r.body.getReader) { const buf = await r.arrayBuffer(); onBytes?.(buf.byteLength); return buf; }
+    const rd = r.body.getReader(), parts = []; let len = 0;
+    for (;;) { const { done, value } = await rd.read(); if (done) break; kick(); parts.push(value); len += value.length; onBytes?.(value.length); }
+    const out = new Uint8Array(len); let o = 0; for (const p of parts) { out.set(p, o); o += p.length; }
+    return out.buffer;
+  } catch (e) { throw ac.signal.aborted ? new Error('No data for ' + Math.round(stall / 1000) + ' s') : e; }
+  finally { clearTimeout(t); }
+}
+async function fetchT(url, init = {}, stall = 20000, tries = 3, onBytes) {
   let err;
   for (let k = 0; k < tries; k++) {
-    const ac = new AbortController(), t = setTimeout(() => ac.abort(), ms);
-    try { const r = await fetch(url, { ...init, signal: ac.signal }); if (!r.ok) throw new Error('HTTP ' + r.status); const buf = await r.arrayBuffer(); clearTimeout(t); return buf; }
-    catch (e) { clearTimeout(t); err = e; if (/HTTP 404/.test(e.message)) break; await new Promise(r => setTimeout(r, 1200 * (k + 1))); }
+    let got = 0;
+    try { return await fetchOnce(url, init, stall, (n) => { got += n; onBytes?.(n); }); }
+    catch (e) { onBytes?.(-got); err = e; if (/HTTP 404/.test(e.message)) break; await sleep(1000 * (k + 1)); }
   }
   throw err;
 }
-const getJson = async (url) => JSON.parse(new TextDecoder().decode(await fetchT(url, { cache: 'no-store' }, 20000)));
+// path inside the update folder → tries each mirror, starting with the one that worked last
+async function fetchUpd(path, opt = {}) {
+  let err;
+  for (let i = 0; i < MIRRORS.length; i++) {
+    const m = (mirror + i) % MIRRORS.length;
+    try { const buf = await fetchT(MIRRORS[m] + path, { cache: 'no-store' }, opt.stall || 20000, opt.tries || 2, opt.onBytes); mirror = m; return buf; }
+    catch (e) { err = e; }
+  }
+  throw err;
+}
+const getJson = async (url) => JSON.parse(new TextDecoder().decode(await fetchT(url, { cache: 'no-store' }, 15000, 2)));
+const getUpdJson = async (path) => JSON.parse(new TextDecoder().decode(await fetchUpd(path, { stall: 15000 })));
 
-let runId = 0, runSeq = 0, beat = 0, progress = 0, wantDialog = false, opts = { canRestart: () => true };
-const STALE = 3 * 60e3; // a run with no progress for 3 minutes is considered dead
+let runId = 0, runSeq = 0, beat = 0, progress = 0, gotBytes = 0, needBytes = 0, wantDialog = false, opts = { canRestart: () => true };
+const kb = (n) => (n >= 1048576 ? (n / 1048576).toFixed(1) + ' MB' : Math.max(1, Math.round(n / 1024)) + ' KB');
+const progressText = () => (needBytes ? `Downloading update… ${progress}% (${kb(gotBytes)} of ${kb(needBytes)})` : 'Getting the update ready…');
+const STALE = 90e3; // a run with no progress for 90 seconds is considered dead
 
 export async function initUpdater(o = {}) {
   opts = { ...opts, ...o };
@@ -77,13 +111,13 @@ async function apply(r) {
 export async function checkForUpdate(manual = false) {
   if (!Capacitor.isNativePlatform()) { if (manual) toast('Updates work in the Android app'); return; }
   if (!configured()) { if (manual) toast('Update server is not set up yet'); return; }
-  if (runId && Date.now() - beat < STALE) { if (manual) { wantDialog = true; toast(`Downloading the update… ${progress}%`); } return; }
+  if (runId && Date.now() - beat < STALE) { if (manual) { wantDialog = true; toast(progressText()); } return; }
   if (!manual && Date.now() - +(localStorage.getItem(K.last) || 0) < 30 * 60e3) return;
   localStorage.setItem(K.last, Date.now());
-  const run = runId = ++runSeq; beat = Date.now(); progress = 0; wantDialog = manual;
+  const run = runId = ++runSeq; beat = Date.now(); progress = 0; gotBytes = 0; needBytes = 0; wantDialog = manual;
   try {
     if (manual) toast('Checking for updates…');
-    const latest = await getJson(UPDATE_BASE + 'latest.json?t=' + Date.now());
+    const latest = await getUpdJson('latest.json?t=' + Date.now());
     if (cmpVer(latest.version, APP_VERSION) <= 0 || isBad(latest.version)) { if (manual) toast(`You have the latest version (${APP_VERSION})`); return; }
     const native = (await App.getInfo().catch(() => ({ version: '0' }))).version;
     if (latest.minApk && cmpVer(latest.minApk, native) > 0) {
@@ -102,7 +136,7 @@ export async function checkForUpdate(manual = false) {
     toast('Update downloaded. It will be installed next time you open OfficeMate.');
   } catch (e) {
     console.warn('update check failed', e);
-    if (manual) toast('Could not check for updates. Check your internet connection.');
+    if (manual || wantDialog) toast(`Update failed: ${e.message || e}. Check your internet and try again.`, 7000, { label: 'Try again', run: () => checkForUpdate(true) });
   } finally { if (runId === run) runId = 0; }
 }
 
@@ -118,32 +152,43 @@ async function sha1(buf) { return [...new Uint8Array(await crypto.subtle.digest(
 function b64(buf) { const u = new Uint8Array(buf); let s = ''; for (let i = 0; i < u.length; i += 0x8000) s += String.fromCharCode.apply(null, u.subarray(i, i + 0x8000)); return btoa(s); }
 
 async function download(latest, manual, run) {
-  const base = UPDATE_BASE + latest.dir + '/';
-  const man = await getJson(base + 'update-manifest.json?t=' + Date.now());
+  const dirPath = latest.dir + '/';
+  const man = await getUpdJson(dirPath + 'update-manifest.json?t=' + Date.now());
   // Files that did not change are copied from the bundle that is running now instead of downloaded again.
   let cur = new Map();
   try { (await getJson('./update-manifest.json')).files.forEach(f => cur.set(f.p, f.h)); } catch { /* first live update */ }
   const dir = 'live/' + latest.version;
-  await Filesystem.rmdir({ path: dir, directory: Directory.Data, recursive: true }).catch(() => {});
-  let n = 0, lastToast = 0;
-  const one = async (f) => {
-    const enc = f.p.split('/').map(encodeURIComponent).join('/');
-    let buf = null;
-    if (cur.get(f.p) === f.h) { try { buf = await fetchT('./' + enc, {}, 15000, 1); if (await sha1(buf) !== f.h) buf = null; } catch { buf = null; } }
-    if (!buf) {
-      for (let k = 0; k < 2 && !buf; k++) {
-        const b = await fetchT(base + enc + (k ? '?r=' + Date.now() : ''), { cache: 'no-store' });
-        if (await sha1(b) === f.h) buf = b;
-      }
-      if (!buf) throw new Error('Corrupt download: ' + f.p);
-    }
-    await Filesystem.writeFile({ path: dir + '/' + f.p, data: b64(buf), directory: Directory.Data, recursive: true });
-    n++; progress = Math.round(n / man.files.length * 100); beat = Date.now(); // still alive
-    if ((manual || wantDialog) && Date.now() - lastToast > 1500) { lastToast = Date.now(); toast(`Downloading update… ${progress}%`); }
+  await withTimeout(Filesystem.rmdir({ path: dir, directory: Directory.Data, recursive: true }), 20000, 'Cleaning').catch(() => {});
+  const enc = (p) => p.split('/').map(encodeURIComponent).join('/');
+  const write = (f, buf) => withTimeout(Filesystem.writeFile({ path: dir + '/' + f.p, data: b64(buf), directory: Directory.Data, recursive: true }), 30000, 'Saving ' + f.p);
+  const total = man.files.length; let done = 0, lastToast = 0;
+  const tick = () => {
+    progress = needBytes ? Math.min(99, Math.round(gotBytes / needBytes * 100)) : Math.round(done / total * 100); beat = Date.now(); // still alive
+    if ((manual || wantDialog) && Date.now() - lastToast > 1500) { lastToast = Date.now(); toast(progressText()); }
   };
-  // 4 files at a time: much faster on mobile data
-  const queue = [...man.files];
-  await Promise.all(Array.from({ length: 4 }, async () => { while (queue.length) await one(queue.shift()); }));
+  // 1) unchanged files: copy locally (fast, no internet)
+  const remote = [];
+  for (const f of man.files) {
+    if (runId !== run) throw new Error('Cancelled');
+    let buf = null;
+    if (cur.get(f.p) === f.h) { try { buf = await fetchT('./' + enc(f.p), {}, 10000, 1); if (await sha1(buf) !== f.h) buf = null; } catch { buf = null; } }
+    if (buf) { await write(f, buf); done++; beat = Date.now(); } else remote.push(f);
+  }
+  // 2) changed files: download, 3 at a time, with progress in bytes
+  needBytes = remote.reduce((a, f) => a + (f.s || 50000), 0); gotBytes = 0; tick();
+  const one = async (f) => {
+    let buf = null;
+    for (let k = 0; k < 2 && !buf; k++) {
+      let mine = 0;
+      const b = await fetchUpd(dirPath + enc(f.p) + (k ? '?r=' + Date.now() : ''), { onBytes: (n) => { mine += n; gotBytes += n; tick(); } });
+      if (await sha1(b) === f.h) buf = b; else gotBytes -= mine;
+    }
+    if (!buf) throw new Error('Damaged download (' + f.p + ')');
+    await write(f, buf); done++; tick();
+  };
+  const queue = [...remote];
+  await Promise.all(Array.from({ length: 3 }, async () => { while (queue.length) { if (runId !== run) throw new Error('Cancelled'); await one(queue.shift()); } }));
+  progress = 100;
   const { uri } = await Filesystem.getUri({ path: dir, directory: Directory.Data });
   const ready = { version: latest.version, dir, path: decodeURI(uri.replace(/^file:\/\//, '')) };
   localStorage.setItem(K.ready, JSON.stringify(ready));
