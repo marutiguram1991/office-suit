@@ -1,8 +1,8 @@
 {
-  "version": "2.18.0",
-  "dir": "v2.18.0",
-  "notes": "Invoice / Bill maker with GST and UPI QR, SIP/FD/RD calculator, Text tools, Recently used tools",
-  "date": "2026-12-26T01:49:56.360Z",
+  "version": "2.19.0",
+  "dir": "v2.19.0",
+  "notes": "Smoother Clay transitions; Word Navigation pane and AutoCorrect; Excel Quick analysis; Photo Erase background",
+  "date": "2026-12-26T02:15:43.623Z",
   "apk": {
     "version": "2.12.1",
     "url": "https://github.com/Marutiguram1991/office-suit/raw/main/apk/OfficeMate.apk"

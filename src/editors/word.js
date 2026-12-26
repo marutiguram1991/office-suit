@@ -3,7 +3,7 @@ import mammoth from 'mammoth';
 import { createShell, tb, sep, sel } from './shell.js';
 import { icon, h, esc, toast, pickColor, prompt, form, sheet, withLoading, dialog, isComposing } from '../core/ui.js';
 import { pickFiles, ACCEPT, extOf, baseName, blobToDataURL } from '../core/io.js';
-import { getSettings } from '../core/store.js';
+import { getSettings, setSetting } from '../core/store.js';
 import { htmlToDocx } from './docx-export.js';
 import { elementToPdf } from './pdf-export.js';
 import { numberToWords } from '../core/words.js';
@@ -305,6 +305,7 @@ export async function mount(container, ctx, opts) {
     extraMenu: [
       { label: 'Find & replace', icon: 'search', run: () => openFind() },
       { label: 'Word count', icon: 'hash', run: () => wordCount() },
+      { label: 'Navigation (headings)', icon: 'list-tree', run: () => navPane() },
       { label: 'Page setup', icon: 'ruler', run: () => pageSetup() },
       { label: 'Table of contents', icon: 'list-tree', run: () => insertToc() },
       { label: 'Insert template block', icon: 'layout-template', run: () => insertBlock() },
@@ -395,6 +396,8 @@ export async function mount(container, ctx, opts) {
       },
       Review(r) {
         tb(r, { icon: 'search', label: 'Find & replace', onClick: () => openFind() });
+        tb(r, { icon: 'list-tree', label: 'Navigate', onClick: navPane });
+        tb(r, { icon: 'wand-sparkles', label: 'AutoCorrect', on: autoCorrectOn(), onClick: function () { const on = !autoCorrectOn(); setSetting('autocorrect', on); this.classList?.toggle('on', on); toast(on ? 'AutoCorrect on: (c) → ©, -> → →, capital letter after a full stop…' : 'AutoCorrect off'); } });
         tb(r, { icon: 'hash', label: 'Word count', onClick: wordCount });
         tb(r, { icon: 'spell-check', label: 'Spelling', on: page.spellcheck, onClick: function () { page.spellcheck = !page.spellcheck; this.classList?.toggle('on'); toast('Spell check ' + (page.spellcheck ? 'on' : 'off')); } });
         tb(r, { icon: 'book-open', label: 'Read mode', onClick: toggleRead });
@@ -458,6 +461,42 @@ export async function mount(container, ctx, opts) {
   const tcAuthor = () => (getSettings().author || '').trim() || 'OfficeMate user';
   const mkTc = (tag) => { const el = document.createElement(tag); el.className = 'tc'; el.dataset.au = tcAuthor(); el.dataset.dt = new Date().toISOString(); return el; };
   const tracking = () => !!layout.track;
+  /* ---- Navigation pane: jump to any heading ---- */
+  async function navPane() {
+    const hs = [...page.querySelectorAll('h1, h2, h3, h4')].filter(el => el.textContent.trim());
+    const items = [{ icon: 'arrow-up-to-line', label: 'Top of document', value: 'top' }];
+    if (!hs.length) items.push({ icon: 'info', label: 'No headings yet: use Heading 1–4 from Home → Styles', value: '' });
+    hs.slice(0, 120).forEach((el, i) => { const lvl = +el.tagName[1]; items.push({ icon: lvl === 1 ? 'heading-1' : lvl === 2 ? 'heading-2' : lvl === 3 ? 'heading-3' : 'heading-4', label: '\u2003'.repeat(lvl - 1) + el.textContent.trim().slice(0, 70), value: 'h' + i }); });
+    items.push({ icon: 'arrow-down-to-line', label: 'End of document', value: 'end' });
+    const v = await sheet(`Navigation · ${hs.length} heading${hs.length === 1 ? '' : 's'}`, items); if (!v) return;
+    if (v === 'top') return scroll.scrollTo({ top: 0, behavior: 'smooth' });
+    if (v === 'end') return scroll.scrollTo({ top: scroll.scrollHeight, behavior: 'smooth' });
+    const el = hs[+v.slice(1)]; el.scrollIntoView({ block: 'start', behavior: 'smooth' });
+    el.classList.add('nav-flash'); setTimeout(() => el.classList.remove('nav-flash'), 1600);
+    const r = document.createRange(); r.selectNodeContents(el); r.collapse(false); const sl = getSelection(); sl.removeAllRanges(); sl.addRange(r);
+  }
+  /* ---- AutoCorrect: fixes as you type (after a space or punctuation) ---- */
+  function autoCorrectOn() { return getSettings().autocorrect !== false; }
+  const AC = { '(c)': '©', '(r)': '®', '(tm)': '™', '->': '→', '<-': '←', '=>': '⇒', '<=>': '⇔', '--': '—', '1/2': '½', '1/4': '¼', '3/4': '¾', '+-': '±', 'i': 'I', "i'm": "I'm", "i'll": "I'll", "i've": "I've", "i'd": "I'd", 'teh': 'the', 'adn': 'and', 'thier': 'their', 'recieve': 'receive', 'seperate': 'separate', 'occured': 'occurred', 'untill': 'until', 'wich': 'which', 'becuase': 'because', 'dont': "don't", 'cant': "can't", 'wont': "won't", 'didnt': "didn't", 'doesnt': "doesn't", 'isnt': "isn't" };
+  page.addEventListener('input', (e) => {
+    if (!autoCorrectOn() || tracking() || readMode) return;
+    if (e.inputType !== 'insertText' || !e.data || !/^[\s.,!?;:)]$/.test(e.data)) return;
+    const sl = getSelection(); if (!sl.rangeCount || !sl.isCollapsed) return;
+    const node = sl.anchorNode, off = sl.anchorOffset; if (!node || node.nodeType !== 3 || node.parentElement.closest('pre, code, a, .toc, [contenteditable=false]')) return;
+    const before = node.data.slice(0, off - 1), m = /(\S+)$/.exec(before); if (!m) return;
+    const word = m[1], start = off - 1 - word.length;
+    let rep = AC[word] ?? AC[word.toLowerCase()];
+    if (rep && /^[a-z]/i.test(word) && word[0] === word[0].toUpperCase() && rep[0] !== rep[0].toUpperCase()) rep = rep[0].toUpperCase() + rep.slice(1);
+    const cand = rep || word;
+    if (/^[a-z]/.test(cand) && (rep || (word.length > 1 && /^[a-z'’-]+[.,!?;:]?$/.test(word)))) { // capital letter to start a sentence
+      const prev = node.data.slice(0, start); const atStart = !prev.trim() && !node.previousSibling;
+      if (atStart || /[.!?]\s+$/.test(prev)) rep = cand[0].toUpperCase() + cand.slice(1);
+    }
+    if (!rep || rep === word) return;
+    const r = document.createRange(); r.setStart(node, start); r.setEnd(node, start + word.length);
+    sl.removeAllRanges(); sl.addRange(r); document.execCommand('insertText', false, rep);
+    const c = document.createRange(); const n2 = sl.anchorNode, o2 = sl.anchorOffset; c.setStart(n2, Math.min(o2 + 1, n2.length ?? o2)); c.collapse(true); sl.removeAllRanges(); sl.addRange(c);
+  });
   const elOf = (n) => (n.nodeType === 3 ? n.parentElement : n);
   function tcMarkRange(rg) {
     // split boundary text nodes; own insertions are really removed, other text is wrapped in <del>

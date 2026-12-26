@@ -336,6 +336,7 @@ export async function mount(container, ctx, opts) {
         tb(r, { icon: 'sigma', label: 'AutoSum', onClick: autoSum });
         tb(r, { icon: 'square-function', label: 'Function', onClick: insertFunction });
         tb(r, { icon: 'chart-column', label: 'Chart', onClick: chart });
+        tb(r, { icon: 'zap', label: 'Quick analysis', onClick: quickAnalysis });
         tb(r, { icon: 'table-properties', label: 'Pivot table', onClick: pivotTable });
         tb(r, { icon: 'link', label: 'Link', onClick: editLink });
         tb(r, { icon: 'message-square-plus', label: 'Note', onClick: editNote });
@@ -377,6 +378,7 @@ export async function mount(container, ctx, opts) {
         tb(r, { icon: 'columns-3', label: 'Text to columns', onClick: textToCols });
         sep(r);
         tb(r, { icon: 'clipboard-list', label: 'Data form', onClick: dataForm });
+        tb(r, { icon: 'zap', label: 'Quick analysis', onClick: quickAnalysis });
         tb(r, { icon: 'paint-bucket', label: 'Fill blanks', onClick: fillBlanks });
         tb(r, { icon: 'whole-word', label: 'Number to words', onClick: numToWords });
         tb(r, { icon: 'chart-no-axes-column', label: 'Statistics', onClick: statistics });
@@ -2266,6 +2268,48 @@ export async function mount(container, ctx, opts) {
     ], 'Apply');
     if (!o) return;
     styleSel({ fmt: o.f === 'general' ? undefined : (o.nf.trim() && o.f === 'general' ? 'custom' : o.f), nf: o.f === 'custom' || (o.nf.trim() && o.f === 'general') ? o.nf.trim() || '0.00' : undefined, dec: o.dec === '' ? undefined : Math.max(0, Math.min(10, +o.dec)) });
+  }
+
+  /* ---------- v2.19 Quick analysis: one tap totals, % of total, running total, rank ---------- */
+  async function quickAnalysis() {
+    let g = selRange();
+    if (g.r1 === g.r2 && g.c1 === g.c2) { g = { r1: 0, r2: Math.max(0, usedRows(S) - 1), c1: 0, c2: Math.max(0, usedCols(S) - 1) }; }
+    const cols = []; for (let c = g.c1; c <= g.c2; c++) { let n = 0; for (let r = g.r1; r <= g.r2; r++) if (typeof valueOf(S, r, c) === 'number') n++; if (n) cols.push(c); }
+    if (!cols.length) return toast('Select a range with numbers first');
+    const hdr = cols.some(c => typeof valueOf(S, g.r1, c) !== 'number' && !isBlank(g.r1, c)); // first row looks like headings
+    const d1 = hdr ? g.r1 + 1 : g.r1; let d2 = g.r2;
+    const isTotalRow = (r) => /^(total|grand total|average|sum)$/i.test(String(valueOf(S, r, g.c1) ?? '').trim()) || cols.some(c => /^=(SUM|AVERAGE)\(/i.test(String(S.cells[key(r, c)]?.v ?? '')));
+    while (d2 > d1 && isTotalRow(d2)) d2--; // leave an existing totals row out of the maths
+    if (d2 < d1) return toast('Select at least one row of numbers');
+    let sum = 0, cnt = 0, mx = -Infinity, mn = Infinity;
+    cols.forEach(c => { for (let r = d1; r <= d2; r++) { const v = valueOf(S, r, c); if (typeof v === 'number') { sum += v; cnt++; mx = Math.max(mx, v); mn = Math.min(mn, v); } } });
+    const f = (v) => (Math.round(v * 100) / 100).toLocaleString('en-IN');
+    const D = String.fromCharCode(36);
+    const tc = cols[cols.length - 1], ref = (r, c, abs) => abs ? `${D}${colName(c)}${D}${r + 1}` : `${colName(c)}${r + 1}`, rng = (c) => `${ref(d1, c, true)}:${ref(d2, c, true)}`;
+    const v = await actionSheet(`Sum ${f(sum)} · Avg ${f(sum / cnt)} · Max ${f(mx)} · Min ${f(mn)} · ${cnt} numbers`, [
+      { icon: 'sigma', label: 'Totals row (SUM)', value: 'sum' }, { icon: 'divide', label: 'Average row', value: 'avg' },
+      { icon: 'percent', label: `% of total column (for ${colName(tc)})`, value: 'pct' }, { icon: 'trending-up', label: `Running total column (for ${colName(tc)})`, value: 'run' },
+      { icon: 'trophy', label: `Rank column (for ${colName(tc)})`, value: 'rank' }, { icon: 'chart-column', label: 'Chart of this data', value: 'chart' },
+    ]);
+    if (!v) return;
+    if (v === 'chart') return chart();
+    snapshot(); const style = (r, c, st) => { const cl = S.cells[key(r, c)]; if (cl) cl.s = { ...(cl.s || {}), ...st }; };
+    if (v === 'sum' || v === 'avg') {
+      const r = d2 + 1, fn = v === 'sum' ? 'SUM' : 'AVERAGE';
+      if (g.c1 < cols[0] && isBlank(r, g.c1)) { setCell(r, g.c1, v === 'sum' ? 'Total' : 'Average', { record: false }); style(r, g.c1, { b: true }); }
+      cols.forEach(c => { setCell(r, c, `=${fn}(${ref(d1, c)}:${ref(d2, c)})`, { record: false }); style(r, c, { b: true }); });
+      toast(v === 'sum' ? 'Totals row added' : 'Average row added');
+    } else {
+      const oc = g.c2 + 1, label = { pct: '% of total', run: 'Running total', rank: 'Rank' }[v];
+      if (hdr) { setCell(g.r1, oc, label, { record: false }); style(g.r1, oc, { b: true }); }
+      for (let r = d1; r <= d2; r++) {
+        if (typeof valueOf(S, r, tc) !== 'number') continue;
+        const fm = v === 'pct' ? `=${ref(r, tc)}/SUM(${rng(tc)})` : v === 'run' ? `=SUM(${ref(d1, tc, true)}:${ref(r, tc)})` : `=RANK(${ref(r, tc)},${rng(tc)})`;
+        setCell(r, oc, fm, { record: false }); if (v === 'pct') style(r, oc, { fmt: 'percent' });
+      }
+      toast(`${label} added in column ${colName(oc)}`);
+    }
+    refresh(); changed();
   }
 
   /* ---------- v2.12 data tools ---------- */

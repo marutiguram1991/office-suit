@@ -444,6 +444,61 @@ export async function mount(container, ctx, opts) {
     filter = 'none'; adj = ZERO();
     base = fb; ink = newCanvas(fb.width, fb.height); crop = null; layout(); show(); shell.markDirty(); toast('Frame added');
   }
+  /* ---------- Background eraser: tap a colour (or auto from the edges) and it turns transparent ---------- */
+  let bgTol = 28, bgWhere = 'touch', bgDown = null;
+  function eraseColor(seeds, { global = false } = {}) {
+    const c = renderFull(), W = c.width, H = c.height, g = c.getContext('2d'), im = g.getImageData(0, 0, W, H), d = im.data;
+    const tol2 = (bgTol * 4.4) ** 2, mask = new Uint8Array(W * H);
+    const ref = seeds.map(([x, y]) => { const i = (y * W + x) * 4; return [d[i], d[i + 1], d[i + 2]]; });
+    const near = (i, r) => { const dr = d[i] - r[0], dg = d[i + 1] - r[1], db = d[i + 2] - r[2]; return dr * dr + dg * dg + db * db <= tol2 && d[i + 3] > 0; };
+    if (global) { for (let p = 0; p < W * H; p++) if (ref.some(r => near(p * 4, r))) mask[p] = 1; }
+    else {
+      const st = new Int32Array(W * H); let sp = 0;
+      seeds.forEach(([x, y], k) => {
+        const r = ref[k], p0 = y * W + x; if (mask[p0] || !near(p0 * 4, r)) return; mask[p0] = 1; st[sp++] = p0;
+        while (sp) { const p = st[--sp], x1 = p % W, y1 = (p - x1) / W;
+          if (x1 > 0 && !mask[p - 1] && near((p - 1) * 4, r)) { mask[p - 1] = 1; st[sp++] = p - 1; }
+          if (x1 < W - 1 && !mask[p + 1] && near((p + 1) * 4, r)) { mask[p + 1] = 1; st[sp++] = p + 1; }
+          if (y1 > 0 && !mask[p - W] && near((p - W) * 4, r)) { mask[p - W] = 1; st[sp++] = p - W; }
+          if (y1 < H - 1 && !mask[p + W] && near((p + W) * 4, r)) { mask[p + W] = 1; st[sp++] = p + W; } }
+      });
+    }
+    let n = 0;
+    for (let p = 0; p < W * H; p++) {
+      if (mask[p]) { d[p * 4 + 3] = 0; n++; continue; }
+      const x = p % W, y = (p - x) / W; // soften the cut edge so it does not look jagged
+      const e = (x > 0 && mask[p - 1]) + (x < W - 1 && mask[p + 1]) + (y > 0 && mask[p - W]) + (y < H - 1 && mask[p + W]);
+      if (e) d[p * 4 + 3] = Math.round(d[p * 4 + 3] * (1 - e * 0.18));
+    }
+    if (!n) return 0;
+    pushUndo(true); g.putImageData(im, 0, 0);
+    filter = 'none'; adj = ZERO(); base = c; ink = newCanvas(W, H); outType = 'png'; ctx.setName(baseName(ctx.name) + '.png'); shell.showName(); layout(); show(); shell.markDirty();
+    return n / (W * H);
+  }
+  function autoBg() { // seeds: border pixels that share the most common border colour
+    const c = renderFull(), W = c.width, H = c.height, d = c.getContext('2d').getImageData(0, 0, W, H).data, pts = [], hist = new Map();
+    const step = Math.max(1, Math.round((W + H) / 400));
+    for (let x = 0; x < W; x += step) pts.push([x, 0], [x, H - 1]);
+    for (let y = 0; y < H; y += step) pts.push([0, y], [W - 1, y]);
+    const key = ([x, y]) => { const i = (y * W + x) * 4; return (d[i] >> 4) << 8 | (d[i + 1] >> 4) << 4 | d[i + 2] >> 4; };
+    pts.forEach(p => { const k = key(p); hist.set(k, (hist.get(k) || 0) + 1); });
+    const top = [...hist.entries()].sort((a, b) => b[1] - a[1])[0][0];
+    const i0 = (pt) => (pt[1] * W + pt[0]) * 4, t = pts.find(p => key(p) === top), r0 = [d[i0(t)], d[i0(t) + 1], d[i0(t) + 2]], tol2 = (bgTol * 4.4) ** 2;
+    const seeds = pts.filter(p => { const i = i0(p); return (d[i] - r0[0]) ** 2 + (d[i + 1] - r0[1]) ** 2 + (d[i + 2] - r0[2]) ** 2 <= tol2; });
+    const f = eraseColor(seeds); toast(f ? `Background removed (${Math.round(f * 100)}% of the photo)` : 'Could not find a plain background: tap it instead');
+  }
+  async function bgFill(col) {
+    if (col === 'pick') { col = await pickColor('Background colour', false); if (!col) return; }
+    pushUndo(true); const c = renderFull(), o = newCanvas(c.width, c.height), g = o.getContext('2d');
+    g.fillStyle = col; g.fillRect(0, 0, o.width, o.height); g.drawImage(c, 0, 0);
+    filter = 'none'; adj = ZERO(); base = o; ink = newCanvas(o.width, o.height); outType = 'jpg'; ctx.setName(baseName(ctx.name) + '.jpg'); shell.showName(); layout(); show(); shell.markDirty(); toast('Background filled');
+  }
+  live.addEventListener('pointerdown', (e) => { if (mode === 'bg') bgDown = [e.clientX, e.clientY]; });
+  live.addEventListener('pointerup', (e) => {
+    if (mode !== 'bg' || !bgDown) return; const moved = Math.hypot(e.clientX - bgDown[0], e.clientY - bgDown[1]); bgDown = null; if (moved > 12) return;
+    const p = toImg(e), x = Math.max(0, Math.min(base.width - 1, Math.round(p.x))), y = Math.max(0, Math.min(base.height - 1, Math.round(p.y)));
+    const f = eraseColor([[x, y]], { global: bgWhere === 'all' }); if (!f) toast('Nothing to remove there');
+  });
   async function roundCorners() {
     if (activeText) await commitText();
     pushUndo(true);
@@ -566,6 +621,18 @@ export async function mount(container, ctx, opts) {
       tb(r, { icon: 'a-arrow-up', label: 'Bigger', onClick: () => { textStyle.size = Math.min(40, textStyle.size + 2); placeText(); } });
       sep(r);
       STICKERS.forEach(s => tb(r, { html: `<span style="font-size:26px;line-height:1">${s}</span>`, onClick: async () => { if (activeText) await commitText(); Object.assign(textStyle, { size: Math.max(textStyle.size, 14), outline: false, box: false, shadow: false }); activeText = { text: s, x: base.width / 2, y: base.height / 2 }; placeText(); show(); } }));
+    },
+    'Erase BG'(r) {
+      ribbonTab = 'Erase BG'; setMode('bg');
+      info.querySelector('.hintx').textContent = 'Tap the background to remove it';
+      tb(r, { icon: 'wand-sparkles', label: 'Auto remove', cls: 'accent', onClick: autoBg });
+      tb(r, { icon: 'pointer', label: 'Tap area', on: bgWhere === 'touch', onClick: () => { bgWhere = 'touch'; show(); } });
+      tb(r, { icon: 'pipette', label: 'Same colour everywhere', on: bgWhere === 'all', onClick: () => { bgWhere = 'all'; show(); } });
+      const sb = h(`<div class="slider-box"><span>Strength</span><input type="range" min="5" max="80" step="1" value="${bgTol}"><b>${bgTol}</b></div>`);
+      const sr = sb.querySelector('input'); sr.oninput = () => { bgTol = +sr.value; sb.querySelector('b').textContent = bgTol; }; r.appendChild(sb);
+      sep(r);
+      [['#FFFFFF', 'White'], ['#2D6CDF', 'Passport blue'], ['#E8EEF6', 'Light grey']].forEach(([c, l]) => tb(r, { html: `<span class="dot" style="background:${c}"></span>`, label: l, onClick: () => bgFill(c) }));
+      tb(r, { icon: 'palette', label: 'Colour fill', onClick: () => bgFill('pick') });
     },
     Frame(r) {
       ribbonTab = 'Frame'; setMode('view');

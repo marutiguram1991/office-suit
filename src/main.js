@@ -187,7 +187,7 @@ let lastView = '', lastHomeTab = '', navIdx = -1, navFromPx = null, segFrom = nu
 function renderShell() {
   if (state.tab === 'tools') state.tab = 'apps';
   if (state.tab === 'settings') state.tab = 'me';
-  app.innerHTML = '';
+  [...app.children].forEach(c => { if (!c.classList.contains('screen-ghost')) c.remove(); });
   const screen = h('<div class="screen"></div>');
   app.appendChild(screen);
   const view = state.tab + '|' + (state.cloud || ''), tabChanged = view.split('|')[0] !== lastView.split('|')[0];
@@ -274,7 +274,15 @@ function goTab(t) {
   state.tab = t; state.cloud = null; haptic(6);
   const clay = document.documentElement.classList.contains('ui-clay');
   if (clay && !matchMedia('(prefers-reduced-motion: reduce)').matches) { // cards melt into soft blobs, then the new screen firms up
-    const sc = document.querySelector('.screen'); sc?.classList.add('melting'); clearTimeout(goTab.t); goTab.t = setTimeout(renderShell, 190); return;
+    // the old screen stays as a ghost that squishes away while the new one jellies in: no blank gap
+    document.querySelectorAll('.screen-ghost').forEach(g => g.remove());
+    const sc = document.querySelector('#app > .screen');
+    if (sc) {
+      const T = NAV.map(x => x[0]), dir = Math.sign(T.indexOf(t) - T.indexOf(lastView.split('|')[0])) || 1;
+      const top = sc.scrollTop; sc.classList.remove('enter', 'swiping', 'swipe-back'); sc.classList.add('screen-ghost'); sc.style.setProperty('--gd', dir); sc.scrollTop = top;
+      setTimeout(() => sc.remove(), 340);
+    }
+    requestAnimationFrame(renderShell); return;
   }
   requestAnimationFrame(() => requestAnimationFrame(renderShell)); // let the pill start moving first
 }
@@ -972,12 +980,12 @@ function renderSettings(screen) {
     </div><div style="height:90px"></div>`;
   screen.querySelectorAll('[data-ui]').forEach(b => b.onclick = () => {
     if (getSettings().uiStyle === b.dataset.ui || (!getSettings().uiStyle && b.dataset.ui === 'x')) return;
-    const go = () => { setSetting('uiStyle', b.dataset.ui); applyTheme(); const st = screen.scrollTop; renderShell(); document.querySelector('.screen').scrollTop = st; };
+    const go = () => { setSetting('uiStyle', b.dataset.ui); applyTheme(); const st = screen.scrollTop; renderShell(); document.querySelector('#app > .screen:not(.screen-ghost)').scrollTop = st; };
     if (document.startViewTransition) document.startViewTransition(go); else go();
   });
   screen.querySelectorAll('[data-th]').forEach(b => b.onclick = () => { setSetting('theme', b.dataset.th); applyTheme(); renderShell(); });
   screen.querySelectorAll('[data-seed]').forEach(b => b.onclick = () => {
-    const go = () => { setSetting('seed', b.dataset.seed); applyTheme(); const st = screen.scrollTop; renderShell(); document.querySelector('.screen').scrollTop = st; };
+    const go = () => { setSetting('seed', b.dataset.seed); applyTheme(); const st = screen.scrollTop; renderShell(); document.querySelector('#app > .screen:not(.screen-ghost)').scrollTop = st; };
     if (document.startViewTransition) document.startViewTransition(go); else go();
   });
   screen.querySelectorAll('[data-lang]').forEach(b => b.onclick = () => { setSetting('lang', b.dataset.lang); renderShell(); });
@@ -1079,12 +1087,12 @@ autoPurgeTrash().catch(() => {});
 
 /* ---------------- What's new (shown once after an update) ---------------- */
 const WHATS_NEW = {
-  version: '2.18.0',
+  version: '2.19.0',
   items: [
-    ['receipt-indian-rupee', 'Invoice / Bill maker', 'Make a GST tax invoice or simple bill as a PDF, with amount in words and a UPI pay QR. Your business details and invoice number are remembered.'],
-    ['trending-up', 'SIP / FD / RD calculator', 'See how SIP (with step-up), lumpsum, FD and RD grow, with a year-wise chart and Excel table.'],
-    ['whole-word', 'Text tools', 'Change case, clean spaces and line breaks, remove duplicate lines, sort, find & replace, with live word count.'],
-    ['history', 'Recently used', 'Your last used tools now sit at the top of the Apps tab.'],
+    ['sparkles', 'Smoother Clay transitions', 'Switching tabs in Clay style now cross-fades: the old screen melts away while the new one springs in, with no blank flash.'],
+    ['list-tree', 'Word: Navigation & AutoCorrect', 'Jump to any heading from Review → Navigate. AutoCorrect fixes (c) → ©, -> → →, teh → the and capitals after a full stop as you type.'],
+    ['zap', 'Excel: Quick analysis', 'Select numbers and tap Quick analysis for totals, average, % of total, running total, rank or a chart in one tap.'],
+    ['eraser', 'Photo: Erase background', 'Remove a plain background in one tap (or tap the area), then save a transparent PNG or fill it white or passport blue.'],
   ],
 };
 (function whatsNew() {
