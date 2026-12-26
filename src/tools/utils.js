@@ -514,3 +514,5 @@ export const UTILS = {
   signmk: ['Signature maker', 'signature', '#334155', signMaker],
 };
 export function runUtil(id) { return UTILS[id][3]().catch(e => { console.error(e); toast(e.message || String(e)); }); }
+
+export { page, resultCard, field, seg, bindSeg, inr, toBlob, nice };

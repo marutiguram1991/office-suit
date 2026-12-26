@@ -458,7 +458,10 @@ async function editPhoto() {
   if (f) openEditor('image', { file: f, name: f.name && !/^image\.(jpe?g|png)$/i.test(f.name) ? f.name : `Photo ${new Date().toLocaleDateString([], { day: 'numeric', month: 'short' })}.jpg` });
 }
 
+const recentTools = () => { try { return JSON.parse(localStorage.getItem('om_recent_tools') || '[]'); } catch { return []; } };
 async function runToolById(id) {
+  localStorage.setItem('om_recent_tools', JSON.stringify([id, ...recentTools().filter(x => x !== id)].slice(0, 8)));
+  if (['invoice', 'invest', 'text'].includes(id)) return (await import('./tools/biz.js')).runBiz(id);
   if (id === 'imgedit') return editPhoto();
   if (['qr', 'qrscan', 'passport', 'collage', 'gst', 'emi', 'imgsize', 'unit', 'age', 'pct', 'signmk'].includes(id)) return (await import('./tools/utils.js')).runUtil(id);
   const mod = await import('./tools/pdftools.js');
@@ -887,10 +890,13 @@ export const TOOL_LIST = [
   ['age', 'Age calculator', 'cake', '#DB2777'],
   ['pct', 'Percentage', 'percent-circle', '#2563EB'],
   ['signmk', 'Signature maker', 'signature', '#334155'],
+  ['invoice', 'Invoice / Bill', 'receipt-indian-rupee', '#0F766E'],
+  ['invest', 'SIP / FD / RD', 'trending-up', '#15803D'],
+  ['text', 'Text tools', 'whole-word', '#7C3AED'],
 ];
 const TOOL_GROUPS = [
-  ['Everyday tools', ['qr', 'qrscan', 'passport', 'imgsize', 'signmk', 'collage']],
-  ['Calculators', ['gst', 'emi', 'pct', 'age', 'unit']],
+  ['Everyday tools', ['invoice', 'qr', 'qrscan', 'passport', 'imgsize', 'signmk', 'collage', 'text']],
+  ['Calculators', ['gst', 'emi', 'invest', 'pct', 'age', 'unit']],
   ['Photos', ['imgedit', 'img2pdf', 'scan', 'pdf2img']],
   ['PDF editing', ['merge', 'split', 'splitn', 'rotate', 'delete', 'reorder', 'extract', 'sign', 'watermark', 'pagenum', 'crop', 'nup', 'flatten', 'unlock', 'meta']],
   ['Convert', ['pdf2word', 'pdf2txt', 'pdf2csv', 'office2pdf', 'compress', 'grayscale']],
@@ -901,7 +907,7 @@ function renderTools(screen) {
     <div class="hint" style="margin:2px 0 4px">Everything runs on your phone. Files never leave your device.</div>
     <label class="searchbar apps-search">${icon('search')}<input type="search" placeholder="Search ${TOOL_LIST.length} tools" enterkeyhint="search"></label></div>
     <div class="apps-banner"><div><b>Create</b><span>New document, sheet or slides</span></div><button class="btn" id="newBtn">${icon('plus', 'sm')} New</button></div>
-    ${TOOL_GROUPS.map(([g, ids]) => `<div class="section-title">${g}</div><div class="tools-grid">${ids.map(id => { const [, l, ic, c] = byId[id]; return `<button class="tool" data-id="${id}"><div class="ti" style="background:${c};--c:${c}">${icon(ic)}</div><span>${l}</span></button>`; }).join('')}</div>`).join('')}
+    ${[...(recentTools().filter(id => byId[id]).length ? [['Recently used', recentTools().filter(id => byId[id]).slice(0, 4)]] : []), ...TOOL_GROUPS].map(([g, ids]) => `<div class="section-title">${g}</div><div class="tools-grid">${ids.map(id => { const [, l, ic, c] = byId[id]; return `<button class="tool" data-id="${id}"><div class="ti" style="background:${c};--c:${c}">${icon(ic)}</div><span>${l}</span></button>`; }).join('')}</div>`).join('')}
     <div class="empty apps-none" hidden><p>No tool matches that search.</p></div><div style="height:90px"></div>`;
   screen.querySelector('#newBtn').onclick = createMenu;
   const q = screen.querySelector('.apps-search input');
@@ -1073,14 +1079,12 @@ autoPurgeTrash().catch(() => {});
 
 /* ---------------- What's new (shown once after an update) ---------------- */
 const WHATS_NEW = {
-  version: '2.17.0',
+  version: '2.18.0',
   items: [
-    ['hand', 'Swipe between tabs', 'Swipe left or right on Home, Files, Apps and Me. The screen and the nav pill follow your finger.'],
-    ['minimize-2', 'Resize photo to KB', 'Make photos under 20, 50 or 100 KB for forms, or set pixels or a percent. Several photos at once.'],
-    ['signature', 'Signature maker', 'Sign with your finger and save a clean transparent PNG for forms and documents.'],
-    ['calculator', 'New calculators', 'Unit converter (guntha, acre, tola…), Age & date calculator and Percentage calculator.'],
-    ['search', 'Search tools', 'Find any of the 36 tools from the search box on the Apps tab.'],
-    ['vibrate', 'Haptic feedback', 'A light tick on tab change and toggles. Turn it off in Me if you prefer.'],
+    ['receipt-indian-rupee', 'Invoice / Bill maker', 'Make a GST tax invoice or simple bill as a PDF, with amount in words and a UPI pay QR. Your business details and invoice number are remembered.'],
+    ['trending-up', 'SIP / FD / RD calculator', 'See how SIP (with step-up), lumpsum, FD and RD grow, with a year-wise chart and Excel table.'],
+    ['whole-word', 'Text tools', 'Change case, clean spaces and line breaks, remove duplicate lines, sort, find & replace, with live word count.'],
+    ['history', 'Recently used', 'Your last used tools now sit at the top of the Apps tab.'],
   ],
 };
 (function whatsNew() {
