@@ -4,7 +4,7 @@ import './themes.css';
 import { Capacitor } from '@capacitor/core';
 import { App } from '@capacitor/app';
 import { StatusBar, Style } from '@capacitor/status-bar';
-import { icon, h, esc, toast, sheet, confirm, prompt, closeTopOverlay, overlayStack, dialog, withLoading, form } from './core/ui.js';
+import { icon, h, esc, toast, sheet, confirm, prompt, closeTopOverlay, overlayStack, dialog, withLoading, form, haptic } from './core/ui.js';
 import { SchemeTonalSpot, Hct, argbFromHex, hexFromArgb, MaterialDynamicColors as MDC } from '@material/material-color-utilities';
 import { morphOpen, morphClose, rowOut, flash, countUp, themeReveal, stretchOverscroll, scrollReveal, watchOverlays, karaoke } from './core/motion.js';
 import { listRecent, removeRecent, patchRecent, getBlob, getSettings, setSetting, clearRecent, newId, upsertRecent, putBlob, trashRecent, restoreTrash, purgeTrash, emptyTrash, autoPurgeTrash, listTrash, trashDaysLeft } from './core/store.js';
@@ -212,6 +212,7 @@ function renderShell() {
   else if (state.tab === 'apps') renderTools(screen);
   else if (state.tab === 'me') renderSettings(screen);
   stretchOverscroll(screen);
+  bindSwipe(screen);
   if (document.documentElement.classList.contains('ui-clay') && anim === 'enter') screen.querySelectorAll('.tb-greet, .apps-banner p, .empty p, .hint').forEach((e) => karaoke(e));
   requestAnimationFrame(() => scrollReveal(screen, '.tool, .cat, .list-group, .list-item, .file-row, .group-h, .style-pick > *, .color-pick, .me-stats'));
   screen.querySelectorAll('.me-stats b').forEach((b) => { const n = +b.textContent; if (n > 0 && anim === 'enter') { b.textContent = '0'; countUp(b, n, (v) => Math.round(v), 650); } });
@@ -270,7 +271,7 @@ function niKick() { if (!NI.raf) { NI.last = 0; NI.raf = requestAnimationFrame(n
 function niTo(c) { NI.tL = NI.tR = c; niKick(); }
 function goTab(t) {
   if (state.tab === t && !state.cloud) return;
-  state.tab = t; state.cloud = null;
+  state.tab = t; state.cloud = null; haptic(6);
   const clay = document.documentElement.classList.contains('ui-clay');
   if (clay && !matchMedia('(prefers-reduced-motion: reduce)').matches) { // cards melt into soft blobs, then the new screen firms up
     const sc = document.querySelector('.screen'); sc?.classList.add('melting'); clearTimeout(goTab.t); goTab.t = setTimeout(renderShell, 190); return;
@@ -317,6 +318,41 @@ function bindNav(nav) {
   btns.forEach((b, i) => b.addEventListener('click', (e) => { if (e.detail === 0) { niTo(niCenter(i)); goTab(b.dataset.t); } })); // keyboard / accessibility
 }
 const reducedMotion = () => matchMedia('(prefers-reduced-motion: reduce)').matches;
+/* ---------- Swipe between tabs ----------
+   A sideways swipe on a tab's screen drags the screen a little and the nav pill with it,
+   then either flips to the next tab (far enough or flicked) or springs back. */
+function bindSwipe(screen) {
+  if (state.cloud || state.selectMode) return;
+  const T = NAV.map(x => x[0]), idx = T.indexOf(state.tab); if (idx < 0) return;
+  let g = null;
+  screen.style.touchAction = 'pan-y'; // sideways pans come to us, vertical scrolling stays native
+  const skip = (el) => el.closest('input, textarea, select, .tpl-row, .home-tabs, .seg, .u-cats, .bulk-bar, .color-pick, .style-pick, [data-noswipe]');
+  screen.addEventListener('touchstart', (e) => {
+    if (e.touches.length !== 1 || skip(e.target)) { g = null; return; }
+    const t = e.touches[0], w = innerWidth; if (t.clientX < 18 || t.clientX > w - 18) { g = null; return; } // leave Android's back-gesture edges alone
+    g = { x0: t.clientX, y0: t.clientY, t0: performance.now(), lock: 0, dx: 0, w, hist: [] };
+  }, { passive: true });
+  screen.addEventListener('touchmove', (e) => {
+    if (!g) return; const t = e.touches[0], dx = t.clientX - g.x0, dy = t.clientY - g.y0;
+    if (!g.lock) { if (Math.hypot(dx, dy) < 10) return; g.lock = Math.abs(dx) > Math.abs(dy) * 1.4 ? 1 : -1; if (g.lock === 1) { screen.classList.add('swiping'); NI.drag = true; } }
+    if (g.lock !== 1) return;
+    e.preventDefault();
+    const edge = (dx > 0 && idx === 0) || (dx < 0 && idx === T.length - 1);
+    g.dx = edge ? dx * 0.18 : dx; g.hist.push([performance.now(), dx]); if (g.hist.length > 5) g.hist.shift();
+    const k = g.dx / g.w;
+    screen.style.transform = `translate3d(${(g.dx * 0.32).toFixed(1)}px,0,0)`; screen.style.opacity = (1 - Math.min(0.35, Math.abs(k) * 0.5)).toFixed(3);
+    niTo(niCenter(idx) - Math.max(-1, Math.min(1, k)) / T.length);
+  }, { passive: false });
+  const end = () => {
+    if (!g || g.lock !== 1) { g = null; return; } const s0 = g; g = null; NI.drag = false;
+    const h0 = s0.hist[0] || [s0.t0, 0], h1 = s0.hist[s0.hist.length - 1] || h0, v = (h1[1] - h0[1]) / Math.max(1, h1[0] - h0[0]); // px per ms
+    const dir = s0.dx < 0 ? 1 : -1, to = idx + dir, go = to >= 0 && to < T.length && (Math.abs(s0.dx) > s0.w * 0.22 || (Math.abs(v) > 0.45 && Math.sign(v) === -dir));
+    screen.classList.remove('swiping'); screen.classList.add('swipe-back');
+    if (go) { niTo(niCenter(to)); screen.style.transform = `translate3d(${-dir * 40}px,0,0)`; screen.style.opacity = '0.5'; goTab(T[to]); return; }
+    screen.style.transform = ''; screen.style.opacity = ''; niTo(niCenter(idx)); setTimeout(() => screen.classList.remove('swipe-back'), 450);
+  };
+  screen.addEventListener('touchend', end); screen.addEventListener('touchcancel', end);
+}
 
 /** Android 16 FAB menu: the + turns into ×, and pill-shaped actions spring up above it. */
 function fabMenu(fab) {
@@ -424,7 +460,7 @@ async function editPhoto() {
 
 async function runToolById(id) {
   if (id === 'imgedit') return editPhoto();
-  if (['qr', 'qrscan', 'passport', 'collage', 'gst', 'emi'].includes(id)) return (await import('./tools/utils.js')).runUtil(id);
+  if (['qr', 'qrscan', 'passport', 'collage', 'gst', 'emi', 'imgsize', 'unit', 'age', 'pct', 'signmk'].includes(id)) return (await import('./tools/utils.js')).runUtil(id);
   const mod = await import('./tools/pdftools.js');
   if (id === 'scan') return mod.runTool('img2pdf', { camera: true });
   if (id === 'sign') { const [f] = await pickFiles(ACCEPT.pdf); if (f) openEditor('pdf', { file: f, name: f.name, mode: 'sign' }); return; }
@@ -846,9 +882,15 @@ export const TOOL_LIST = [
   ['collage', 'Photo collage', 'layout-dashboard', '#7C3AED'],
   ['gst', 'GST calculator', 'percent', '#B45309'],
   ['emi', 'EMI calculator', 'landmark', '#047857'],
+  ['imgsize', 'Resize photo (KB)', 'minimize-2', '#0E7490'],
+  ['unit', 'Unit converter', 'ruler', '#9333EA'],
+  ['age', 'Age calculator', 'cake', '#DB2777'],
+  ['pct', 'Percentage', 'percent-circle', '#2563EB'],
+  ['signmk', 'Signature maker', 'signature', '#334155'],
 ];
 const TOOL_GROUPS = [
-  ['Everyday tools', ['qr', 'qrscan', 'passport', 'collage', 'gst', 'emi']],
+  ['Everyday tools', ['qr', 'qrscan', 'passport', 'imgsize', 'signmk', 'collage']],
+  ['Calculators', ['gst', 'emi', 'pct', 'age', 'unit']],
   ['Photos', ['imgedit', 'img2pdf', 'scan', 'pdf2img']],
   ['PDF editing', ['merge', 'split', 'splitn', 'rotate', 'delete', 'reorder', 'extract', 'sign', 'watermark', 'pagenum', 'crop', 'nup', 'flatten', 'unlock', 'meta']],
   ['Convert', ['pdf2word', 'pdf2txt', 'pdf2csv', 'office2pdf', 'compress', 'grayscale']],
@@ -856,11 +898,21 @@ const TOOL_GROUPS = [
 function renderTools(screen) {
   const byId = Object.fromEntries(TOOL_LIST.map(t => [t[0], t]));
   screen.innerHTML = `<div class="topbar" style="padding-top:calc(var(--safe-top) + 10px)"><div class="tb-row"><div class="tb-title" style="font-size:22px">Apps</div></div>
-    <div class="hint" style="margin:2px 0 4px">Everything runs on your phone. Files never leave your device.</div></div>
+    <div class="hint" style="margin:2px 0 4px">Everything runs on your phone. Files never leave your device.</div>
+    <label class="searchbar apps-search">${icon('search')}<input type="search" placeholder="Search ${TOOL_LIST.length} tools" enterkeyhint="search"></label></div>
     <div class="apps-banner"><div><b>Create</b><span>New document, sheet or slides</span></div><button class="btn" id="newBtn">${icon('plus', 'sm')} New</button></div>
     ${TOOL_GROUPS.map(([g, ids]) => `<div class="section-title">${g}</div><div class="tools-grid">${ids.map(id => { const [, l, ic, c] = byId[id]; return `<button class="tool" data-id="${id}"><div class="ti" style="background:${c};--c:${c}">${icon(ic)}</div><span>${l}</span></button>`; }).join('')}</div>`).join('')}
-    <div style="height:90px"></div>`;
+    <div class="empty apps-none" hidden><p>No tool matches that search.</p></div><div style="height:90px"></div>`;
   screen.querySelector('#newBtn').onclick = createMenu;
+  const q = screen.querySelector('.apps-search input');
+  q.oninput = () => {
+    const v = q.value.trim().toLowerCase(); let any = false;
+    screen.querySelectorAll('.tools-grid').forEach(g => {
+      let n = 0; g.querySelectorAll('.tool').forEach(t => { const words = t.textContent.toLowerCase().split(/[^a-z0-9]+/), hit = !v || (v.includes(' ') ? t.textContent.toLowerCase().includes(v) : words.some(w => w.startsWith(v)) || t.dataset.id.startsWith(v)); t.hidden = !hit; if (hit) n++; });
+      g.hidden = !n; g.previousElementSibling.hidden = !n; if (n) any = true;
+    });
+    screen.querySelector('.apps-banner').hidden = !!v; screen.querySelector('.apps-none').hidden = any;
+  };
   screen.querySelectorAll('.tool').forEach(b => b.onclick = () => runToolById(b.dataset.id));
 }
 
@@ -896,6 +948,7 @@ function renderSettings(screen) {
       <div class="list-item">${icon('smartphone')}<div class="grow">Save to the original file<div class="sub">Files opened from your phone are updated in place as you edit</div></div><button class="switch ${s.saveOriginal !== false ? 'on' : ''}" data-sw="saveOriginal"></button></div>
       <div class="list-item">${icon('file')}<div class="grow">Page view for documents<div class="sub">On tablets. Phones always open in reflow view; switch under Layout</div></div><button class="switch ${s.pageView ? 'on' : ''}" data-sw="pageView"></button></div>
       <div class="list-item">${icon('spell-check')}<div class="grow">Spell check</div><button class="switch ${s.spell ? 'on' : ''}" data-sw="spell"></button></div>
+      <div class="list-item">${icon('vibrate')}<div class="grow">Haptic feedback<div class="sub">A light tick when you switch tabs, toggle or finish a task</div></div><button class="switch ${s.haptics !== false ? 'on' : ''}" data-sw="haptics"></button></div>
     </div>
     <div class="section-title">${tr('backup')} &amp; ${tr('storage')}</div>
     <div class="list-group">
@@ -963,7 +1016,7 @@ function renderSettings(screen) {
       toast(`Restored ${count} file(s)`); renderShell();
     } catch (e) { toast('Restore failed: ' + e.message); }
   };
-  screen.querySelectorAll('[data-sw]').forEach(b => b.onclick = () => { setSetting(b.dataset.sw, !b.classList.contains('on')); renderShell(); });
+  screen.querySelectorAll('[data-sw]').forEach(b => b.onclick = () => { const on = !b.classList.contains('on'); b.classList.toggle('on', on); setSetting(b.dataset.sw, on); haptic(on ? 10 : 6); });
   screen.querySelector('#updBtn').onclick = () => checkForUpdate(true);
   screen.querySelector('#privBtn').onclick = () => window.open(PRIVACY_URL, '_system');
   screen.querySelector('#meAvatar').onclick = () => screen.querySelector('#author').click();
@@ -1020,12 +1073,14 @@ autoPurgeTrash().catch(() => {});
 
 /* ---------------- What's new (shown once after an update) ---------------- */
 const WHATS_NEW = {
-  version: '2.16.0',
+  version: '2.17.0',
   items: [
-    ['gauge', 'Smoother Clay', 'Lighter melt animation and a background that no longer repaints while you scroll, so tabs and lists feel smoother.'],
-    ['sparkles', 'Glossier cards', 'Soft top light on every clay card, a shine sweep on purple buttons and a bouncy nav icon.'],
-    ['hand', 'Squishy touch', 'Cards and buttons sink quickly when pressed and spring back like soft clay.'],
-    ['toggle-right', 'More in Clay', 'Switches, text fields, toasts, tab chips, sheets and dialogs now match the Clay look.'],
+    ['hand', 'Swipe between tabs', 'Swipe left or right on Home, Files, Apps and Me. The screen and the nav pill follow your finger.'],
+    ['minimize-2', 'Resize photo to KB', 'Make photos under 20, 50 or 100 KB for forms, or set pixels or a percent. Several photos at once.'],
+    ['signature', 'Signature maker', 'Sign with your finger and save a clean transparent PNG for forms and documents.'],
+    ['calculator', 'New calculators', 'Unit converter (guntha, acre, tola…), Age & date calculator and Percentage calculator.'],
+    ['search', 'Search tools', 'Find any of the 36 tools from the search box on the Apps tab.'],
+    ['vibrate', 'Haptic feedback', 'A light tick on tab change and toggles. Turn it off in Me if you prefer.'],
   ],
 };
 (function whatsNew() {

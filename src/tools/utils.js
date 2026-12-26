@@ -1,8 +1,8 @@
 // Everyday utilities: QR maker (incl. UPI), QR/barcode scanner, passport photos,
 // photo collage, GST calculator and EMI / loan calculator. Everything runs on the phone.
-import { icon, h, esc, toast } from '../core/ui.js';
+import { icon, h, esc, toast, haptic } from '../core/ui.js';
 import { pickFiles, ACCEPT, saveToDevice, shareFile, fmtSize } from '../core/io.js';
-import { checkSvg } from '../core/motion.js';
+import { checkSvg, countUp } from '../core/motion.js';
 
 const app = () => document.getElementById('app');
 const inr = (v) => '₹' + (Math.round(v * 100) / 100).toLocaleString('en-IN', { minimumFractionDigits: 2, maximumFractionDigits: 2 });
@@ -278,6 +278,228 @@ async function emi() {
   calc();
 }
 
+/* ---------------- Image resize & compress ---------------- */
+const fmtKB = (b) => b < 1024 * 1024 ? Math.max(1, Math.round(b / 1024)) + ' KB' : (b / 1048576).toFixed(2) + ' MB';
+async function encodeTo(img, w, h, type, q) {
+  const c = document.createElement('canvas'); c.width = Math.max(1, Math.round(w)); c.height = Math.max(1, Math.round(h));
+  const x = c.getContext('2d'); if (type === 'image/jpeg') { x.fillStyle = '#fff'; x.fillRect(0, 0, c.width, c.height); }
+  x.imageSmoothingQuality = 'high'; x.drawImage(img, 0, 0, c.width, c.height);
+  return toBlob(c, type, q);
+}
+/** Smallest change that fits under `limit` bytes: first lower the quality, then the size. */
+async function fitUnder(img, limit, type) {
+  let w = img.naturalWidth, hh = img.naturalHeight, best = null;
+  for (let pass = 0; pass < 12; pass++) {
+    let lo = 0.3, hi = 0.95, ok = null;
+    for (let i = 0; i < 7; i++) { const q = (lo + hi) / 2, b = await encodeTo(img, w, hh, type, q); if (b.size <= limit) { ok = b; lo = q; } else hi = q; }
+    if (ok) return { blob: ok, w, h: hh };
+    best = await encodeTo(img, w, hh, type, 0.3);
+    const k = Math.max(0.5, Math.min(0.9, Math.sqrt(limit / best.size) * 0.95)); w *= k; hh *= k;
+    if (w < 40 || hh < 40) break;
+  }
+  return { blob: best, w, h: hh };
+}
+async function imgResize() {
+  const { body, result } = page('Resize & compress photo', 'Make photos smaller for forms and WhatsApp: set a size in KB (like under 50 KB), exact pixels, or a percentage. Several photos at once.');
+  let mode = 'kb', fmt = 'image/jpeg', files = [];
+  body.innerHTML = `<button class="btn tonal block" data-a="pick">${icon('images', 'sm')} Choose photos</button><div class="u-picked hint" style="margin:8px 0 4px"></div>
+    ${seg('mode', [['kb', 'Size in KB'], ['px', 'Pixels'], ['pct', 'Percent']], mode)}
+    <div class="u-mode"></div>
+    ${seg('fmt', [['image/jpeg', 'JPG'], ['image/webp', 'WebP'], ['image/png', 'PNG']], fmt)}
+    <button class="btn primary block" data-a="go" style="margin-top:12px">${icon('minimize-2', 'sm')} Resize</button>`;
+  const modes = {
+    kb: `<div class="u-chips">${[20, 50, 100, 200, 500].map(k => `<button data-kb="${k}">${k} KB</button>`).join('')}</div>${field('Maximum size (KB)', '<input type="number" inputmode="numeric" data-k="kb" value="100">')}`,
+    px: `<div class="u-row">${field('Width (px)', '<input type="number" inputmode="numeric" data-k="w" placeholder="auto">')}${field('Height (px)', '<input type="number" inputmode="numeric" data-k="h" placeholder="auto">')}</div><p class="hint" style="margin:0">Leave one empty to keep the shape.</p>`,
+    pct: field('Scale', '<input type="range" min="10" max="100" value="50" data-k="pct" style="width:100%">') + '<div class="u-pctv hint" style="margin:0">50%</div>',
+  };
+  const host = body.querySelector('.u-mode');
+  const setMode = (m) => {
+    mode = m; host.innerHTML = modes[m];
+    host.querySelectorAll('[data-kb]').forEach(b => b.onclick = () => { host.querySelector('[data-k=kb]').value = b.dataset.kb; haptic(); });
+    const r = host.querySelector('[data-k=pct]'); if (r) r.oninput = () => host.querySelector('.u-pctv').textContent = r.value + '%';
+  };
+  setMode(mode); bindSeg(body, 'mode', setMode); bindSeg(body, 'fmt', (v) => { fmt = v; });
+  body.querySelector('[data-a=pick]').onclick = async () => {
+    const got = await pickFiles(ACCEPT.image, true); if (!got?.length) return;
+    files = got; body.querySelector('.u-picked').textContent = `${files.length} photo${files.length > 1 ? 's' : ''} · ${fmtKB(files.reduce((a, f) => a + f.size, 0))}`;
+  };
+  body.querySelector('[data-a=go]').onclick = async () => {
+    if (!files.length) return toast('Choose photos first');
+    const v = (k) => +(host.querySelector(`[data-k=${k}]`)?.value || 0);
+    if (mode === 'kb' && !(v('kb') > 0)) return toast('Enter a size in KB');
+    const type = mode === 'kb' && fmt === 'image/png' ? 'image/jpeg' : fmt, ext = { 'image/jpeg': 'jpg', 'image/webp': 'webp', 'image/png': 'png' }[type];
+    result.innerHTML = `<div class="u-progress"><i></i></div>`; const bar = result.querySelector('.u-progress i');
+    const out = [];
+    for (let i = 0; i < files.length; i++) {
+      const f = files[i], img = await loadImg(f), W = img.naturalWidth, H = img.naturalHeight; let r;
+      if (mode === 'kb') r = await fitUnder(img, v('kb') * 1024, type);
+      else {
+        let w = W, hh = H;
+        if (mode === 'pct') { w = W * v('pct') / 100; hh = H * v('pct') / 100; }
+        else if (v('w') && v('h')) { w = v('w'); hh = v('h'); } else if (v('w')) { w = v('w'); hh = H * w / W; } else if (v('h')) { hh = v('h'); w = W * hh / H; }
+        r = { blob: await encodeTo(img, w, hh, type, 0.88), w, h: hh };
+      }
+      out.push({ name: f.name.replace(/\.[^.]+$/, '') + '-small.' + ext, before: f.size, ...r, url: URL.createObjectURL(r.blob) });
+      bar.style.width = ((i + 1) / files.length * 100) + '%';
+    }
+    if (mode === 'kb' && fmt === 'image/png') toast('PNG cannot be squeezed to a KB size, saved as JPG');
+    if (out.length === 1) { const o = out[0]; resultCard(result, o.blob, o.name, o.url); result.querySelector('.result-card').insertAdjacentHTML('afterbegin', `<div class="u-save">${fmtKB(o.before)} → <b>${fmtKB(o.blob.size)}</b> · ${Math.round(o.w)}×${Math.round(o.h)}</div>`); haptic(12); return; }
+    result.innerHTML = `<div class="u-list">${out.map((o, i) => `<div class="u-li"><img src="${o.url}"><div class="grow"><div class="u-nm">${esc(o.name)}</div><div class="hint" style="margin:0">${fmtKB(o.before)} → <b>${fmtKB(o.blob.size)}</b> · ${Math.round(o.w)}×${Math.round(o.h)}</div></div><button class="icon-btn" data-sh="${i}">${icon('share-2', 'sm')}</button></div>`).join('')}</div><button class="btn primary block" data-a="all">${icon('download', 'sm')} Save all ${out.length}</button>`;
+    result.querySelectorAll('[data-sh]').forEach(b => b.onclick = () => { const o = out[+b.dataset.sh]; shareFile(o.blob, o.name).catch(e => toast(e.message)); });
+    result.querySelector('[data-a=all]').onclick = async () => { try { for (const o of out) await saveToDevice(o.blob, o.name); toast(`Saved ${out.length} photos`); haptic(12); } catch (e) { toast(e.message); } };
+    haptic(12);
+  };
+}
+
+/* ---------------- Unit converter ---------------- */
+const UNITS = {
+  length: ['Length', 'ruler', { mm: ['Millimetre', 0.001], cm: ['Centimetre', 0.01], m: ['Metre', 1], km: ['Kilometre', 1000], in: ['Inch', 0.0254], ft: ['Foot', 0.3048], yd: ['Yard', 0.9144], mi: ['Mile', 1609.344] }, ['ft', 'm']],
+  area: ['Area / Land', 'land-plot', { sqft: ['Square foot', 0.09290304], sqm: ['Square metre', 1], sqyd: ['Square yard (gaj)', 0.83612736], guntha: ['Guntha', 101.17141056], cent: ['Cent', 40.468564224], acre: ['Acre', 4046.8564224], ha: ['Hectare', 10000], sqkm: ['Square km', 1e6] }, ['guntha', 'sqft']],
+  weight: ['Weight', 'weight', { mg: ['Milligram', 1e-6], g: ['Gram', 0.001], tola: ['Tola', 0.0116638], kg: ['Kilogram', 1], quintal: ['Quintal', 100], t: ['Tonne', 1000], oz: ['Ounce', 0.028349523125], lb: ['Pound', 0.45359237] }, ['tola', 'g']],
+  volume: ['Volume', 'beaker', { ml: ['Millilitre', 0.001], l: ['Litre', 1], m3: ['Cubic metre', 1000], gal: ['Gallon (US)', 3.785411784], cup: ['Cup (US)', 0.2365882365], floz: ['Fluid ounce', 0.0295735295625] }, ['l', 'ml']],
+  temp: ['Temperature', 'thermometer', { c: ['Celsius'], f: ['Fahrenheit'], k: ['Kelvin'] }, ['c', 'f']],
+  speed: ['Speed', 'gauge', { kmh: ['km per hour', 1 / 3.6], ms: ['metre per second', 1], mph: ['miles per hour', 0.44704], kn: ['Knot', 0.514444] }, ['kmh', 'mph']],
+  data: ['Data', 'hard-drive', { b: ['Byte', 1], kb: ['KB', 1024], mb: ['MB', 1048576], gb: ['GB', 1073741824], tb: ['TB', 1099511627776] }, ['mb', 'gb']],
+  time: ['Time', 'clock', { s: ['Second', 1], min: ['Minute', 60], h: ['Hour', 3600], d: ['Day', 86400], wk: ['Week', 604800], yr: ['Year (365 d)', 31536000] }, ['h', 'min']],
+};
+const tempTo = (v, a, b) => { const c = a === 'c' ? v : a === 'f' ? (v - 32) * 5 / 9 : v - 273.15; return b === 'c' ? c : b === 'f' ? c * 9 / 5 + 32 : c + 273.15; };
+const nice = (x) => !isFinite(x) ? '' : Math.abs(x) >= 1e9 || (Math.abs(x) < 1e-6 && x !== 0) ? x.toExponential(4) : (+x.toPrecision(10)).toLocaleString('en-IN', { maximumFractionDigits: 8 });
+async function unitConv() {
+  const { body } = page('Unit converter', 'Length, land area (guntha, acre, hectare), weight (tola, quintal), temperature and more. Type in either box.');
+  let cat = 'length';
+  body.innerHTML = `<div class="u-cats">${Object.entries(UNITS).map(([k, [l, ic]]) => `<button data-c="${k}" class="${k === cat ? 'on' : ''}">${icon(ic, 'sm')}<span>${l}</span></button>`).join('')}</div>
+    <div class="u-conv"><div class="u-cvr"><input type="text" inputmode="decimal" data-s="a"><select data-u="a"></select></div>
+    <button class="u-swap" aria-label="Swap">${icon('arrow-down-up')}</button>
+    <div class="u-cvr"><input type="text" inputmode="decimal" data-s="b"><select data-u="b"></select></div></div><div class="u-calc u-all"></div>`;
+  const ia = body.querySelector('[data-s=a]'), ib = body.querySelector('[data-s=b]'), ua = body.querySelector('[data-u=a]'), ub = body.querySelector('[data-u=b]'), all = body.querySelector('.u-all');
+  const conv = (v, a, b) => cat === 'temp' ? tempTo(v, a, b) : v * UNITS[cat][2][a][1] / UNITS[cat][2][b][1];
+  const num = (s) => parseFloat(String(s).replace(/,/g, ''));
+  const run = (from) => {
+    const [src, dst, us, ud] = from === 'a' ? [ia, ib, ua, ub] : [ib, ia, ub, ua];
+    const v = num(src.value); dst.value = isNaN(v) ? '' : nice(conv(v, us.value, ud.value));
+    const base = num(ia.value);
+    all.innerHTML = isNaN(base) ? '' : Object.entries(UNITS[cat][2]).filter(([k]) => k !== ua.value).map(([k, [l]]) => `<div class="u-line"><span>${l}</span><b>${nice(conv(base, ua.value, k))}</b></div>`).join('');
+  };
+  const setCat = (c) => {
+    cat = c; const u = UNITS[c][2], [d1, d2] = UNITS[c][3];
+    const opts = Object.entries(u).map(([k, [l]]) => `<option value="${k}">${l}</option>`).join('');
+    ua.innerHTML = opts; ub.innerHTML = opts; ua.value = d1; ub.value = d2; ia.value = '1'; run('a');
+    body.querySelectorAll('[data-c]').forEach(b => b.classList.toggle('on', b.dataset.c === c));
+  };
+  body.querySelectorAll('[data-c]').forEach(b => b.onclick = () => { haptic(); setCat(b.dataset.c); });
+  ia.oninput = () => run('a'); ib.oninput = () => run('b'); ua.onchange = () => run('a'); ub.onchange = () => run('a');
+  const sw = body.querySelector('.u-swap');
+  sw.onclick = () => { haptic(); const t = ua.value; ua.value = ub.value; ub.value = t; ia.value = ib.value; run('a'); sw.classList.remove('spin'); void sw.offsetWidth; sw.classList.add('spin'); };
+  setCat(cat);
+}
+
+/* ---------------- Age & date calculator ---------------- */
+const DAYN = ['Sunday', 'Monday', 'Tuesday', 'Wednesday', 'Thursday', 'Friday', 'Saturday'];
+const iso = (d) => new Date(d.getTime() - d.getTimezoneOffset() * 60000).toISOString().slice(0, 10);
+const parseD = (s) => { const [y, m, d] = s.split('-').map(Number); return y ? new Date(y, m - 1, d) : null; };
+function ymd(a, b) {
+  let y = b.getFullYear() - a.getFullYear(), m = b.getMonth() - a.getMonth(), d = b.getDate() - a.getDate();
+  if (d < 0) { m--; d += new Date(b.getFullYear(), b.getMonth(), 0).getDate(); }
+  if (m < 0) { y--; m += 12; }
+  return [y, m, d];
+}
+async function ageCalc() {
+  const { body } = page('Age & date calculator', 'Exact age for forms, days between two dates, or a date after some days.');
+  let mode = 'age';
+  body.innerHTML = `${seg('mode', [['age', 'Age'], ['diff', 'Between dates'], ['add', 'Add days']], mode)}<div class="u-form"></div><div class="u-calc"></div>`;
+  const fm = body.querySelector('.u-form'), out = body.querySelector('.u-calc'), today = iso(new Date());
+  const forms = {
+    age: field('Date of birth', `<input type="date" data-k="a" value="2000-01-01" max="${today}">`) + field('Age on', `<input type="date" data-k="b" value="${today}">`),
+    diff: field('From', `<input type="date" data-k="a" value="${today}">`) + field('To', `<input type="date" data-k="b" value="${iso(new Date(Date.now() + 30 * 864e5))}">`),
+    add: field('Start date', `<input type="date" data-k="a" value="${today}">`) + `<div class="u-row">${field('Days', '<input type="number" inputmode="numeric" data-k="n" value="90">')}${field('Add or subtract', '<select data-k="op"><option value="1">Add</option><option value="-1">Subtract</option></select>')}</div>`,
+  };
+  const v = (k) => fm.querySelector(`[data-k=${k}]`)?.value || '';
+  const calc = () => {
+    const a = parseD(v('a')); if (!a) { out.innerHTML = ''; return; }
+    if (mode === 'add') { const n = +v('n') || 0, d = new Date(a); d.setDate(d.getDate() + n * +v('op')); out.innerHTML = `<div class="u-total"><span>Result date</span><b>${d.toLocaleDateString('en-IN', { day: 'numeric', month: 'long', year: 'numeric' })}</b></div><div class="u-line"><span>Day</span><b>${DAYN[d.getDay()]}</b></div>`; return; }
+    let b = parseD(v('b')); if (!b) { out.innerHTML = ''; return; }
+    const neg = b < a; const [p, q] = neg ? [b, a] : [a, b]; const [y, m, d] = ymd(p, q), days = Math.round((q - p) / 864e5);
+    let html = `<div class="u-total"><span>${mode === 'age' ? 'Age' : 'Difference'}</span><b><em data-n="${y}">0</em> y <em data-n="${m}">0</em> m <em data-n="${d}">0</em> d</b></div>
+      <div class="u-line"><span>Total months</span><b>${(y * 12 + m).toLocaleString('en-IN')}</b></div><div class="u-line"><span>Total weeks</span><b>${Math.floor(days / 7).toLocaleString('en-IN')} weeks ${days % 7} days</b></div><div class="u-line"><span>Total days</span><b>${days.toLocaleString('en-IN')}</b></div>`;
+    if (mode === 'age' && !neg) {
+      let nb = new Date(b.getFullYear(), a.getMonth(), a.getDate()); if (nb < b) nb = new Date(b.getFullYear() + 1, a.getMonth(), a.getDate());
+      const left = Math.round((nb - b) / 864e5);
+      html += `<div class="u-line"><span>Born on</span><b>${DAYN[a.getDay()]}</b></div><div class="u-line"><span>Next birthday</span><b>${left === 0 ? 'Today! 🎂' : `in ${left} days (${DAYN[nb.getDay()]})`}</b></div>`;
+    }
+    out.innerHTML = html; out.querySelectorAll('em[data-n]').forEach(e => countUp(e, +e.dataset.n, (x) => Math.round(x), 500));
+  };
+  const setMode = (m) => { mode = m; fm.innerHTML = forms[m]; fm.querySelectorAll('input,select').forEach(i => { i.oninput = calc; i.onchange = calc; }); calc(); };
+  bindSeg(body, 'mode', setMode); setMode(mode);
+}
+
+/* ---------------- Percentage calculator ---------------- */
+async function percentCalc() {
+  const { body } = page('Percentage calculator', 'Percent of a number, marks percentage, increase or decrease, and discount price.');
+  let mode = 'of';
+  const M = {
+    of: ['% of', [['x', 'Percent (%)', 15], ['y', 'Of number', 2000]], (x, y) => [['Result', nice(x * y / 100)], ['Remaining', nice(y - x * y / 100)]]],
+    what: ['Marks %', [['x', 'Marks got / part', 412], ['y', 'Out of / total', 500]], (x, y) => [['Percentage', y ? nice(x / y * 100) + '%' : '']]],
+    chg: ['Change', [['x', 'Old value', 80], ['y', 'New value', 100]], (x, y) => [[y >= x ? 'Increase' : 'Decrease', x ? nice(Math.abs(y - x) / x * 100) + '%' : ''], ['Difference', nice(y - x)]]],
+    disc: ['Discount', [['x', 'Price (₹)', 1999], ['y', 'Discount (%)', 30]], (x, y) => [['You pay', inr(x * (1 - y / 100))], ['You save', inr(x * y / 100)]]],
+  };
+  body.innerHTML = `${seg('mode', Object.entries(M).map(([k, [l]]) => [k, l]), mode)}<div class="u-form"></div><div class="u-calc"></div>`;
+  const fm = body.querySelector('.u-form'), out = body.querySelector('.u-calc');
+  const calc = () => {
+    const x = parseFloat(fm.querySelector('[data-k=x]').value), y = parseFloat(fm.querySelector('[data-k=y]').value);
+    if (isNaN(x) || isNaN(y)) { out.innerHTML = ''; return; }
+    const rows = M[mode][2](x, y); out.innerHTML = `<div class="u-total"><span>${rows[0][0]}</span><b>${rows[0][1]}</b></div>` + rows.slice(1).map(([k, v]) => `<div class="u-line"><span>${k}</span><b>${v}</b></div>`).join('');
+  };
+  const setMode = (m) => { mode = m; fm.innerHTML = `<div class="u-row">${M[m][1].map(([k, l, d]) => field(l, `<input type="number" inputmode="decimal" data-k="${k}" value="${d}">`)).join('')}</div>`; fm.querySelectorAll('input').forEach(i => i.oninput = calc); calc(); };
+  bindSeg(body, 'mode', setMode); setMode(mode);
+}
+
+/* ---------------- Signature maker ---------------- */
+async function signMaker() {
+  const { body, result } = page('Signature maker', 'Sign with your finger and save a clean signature image with a transparent background, ready for forms and documents.');
+  let color = '#111111', width = 3, strokes = [], cur = null;
+  body.innerHTML = `<div class="u-sign"><canvas></canvas><div class="u-sign-line"></div><div class="u-sign-ph">Sign here</div></div>
+    <div class="u-row" style="align-items:center">${seg('color', [['#111111', 'Black'], ['#1D3FBF', 'Blue'], ['#B91C1C', 'Red']], color)}${seg('w', [['2', 'Thin'], ['3', 'Medium'], ['5', 'Bold']], '3')}</div>
+    <div class="u-row"><button class="btn tonal block" data-a="undo">${icon('undo-2', 'sm')} Undo</button><button class="btn tonal block" data-a="clear">${icon('eraser', 'sm')} Clear</button></div>
+    <div class="u-row"><button class="btn primary block" data-a="png">${icon('download', 'sm')} Save PNG</button><button class="btn tonal block" data-a="jpg">${icon('image', 'sm')} White JPG</button></div>`;
+  const box = body.querySelector('.u-sign'), cv = box.querySelector('canvas'), ph = box.querySelector('.u-sign-ph'), x = cv.getContext('2d');
+  const dpr = Math.min(3, devicePixelRatio || 1);
+  const size = () => { const r = box.getBoundingClientRect(); cv.width = r.width * dpr; cv.height = r.height * dpr; redraw(); };
+  const seg2 = (ctx, s, k = 1) => { // smooth curve through the points, thinner when the finger moves fast
+    ctx.strokeStyle = s.c; ctx.fillStyle = s.c; ctx.lineCap = 'round'; ctx.lineJoin = 'round'; const p = s.p;
+    if (p.length === 1) { ctx.beginPath(); ctx.arc(p[0][0] * k, p[0][1] * k, s.w * k / 2, 0, 7); ctx.fill(); return; }
+    for (let i = 1; i < p.length; i++) {
+      const a = p[i - 1], b = p[i], m0 = i > 1 ? [(p[i - 2][0] + a[0]) / 2, (p[i - 2][1] + a[1]) / 2] : a, m1 = [(a[0] + b[0]) / 2, (a[1] + b[1]) / 2];
+      ctx.lineWidth = s.w * k * b[2]; ctx.beginPath(); ctx.moveTo(m0[0] * k, m0[1] * k); ctx.quadraticCurveTo(a[0] * k, a[1] * k, m1[0] * k, m1[1] * k); ctx.stroke();
+    }
+  };
+  const redraw = () => { x.clearRect(0, 0, cv.width, cv.height); strokes.forEach(s => seg2(x, s, dpr)); ph.style.opacity = strokes.length ? 0 : 1; };
+  const pt = (e) => { const r = cv.getBoundingClientRect(); return [e.clientX - r.left, e.clientY - r.top]; };
+  cv.onpointerdown = (e) => { cv.setPointerCapture(e.pointerId); cur = { c: color, w: width, p: [[...pt(e), 1]], t: performance.now() }; strokes.push(cur); redraw(); };
+  cv.onpointermove = (e) => {
+    if (!cur) return; const [px, py] = pt(e), l = cur.p[cur.p.length - 1], d = Math.hypot(px - l[0], py - l[1]); if (d < 1.5) return;
+    const now = performance.now(), sp = d / Math.max(1, now - cur.t); cur.t = now;
+    const pr = e.pressure && e.pointerType === 'pen' ? 0.5 + e.pressure : Math.max(0.55, Math.min(1.25, 1.3 - sp * 0.35));
+    cur.p.push([px, py, l[2] * 0.6 + pr * 0.4]); redraw();
+  };
+  cv.onpointerup = cv.onpointercancel = () => { cur = null; };
+  bindSeg(body, 'color', (v) => color = v); bindSeg(body, 'w', (v) => width = +v);
+  body.querySelector('[data-a=undo]').onclick = () => { strokes.pop(); redraw(); haptic(); };
+  body.querySelector('[data-a=clear]').onclick = () => { strokes = []; redraw(); haptic(); };
+  const exportSig = async (jpg) => {
+    if (!strokes.length) return toast('Sign first');
+    const all = strokes.flatMap(s => s.p), pad = 14, k = 3;
+    const minX = Math.min(...all.map(p => p[0])) - pad, minY = Math.min(...all.map(p => p[1])) - pad, maxX = Math.max(...all.map(p => p[0])) + pad, maxY = Math.max(...all.map(p => p[1])) + pad;
+    const c = document.createElement('canvas'); c.width = (maxX - minX) * k; c.height = (maxY - minY) * k; const cx = c.getContext('2d');
+    if (jpg) { cx.fillStyle = '#fff'; cx.fillRect(0, 0, c.width, c.height); }
+    cx.translate(-minX * k, -minY * k); strokes.forEach(s => seg2(cx, s, k));
+    const blob = await toBlob(c, jpg ? 'image/jpeg' : 'image/png', 0.95), name = `signature.${jpg ? 'jpg' : 'png'}`;
+    resultCard(result, blob, name, URL.createObjectURL(blob)); result.querySelector('.u-prev')?.classList.add('u-sig-prev'); haptic(12);
+  };
+  body.querySelector('[data-a=png]').onclick = () => exportSig(false);
+  body.querySelector('[data-a=jpg]').onclick = () => exportSig(true);
+  new ResizeObserver(size).observe(box);
+}
+
 export const UTILS = {
   qr: ['QR code maker', 'qr-code', '#0F766E', qrMaker],
   qrscan: ['Scan QR / Barcode', 'scan-qr-code', '#1D4ED8', qrScan],
@@ -285,5 +507,10 @@ export const UTILS = {
   collage: ['Photo collage', 'layout-dashboard', '#7C3AED', collage],
   gst: ['GST calculator', 'percent', '#B45309', gst],
   emi: ['EMI calculator', 'landmark', '#047857', emi],
+  imgsize: ['Resize photo (KB)', 'minimize-2', '#0E7490', imgResize],
+  unit: ['Unit converter', 'ruler', '#9333EA', unitConv],
+  age: ['Age calculator', 'cake', '#DB2777', ageCalc],
+  pct: ['Percentage', 'percent-circle', '#2563EB', percentCalc],
+  signmk: ['Signature maker', 'signature', '#334155', signMaker],
 };
 export function runUtil(id) { return UTILS[id][3]().catch(e => { console.error(e); toast(e.message || String(e)); }); }

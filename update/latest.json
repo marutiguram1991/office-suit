@@ -1,8 +1,8 @@
 {
-  "version": "2.16.0",
-  "dir": "v2.16.0",
-  "notes": "Clay polish: smoother melt, glossier cards, squishy touch, switches/fields/toasts/tabs in Clay",
-  "date": "2026-12-25T23:30:37.531Z",
+  "version": "2.17.0",
+  "dir": "v2.17.0",
+  "notes": "Swipe between tabs, Resize photo to KB, Signature maker, Unit/Age/Percentage calculators, tool search, haptics",
+  "date": "2026-12-26T01:13:23.831Z",
   "apk": {
     "version": "2.12.1",
     "url": "https://github.com/Marutiguram1991/office-suit/raw/main/apk/OfficeMate.apk"

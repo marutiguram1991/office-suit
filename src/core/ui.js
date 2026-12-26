@@ -177,3 +177,8 @@ if (typeof window !== 'undefined' && window.visualViewport) {
   const upd = () => { const kb = Math.max(0, Math.round(window.innerHeight - vv.height - vv.offsetTop)); document.documentElement.style.setProperty('--kb', (kb > 60 ? kb : 0) + 'px'); };
   vv.addEventListener('resize', upd); vv.addEventListener('scroll', upd);
 }
+
+/** Light haptic tick (Android WebView supports navigator.vibrate). Off when the user turns it off in Me. */
+export function haptic(ms = 8) {
+  try { const s = JSON.parse(localStorage.getItem('om_settings_v1') || '{}'); if (s.haptics === false) return; navigator.vibrate?.(ms); } catch {}
+}

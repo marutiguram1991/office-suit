@@ -1123,3 +1123,48 @@
 @media (prefers-reduced-motion: reduce) {
   .ui-clay body::before, .ui-clay :is(.btn.primary, .fab)::after, .ui-clay .dialog, .ui-clay .bottom-nav button.on svg { animation: none !important; }
 }
+
+/* ===================== v2.17 swipe tabs, apps search, new tools ===================== */
+.screen.swiping { transition: none !important; will-change: transform, opacity; }
+.screen.swipe-back { transition: transform .45s cubic-bezier(.22,1.3,.36,1), opacity .3s ease; }
+.apps-search { margin: 8px 0 2px; }
+.apps-search input::-webkit-search-cancel-button { filter: grayscale(1); }
+.tool[hidden], .tools-grid[hidden], .section-title[hidden], .apps-banner[hidden], .apps-none[hidden] { display: none !important; }
+.u-chips { display: flex; gap: 6px; flex-wrap: wrap; margin: 2px 0 8px; }
+.u-chips button { padding: 6px 12px; border-radius: 999px; background: var(--surface-2); font-size: 13px; font-weight: 600; transition: transform .35s cubic-bezier(.22,1.6,.36,1); }
+.u-chips button:active { transform: scale(.92); transition-duration: .08s; }
+.u-progress { height: 8px; border-radius: 8px; background: var(--surface-2); overflow: hidden; margin: 16px 0; }
+.u-progress i { display: block; height: 100%; width: 0; background: var(--brand); border-radius: inherit; transition: width .3s ease; }
+.u-save { font-size: 13.5px; color: var(--muted); margin-bottom: 10px; } .u-save b { color: #16A34A; }
+.u-list { display: grid; gap: 8px; margin: 12px 0; }
+.u-li { display: flex; align-items: center; gap: 10px; padding: 8px; border-radius: 14px; background: var(--surface); box-shadow: var(--shadow); animation: omResultIn .4s cubic-bezier(.2,0,0,1) both; }
+.u-li img { width: 52px; height: 52px; object-fit: cover; border-radius: 10px; }
+.u-li .u-nm { font-weight: 650; font-size: 14px; word-break: break-all; }
+.u-cats { display: flex; gap: 8px; overflow-x: auto; padding: 4px 2px 10px; scrollbar-width: none; }
+.u-cats::-webkit-scrollbar { display: none; }
+.u-cats button { flex: none; display: flex; align-items: center; gap: 6px; padding: 8px 13px; border-radius: 999px; background: var(--surface); border: 1px solid var(--border); font-size: 13.5px; font-weight: 600; color: var(--text); transition: background .2s, color .2s, transform .35s cubic-bezier(.22,1.6,.36,1); }
+.u-cats button.on { background: var(--brand); color: #fff; border-color: var(--brand); }
+.u-cats button:active { transform: scale(.94); transition-duration: .08s; }
+.u-conv { position: relative; display: grid; gap: 10px; margin: 4px 0 6px; }
+.u-cvr { display: flex; flex-direction: column; gap: 6px; padding: 12px 14px; border-radius: 18px; background: var(--surface); box-shadow: var(--shadow); }
+.u-cvr input { border: 0; outline: 0; background: transparent; font-size: 28px; font-weight: 750; letter-spacing: -.5px; width: 100%; color: var(--text); }
+.u-cvr select { align-self: flex-start; max-width: 70%; border: 0; background: var(--surface-2); border-radius: 10px; padding: 7px 10px; font-weight: 600; color: var(--text); }
+.u-swap { position: absolute; right: 18px; top: 50%; translate: 0 -50%; width: 44px; height: 44px; border-radius: 50%; display: grid; place-items: center; background: var(--brand); color: #fff; box-shadow: 0 6px 16px -4px color-mix(in srgb, var(--brand) 60%, transparent); z-index: 1; }
+.u-swap.spin svg { animation: uSpin .45s cubic-bezier(.22,1.3,.36,1); }
+@keyframes uSpin { from { transform: rotate(-180deg) scale(.7); } }
+.u-total em { font-style: normal; font-variant-numeric: tabular-nums; }
+.u-sign { position: relative; height: 220px; border-radius: 18px; background: #fff; box-shadow: var(--shadow); overflow: hidden; margin-bottom: 10px; touch-action: none; }
+.u-sign canvas { position: absolute; inset: 0; width: 100%; height: 100%; touch-action: none; }
+.u-sign-line { position: absolute; left: 24px; right: 24px; bottom: 54px; border-bottom: 2px dashed #cbd5e1; pointer-events: none; }
+.u-sign-ph { position: absolute; left: 26px; bottom: 60px; color: #94a3b8; font-size: 15px; pointer-events: none; transition: opacity .25s; }
+.u-sig-prev { background: repeating-conic-gradient(#eef0f3 0 25%, #fff 0 50%) 0 0 / 16px 16px !important; }
+.u-row .u-seg { margin: 4px 0 8px; }
+/* Clay versions */
+.ui-clay :is(.u-cvr, .u-calc, .u-li, .u-sign, .result-card) { background: var(--clay-face) !important; box-shadow: var(--clay-shadow) !important; border-radius: 24px; }
+.ui-clay .u-sign { background: #fff !important; }
+.ui-clay :is(.u-seg button, .u-cats button, .u-chips button) { background: var(--clay-face); border: none; box-shadow: 4px 5px 10px var(--clay-lo), -3px -3px 8px var(--clay-hi); }
+.ui-clay :is(.u-seg button.on, .u-cats button.on) { background: linear-gradient(180deg, #7A62FF, #5B3FE0); color: #fff; box-shadow: 0 8px 16px -6px rgba(91,63,224,.6), inset 0 1px 0 rgba(255,255,255,.35); }
+.ui-clay .u-cvr select, .ui-clay .u-progress { background: var(--bg); box-shadow: var(--clay-inset); }
+.ui-clay .u-swap, .ui-clay .u-progress i { background: linear-gradient(180deg, #7A62FF, #5B3FE0); }
+.ui-clay .u-total b { color: var(--clay-ink); }
+@media (prefers-reduced-motion: reduce) { .screen.swipe-back, .u-swap.spin svg { transition: none; animation: none; } }

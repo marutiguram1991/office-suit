@@ -1,0 +1,335 @@
+{
+ "version": "2.17.0",
+ "files": [
+  {
+   "p": "assets/excel-u6pFgNci.js",
+   "h": "2cb36627e65e7ba637f3f2e3c415361b9420e0b2",
+   "s": 183898
+  },
+  {
+   "p": "assets/image-Dj5wV3En.js",
+   "h": "e1178760033e19b71725893608c55c30984c613c",
+   "s": 27954
+  },
+  {
+   "p": "assets/index-CYKVtJWO.js",
+   "h": "b179dd29e0c7cd2c34fd17e2cedcb3edc59145b2",
+   "s": 115798
+  },
+  {
+   "p": "assets/index-DZhVf3Gl.css",
+   "h": "06e730eef651604349d15271935cfb56b3e8406c",
+   "s": 146091
+  },
+  {
+   "p": "assets/inter-cyrillic-ext-wght-normal-msQlbvh4.woff2",
+   "h": "5f10ce6582a10554c2ec8ed5d8eb79ffa31393a3",
+   "s": 25988
+  },
+  {
+   "p": "assets/inter-cyrillic-wght-normal-2agz58b6.woff2",
+   "h": "63f5aa76a1ad908f5b54638ef0d47b7d3dbef776",
+   "s": 18780
+  },
+  {
+   "p": "assets/inter-greek-ext-wght-normal-B3KD7d9_.woff2",
+   "h": "192e5221f544ef041049c0e690bf9173bdceb679",
+   "s": 11332
+  },
+  {
+   "p": "assets/inter-greek-wght-normal-Cya7PFu9.woff2",
+   "h": "ae4ce9d28c71f1f4630eaa65d65e59fcb4a10f0f",
+   "s": 18908
+  },
+  {
+   "p": "assets/inter-latin-ext-wght-normal-D1UEuuI2.woff2",
+   "h": "cd91c1251563d3009bf4f89e16aa872510698b77",
+   "s": 85164
+  },
+  {
+   "p": "assets/inter-latin-wght-normal-B-_oQOMI.woff2",
+   "h": "1795f65060f886de5a884f0d22f47fa81733ccb7",
+   "s": 48368
+  },
+  {
+   "p": "assets/inter-vietnamese-wght-normal-DhWuCktV.woff2",
+   "h": "b6ce694de7761ae7b6d8d75ee708312c116f8709",
+   "s": 10300
+  },
+  {
+   "p": "assets/lib-babel-runtime-LPLwESjE.js",
+   "h": "cb701b37455d3e17c2113d031207d991e3017e4b",
+   "s": 2275
+  },
+  {
+   "p": "assets/lib-base64-js-DRz5BQNA.js",
+   "h": "58eb2983aff2fe1c857be31883ae5a836635aff8",
+   "s": 1439
+  },
+  {
+   "p": "assets/lib-canvg-D0w4QpTv.js",
+   "h": "96161a1ddcc3d24c086f835d249f65b7b082fa07",
+   "s": 82117
+  },
+  {
+   "p": "assets/lib-capacitor-CIpSyM3f.js",
+   "h": "e4a7697d2d36ada979c92866d37077e63f671e9d",
+   "s": 20515
+  },
+  {
+   "p": "assets/lib-chart.js-DSYZJH70.js",
+   "h": "996b78dbb2f40f9106593fe7424ba5f255f01199",
+   "s": 213267
+  },
+  {
+   "p": "assets/lib-core-js-D7vNrxJ_.js",
+   "h": "e25b73697fb162a0d440e7d14c8d0d5a1ce04a67",
+   "s": 46849
+  },
+  {
+   "p": "assets/lib-dijkstrajs-COg3n3zL.js",
+   "h": "4c9cac21521fce37d7534afeb6cdc0a738c15620",
+   "s": 1188
+  },
+  {
+   "p": "assets/lib-dingbat-to-unicode-BGOILwkK.js",
+   "h": "df79b42eeebfa07da14f6bc1286ffbe04dc30d6f",
+   "s": 11254
+  },
+  {
+   "p": "assets/lib-docx-SdpUCioH.js",
+   "h": "825dee8b1c05a735259498675cb23321fd5ba83b",
+   "s": 203035
+  },
+  {
+   "p": "assets/lib-dompurify-C5sFdLyp.js",
+   "h": "b4a3bd869c0fdb9958030df8d120fc834f36fc78",
+   "s": 32021
+  },
+  {
+   "p": "assets/lib-fast-png-XLI0nFNJ.js",
+   "h": "bef9c7e3d5cfc8c8efc0772f558aa8d5a0e8c7e4",
+   "s": 13090
+  },
+  {
+   "p": "assets/lib-fflate-Cv5Wo4YN.js",
+   "h": "b04881605357803ad397e27dc9e80645be61c269",
+   "s": 6395
+  },
+  {
+   "p": "assets/lib-fontsource-variable-inter-C2ftuxSq.css",
+   "h": "19b7c12fa044d2e772a66d33bdf39753d083bfde",
+   "s": 1988
+  },
+  {
+   "p": "assets/lib-html2canvas-B0tyYwQk.js",
+   "h": "ac74d1c07699ba796c84fb4ab511a821ec961f63",
+   "s": 202363
+  },
+  {
+   "p": "assets/lib-iobuffer-DZ1zOcUT.js",
+   "h": "ed427e6b4528cf8dbd8edc8c2cd54004a1d050cb",
+   "s": 5921
+  },
+  {
+   "p": "assets/lib-jspdf-D2T4l2FM.js",
+   "h": "59c1a7bec13f6e9c036faa246cb836e761360b61",
+   "s": 341818
+  },
+  {
+   "p": "assets/lib-jsqr-C5ZLYJs8.js",
+   "h": "9a2b46d8ebb0333ce1880c02b013d10765b3efef",
+   "s": 130720
+  },
+  {
+   "p": "assets/lib-jszip-Be0xdAa7.js",
+   "h": "cc416a35196fd7403433e8e6517fcada012adfc4",
+   "s": 98407
+  },
+  {
+   "p": "assets/lib-kurkle-color-B1TLu-gM.js",
+   "h": "77e204e9d69f65c59741a39318b13c15a9bcebb6",
+   "s": 9295
+  },
+  {
+   "p": "assets/lib-lop-D878Fp1W.js",
+   "h": "abf13c3d125c7e757a53e391b5ab3d421397f2a6",
+   "s": 10899
+  },
+  {
+   "p": "assets/lib-lucide-BqdSdXkC.js",
+   "h": "a618e65ee3528ae9c2c99737320c3e6448d1f858",
+   "s": 852685
+  },
+  {
+   "p": "assets/lib-mammoth-6pkbJ-6z.js",
+   "h": "575121386f1e287ffaa9a10b5689aa428b17959a",
+   "s": 58992
+  },
+  {
+   "p": "assets/lib-material-material-color-utilities-DcwLu50B.js",
+   "h": "17ec80828723ce2ff7ec3edc4f2b9a3f73386e69",
+   "s": 51534
+  },
+  {
+   "p": "assets/lib-option-BZDldvkA.js",
+   "h": "65e3f544f87b3a7691a854a3524eed53df585008",
+   "s": 1057
+  },
+  {
+   "p": "assets/lib-pako-ChXPUM16.js",
+   "h": "d777651229ba3928b8723aa3a6dc78e074c32c6d",
+   "s": 21816
+  },
+  {
+   "p": "assets/lib-pdf-lib-ZHXuq2XN.js",
+   "h": "62bad4b5bd89aa0dfd797ab6fb3074ab658b2055",
+   "s": 280654
+  },
+  {
+   "p": "assets/lib-pdf-lib-standard-fonts-BvvSWZj_.js",
+   "h": "857d031e985065d1804b585e08bf551b4bc44787",
+   "s": 176232
+  },
+  {
+   "p": "assets/lib-pdf-lib-upng-D4DZgxLs.js",
+   "h": "aac93725d191d9d08601aad27e23fb3160f34167",
+   "s": 70999
+  },
+  {
+   "p": "assets/lib-pdfjs-dist-DmKk1HU-.js",
+   "h": "087ff5292d37f76b16e857f1651bc416c14ef5f1",
+   "s": 402916
+  },
+  {
+   "p": "assets/lib-performance-now-DzowmezO.js",
+   "h": "4996c101ebc3b33f06c34b12763de7f9c448bf0f",
+   "s": 568
+  },
+  {
+   "p": "assets/lib-pptxgenjs-5uX_pNwW.js",
+   "h": "b2a123ddbf2d8fa61ccc4df8abf76611a18b8e6f",
+   "s": 275304
+  },
+  {
+   "p": "assets/lib-qrcode-DhhmL_vV.js",
+   "h": "78ed5dbc4013467d38f503434045e7d33d70bcf8",
+   "s": 24651
+  },
+  {
+   "p": "assets/lib-raf-DBODfuCY.js",
+   "h": "114f7e866a704614f4c75cf9fcdfcd201452d531",
+   "s": 1051
+  },
+  {
+   "p": "assets/lib-rgbcolor-w6vm7LfI.js",
+   "h": "e2f7fa4735c1c0c71c98b9ae00bf512fb78ae131",
+   "s": 5109
+  },
+  {
+   "p": "assets/lib-signature_pad-DJCoJ8Ft.js",
+   "h": "14199a21569d7bc317732864b00110fb8540d65a",
+   "s": 16760
+  },
+  {
+   "p": "assets/lib-stackblur-canvas-CBjRDurV.js",
+   "h": "f791012f5ead6ea979cae686b3e31767abb0e157",
+   "s": 4463
+  },
+  {
+   "p": "assets/lib-svg-pathdata-DmAmzc8P.js",
+   "h": "c9ae59026e6493c8d8bae4e38af5a5042fbba819",
+   "s": 18909
+  },
+  {
+   "p": "assets/lib-underscore-CDJiu2gV.js",
+   "h": "b89fea52b9105e13566c56ad23e01edb5b0e5101",
+   "s": 21020
+  },
+  {
+   "p": "assets/lib-xlsx-js-style-CgFEpYKw.js",
+   "h": "4cb6932b70688bd5b94e73eda9b16040b3f49b32",
+   "s": 869989
+  },
+  {
+   "p": "assets/lib-xmlbuilder-Cgaf82qG.js",
+   "h": "c7a481c593d480067e7ea7b9bdacd94e48cba430",
+   "s": 44776
+  },
+  {
+   "p": "assets/lib-xmldom-xmldom-B0guge5a.js",
+   "h": "78716cc7937598b1f3232ac8718791889ea393f9",
+   "s": 63420
+  },
+  {
+   "p": "assets/pdf-7vh_xE-6.js",
+   "h": "c115d9fefe03c29827998178f8b8853afa37191d",
+   "s": 37843
+  },
+  {
+   "p": "assets/pdf-export-ZZgIrAbm.js",
+   "h": "4a5f9e1954c0f555418e6a30a5633cb119e58b92",
+   "s": 3677
+  },
+  {
+   "p": "assets/pdfjs-BG2It9wA.js",
+   "h": "cc9399e3498b08123ec13992ee519c39d3be6f2b",
+   "s": 1876
+  },
+  {
+   "p": "assets/pdftools-6Bjd5uxL.js",
+   "h": "00d619884ea6f104fe95bf0495f7e4378dfef832",
+   "s": 25449
+  },
+  {
+   "p": "assets/ppt-C-mY2Ms8.js",
+   "h": "50fa8d0a6c0d17c76bbb136d1f4c8250bbc25c3e",
+   "s": 67954
+  },
+  {
+   "p": "assets/scanner-CaulLtMq.js",
+   "h": "47dbebf16bdb851a5473022192f159e8a7a4eb40",
+   "s": 8554
+  },
+  {
+   "p": "assets/shell-Dp7n-38H.js",
+   "h": "16f8b3e5ff16a41b8a4841f9f53f830cd442235d",
+   "s": 6490
+  },
+  {
+   "p": "assets/utils-BCvB92Nc.js",
+   "h": "2438e1b772af19e84fb69db6e28cdb1d7a6734db",
+   "s": 37650
+  },
+  {
+   "p": "assets/word-DAZc5aqt.js",
+   "h": "b6f30cc83ce6db9a3806e75cedf62a9740fd7d49",
+   "s": 66094
+  },
+  {
+   "p": "assets/words-BQoYDArd.js",
+   "h": "6615419bd8fba898e1cafd858a24047109894012",
+   "s": 1374
+  },
+  {
+   "p": "favicon.png",
+   "h": "ad50a38efafb29364aadf9ae9728522b153c2f81",
+   "s": 21749
+  },
+  {
+   "p": "index.html",
+   "h": "50f6a033c1296012f0e8081e15e8e6be3a0dfd36",
+   "s": 2681
+  },
+  {
+   "p": "logo.png",
+   "h": "ad50a38efafb29364aadf9ae9728522b153c2f81",
+   "s": 21749
+  },
+  {
+   "p": "pdf.worker.min.js",
+   "h": "d09daaeb511577947f0b096ff75c821f9ed50776",
+   "s": 1417586
+  }
+ ]
+}
