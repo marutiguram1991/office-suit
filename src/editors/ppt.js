@@ -34,7 +34,7 @@ const chartColors = (th) => [th.accent, ...PALETTE.filter(c => c.toLowerCase() !
 function chartSvg(el, th) {
   const C = el.chart || {}; const w = Math.max(40, el.w), hh = Math.max(40, el.h);
   const labels = C.labels || [], series = (C.series || []).filter(s => s && s.values);
-  const cols = chartColors(th), tc = el.color || th.text, fs = Math.max(11, Math.min(18, hh / 22));
+  const cols = C.colors?.length ? C.colors : chartColors(th), tc = el.color || th.text, fs = Math.max(11, Math.min(18, hh / 22));
   const t = (x, y, str, o = '') => `<text x="${x}" y="${y}" fill="${tc}" font-size="${fs}" ${o}>${esc(String(str))}</text>`;
   let out = '', top = 8, bottom = hh - 6;
   if (C.title) { out += t(w / 2, fs * 1.6, C.title, `text-anchor="middle" font-weight="700" font-size="${fs * 1.25}"`); top = fs * 2.4; }
@@ -90,6 +90,7 @@ function chartSvg(el, th) {
 const TEXT_FX = { shadow: () => 'text-shadow:2px 3px 6px rgba(0,0,0,.45);', glow: (c) => `text-shadow:0 0 10px ${c},0 0 22px ${c};`, outline: (c) => `-webkit-text-stroke:1.5px ${c};paint-order:stroke fill;`, lift: () => 'text-shadow:0 1px 0 rgba(255,255,255,.4),0 6px 14px rgba(0,0,0,.35);' };
 
 function shapeSvg(el) {
+  if (el.path && el.shape !== 'line') return `<svg class="shape" viewBox="0 0 ${+el.path.w} ${+el.path.h}" preserveAspectRatio="none"><path d="${esc(el.path.d)}" fill="${el.fill || 'none'}" fill-rule="evenodd" stroke="${el.stroke || 'none'}" stroke-width="${el.strokeW || 0}" vector-effect="non-scaling-stroke"/></svg>`;
   const f = el.fill || 'none', s = el.stroke || 'none', sw = el.strokeW ?? (el.shape === 'line' ? 4 : 0);
   const a = `fill="${f}" stroke="${s}" stroke-width="${sw}" vector-effect="non-scaling-stroke"`;
   let inner = '';
@@ -158,168 +159,39 @@ export function layoutSlide(kind, th, d = {}) {
 }
 
 /* ---------- PPTX import ---------- */
-const EMU = 914400 / 96; // EMU per px
+const DECOR = new Map(); // what the layout and master draw behind the slides: shown, not edited, kept out of the undo history
+const cleanEl = (e) => { cleanSlideEl(e); e.parts?.forEach(cleanEl); return e; };
+
+/** → { deck, src }. src leads back to the file (see pptx-patch.js). */
 async function importPptx(file) {
-  const zip = await JSZip.loadAsync(await file.arrayBuffer());
-  const xml = async (p) => { const f = zip.file(p); return f ? new DOMParser().parseFromString(await f.async('text'), 'application/xml') : null; };
-  const pres = await xml('ppt/presentation.xml');
-  const sz = pres.getElementsByTagName('p:sldSz')[0];
-  const sw = +sz?.getAttribute('cx') || 12192000, shh = +sz?.getAttribute('cy') || 6858000;
-  const sx = W / sw, sy = H / shh;
-  const relsDoc = await xml('ppt/_rels/presentation.xml.rels');
-  const rels = {}; [...relsDoc.getElementsByTagName('Relationship')].forEach(r => { rels[r.getAttribute('Id')] = r.getAttribute('Target'); });
-  const ids = [...pres.getElementsByTagName('p:sldId')].map(n => n.getAttribute('r:id'));
-  const themeDoc = await xml('ppt/theme/theme1.xml');
-  const schemeColor = (name) => {
-    const map = { tx1: 'dk1', bg1: 'lt1', tx2: 'dk2', bg2: 'lt2' }; const n = map[name] || name;
-    const el = themeDoc?.getElementsByTagName('a:' + n)[0]; if (!el) return null;
-    const c = el.getElementsByTagName('a:srgbClr')[0]?.getAttribute('val') || el.getElementsByTagName('a:sysClr')[0]?.getAttribute('lastClr');
-    return c ? '#' + c : null;
-  };
-  const colorOf = (node) => {
-    if (!node) return null;
-    const s = node.getElementsByTagName('a:srgbClr')[0]; if (s) return '#' + s.getAttribute('val');
-    const sc = node.getElementsByTagName('a:schemeClr')[0]; if (sc) return schemeColor(sc.getAttribute('val'));
-    return null;
-  };
-  const direct = (el, tag) => [...el.children].find(c => c.tagName === tag);
-  const master = await xml('ppt/slideMasters/slideMaster1.xml');
-  const masterStyle = (kind) => { // kind: titleStyle | bodyStyle
-    const st = master?.getElementsByTagName('p:' + kind)[0]; const l1 = st?.getElementsByTagName('a:lvl1pPr')[0];
-    const sz = l1?.getElementsByTagName('a:defRPr')[0]?.getAttribute('sz');
-    return { sz: sz ? +sz / 100 / 0.75 : null, algn: l1?.getAttribute('algn') || null };
-  };
-  const MS = { title: masterStyle('titleStyle'), body: masterStyle('bodyStyle') };
-  const slides = [];
-  for (const rid of ids) {
-    const path = 'ppt/' + rels[rid].replace(/^\.?\//, '').replace(/^\/ppt\//, '');
-    const doc = await xml(path); if (!doc) continue;
-    const srels = {}; const rp = path.replace(/slides\/(slide\d+\.xml)$/, 'slides/_rels/$1.rels');
-    const rd = await xml(rp); rd && [...rd.getElementsByTagName('Relationship')].forEach(r => { srels[r.getAttribute('Id')] = r.getAttribute('Target'); });
-    // layout placeholders for inherited positions
-    const layoutTarget = Object.values(srels).find(t => /slideLayout/.test(t));
-    const layoutDoc = layoutTarget ? await xml('ppt/slideLayouts/' + layoutTarget.split('/').pop()) : null;
-    const layoutPh = {};
-    layoutDoc && [...layoutDoc.getElementsByTagName('p:sp')].forEach(sp => {
-      const ph = sp.getElementsByTagName('p:ph')[0]; if (!ph) return;
-      const off = sp.getElementsByTagName('a:off')[0], ext = sp.getElementsByTagName('a:ext')[0];
-      const l1 = sp.getElementsByTagName('a:lvl1pPr')[0]; const sz = l1?.getElementsByTagName('a:defRPr')[0]?.getAttribute('sz');
-      const anchor = sp.getElementsByTagName('a:bodyPr')[0]?.getAttribute('anchor');
-      const info = { off, ext, sz: sz ? +sz / 100 / 0.75 : null, algn: l1?.getAttribute('algn') || null, anchor, buNone: !!l1?.getElementsByTagName('a:buNone')[0] };
-      if (ph.getAttribute('idx')) layoutPh[ph.getAttribute('idx')] = info;
-      layoutPh['t:' + (ph.getAttribute('type') || 'body')] = info;
-    });
-    const slide = { id: uid(), bg: null, elements: [], notes: '' };
-    const bg = doc.getElementsByTagName('p:bg')[0]; if (bg) slide.bg = colorOf(bg);
-    const bgBlip = bg?.getElementsByTagName('a:blip')[0]; const bgT = bgBlip && srels[bgBlip.getAttribute('r:embed')];
-    if (bgT) { const mp = 'ppt/' + bgT.replace(/^\.\.\//, ''); const f = zip.file(mp); if (f) { const e2 = extOf(mp); slide.bgImg = `data:${e2 === 'png' ? 'image/png' : 'image/jpeg'};base64,${await f.async('base64')}`; } }
-    const trn = doc.getElementsByTagName('p:transition')[0];
-    if (trn) {
-      const kind = [...trn.children].map(c => c.localName).find(n => n !== 'extLst' && n !== 'sndAc');
-      const type = { fade: 'fade', push: 'push', cover: 'cover', pull: 'cover', wipe: 'wipe', split: 'split', zoom: 'zoom', dissolve: 'fade', cut: 'none' }[kind] || (kind ? 'fade' : 'none');
-      const spd = trn.getAttribute('spd'), adv = +trn.getAttribute('advTm') || 0;
-      slide.tr = { type, dur: spd === 'fast' ? 0.4 : spd === 'slow' ? 1.2 : 0.7, ...(adv ? { adv: adv / 1000 } : {}) };
-    }
-    const tree = doc.getElementsByTagName('p:spTree')[0];
-    const walk = async (parent) => {
-      for (const node of parent.children) {
-        const tag = node.tagName;
-        if (tag === 'p:grpSp') { await walk(node); continue; }
-        if (tag !== 'p:sp' && tag !== 'p:pic' && tag !== 'p:cxnSp') continue;
-        const nm = node.getElementsByTagName('p:cNvPr')[0]?.getAttribute('name') || '';
-        if (nm === 'om:foot') continue; // slide number / footer: drawn from the deck settings
-        const oid = nm.startsWith('om:') ? nm.slice(3) : uid();
-        let off = node.getElementsByTagName('a:off')[0], ext = node.getElementsByTagName('a:ext')[0];
-        const ph = node.getElementsByTagName('p:ph')[0];
-        const L = ph ? (layoutPh[ph.getAttribute('idx')] || layoutPh['t:' + (ph.getAttribute('type') || 'body')] || {}) : {};
-        if ((!off || !ext) && L.off && L.ext) { off = L.off; ext = L.ext; }
-        const phType0 = ph?.getAttribute('type') || '';
-        const isTitleType = /title/i.test(phType0) && !/subTitle/i.test(phType0);
-        const inherit = { sz: L.sz || (ph ? (isTitleType ? MS.title.sz : MS.body.sz) : null), algn: L.algn || (ph ? (isTitleType ? MS.title.algn : MS.body.algn) : null) || (/ctrTitle|subTitle/.test(phType0) ? 'ctr' : null), anchor: L.anchor };
-        let box = off && ext ? { x: +off.getAttribute('x') * sx, y: +off.getAttribute('y') * sy, w: +ext.getAttribute('cx') * sx, h: +ext.getAttribute('cy') * sy } : null;
-        const phType = ph?.getAttribute('type') || '';
-        if (!box) box = /title/i.test(phType) ? { x: 60, y: 30, w: 840, h: 100 } : { x: 60, y: 150, w: 840, h: 340 };
-        const xfrm = node.getElementsByTagName('a:xfrm')[0]; const rot = xfrm ? (+xfrm.getAttribute('rot') || 0) / 60000 : 0;
-        if (tag === 'p:pic') {
-          const blip = node.getElementsByTagName('a:blip')[0]; const t = blip && srels[blip.getAttribute('r:embed')];
-          if (t) { const mp = 'ppt/' + t.replace(/^\.\.\//, ''); const f = zip.file(mp); if (f) { const ext2 = extOf(mp); const mime = ext2 === 'png' ? 'image/png' : ext2 === 'gif' ? 'image/gif' : ext2 === 'svg' ? 'image/svg+xml' : 'image/jpeg'; if (!/emf|wmf|tif/.test(ext2)) slide.elements.push({ id: oid, type: 'image', ...box, rot, src: `data:${mime};base64,${await f.async('base64')}` }); } }
-          continue;
-        }
-        const spPr = node.getElementsByTagName('p:spPr')[0];
-        const geom = spPr?.getElementsByTagName('a:prstGeom')[0]?.getAttribute('prst') || 'rect';
-        const solid = spPr && direct(spPr, 'a:solidFill'); const fill = solid ? colorOf(solid) : null;
-        const ln = spPr?.getElementsByTagName('a:ln')[0]; const stroke = ln && !ln.getElementsByTagName('a:noFill')[0] ? colorOf(ln) : null;
-        const txBody = node.getElementsByTagName('p:txBody')[0];
-        const paras = txBody ? [...txBody.getElementsByTagName('a:p')] : [];
-        const hasText = paras.some(p => p.textContent.trim());
-        let shapeEl = null;
-        if (fill || stroke || tag === 'p:cxnSp') {
-          const shape = SHAPE_IDS.has(geom) ? geom : { straightConnector1: 'line', homePlate: 'chevron', wedgeRectCallout: 'wedgeRoundRectCallout', wedgeEllipseCallout: 'wedgeRoundRectCallout' }[geom] || 'rect';
-          shapeEl = { id: oid, type: 'shape', shape, ...box, rot, fill, stroke, strokeW: stroke ? 2 : 0 };
-          slide.elements.push(shapeEl);
-        }
-        if (hasText) {
-          let fs = null, color = null, bold = false, align = inherit.algn === 'ctr' ? 'center' : inherit.algn === 'r' ? 'right' : 'left'; let html = ''; let inList = false;
-          const isBody = ph && !/title/i.test(phType) && !L.buNone;
-          for (const p of paras) {
-            const pPr = p.getElementsByTagName('a:pPr')[0];
-            const algn = pPr?.getAttribute('algn'); if (algn === 'ctr') align = 'center'; else if (algn === 'r') align = 'right';
-            const bullet = (isBody && !pPr?.getElementsByTagName('a:buNone')[0]) || pPr?.getElementsByTagName('a:buChar')[0] || pPr?.getElementsByTagName('a:buAutoNum')[0];
-            let line = '';
-            for (const r of p.children) {
-              if (r.tagName === 'a:br') { line += '<br>'; continue; }
-              if (r.tagName !== 'a:r' && r.tagName !== 'a:fld') continue;
-              const rPr = r.getElementsByTagName('a:rPr')[0]; const t = r.getElementsByTagName('a:t')[0]?.textContent || '';
-              const s = rPr?.getAttribute('sz'); if (s && !fs) fs = +s / 100 / 0.75;
-              const c = rPr ? colorOf(direct(rPr, 'a:solidFill') || null) : null; if (c && !color) color = c;
-              let seg = esc(t);
-              if (rPr?.getAttribute('b') === '1') { seg = `<b>${seg}</b>`; if (!line) bold = bold || false; }
-              if (rPr?.getAttribute('i') === '1') seg = `<i>${seg}</i>`;
-              if (rPr?.getAttribute('u') && rPr.getAttribute('u') !== 'none') seg = `<u>${seg}</u>`;
-              if (c && c !== color) seg = `<span style="color:${c}">${seg}</span>`;
-              line += seg;
-            }
-            if (bullet && line) { if (!inList) { html += '<ul>'; inList = true; } html += `<li>${line}</li>`; }
-            else { if (inList) { html += '</ul>'; inList = false; } html += `<div>${line || '<br>'}</div>`; }
-          }
-          if (inList) html += '</ul>';
-          const bodyPr = txBody.getElementsByTagName('a:bodyPr')[0]; const anchor = bodyPr?.getAttribute('anchor') || inherit.anchor;
-          if (!fs && inherit.sz) fs = inherit.sz;
-          const tprops = { html, fontSize: fs || (isTitleType ? 58 : /subTitle/.test(phType) ? 32 : 24), color: color || (isTitleType ? '#111111' : '#333333'), align, valign: anchor === 'ctr' ? 'middle' : anchor === 'b' ? 'bottom' : 'top' };
-          if (shapeEl && shapeEl.shape !== 'line') { Object.assign(shapeEl, tprops); continue; } // text inside a shape stays one item
-          slide.elements.push(textEl({ id: shapeEl ? uid() : oid, ...box, rot, html, fontSize: fs || (isTitleType ? 58 : /subTitle/.test(phType) ? 32 : 24), color: color || (isTitleType ? '#111111' : '#333333'), bold: false, align, valign: anchor === 'ctr' ? 'middle' : anchor === 'b' ? 'bottom' : 'top', role: /title/i.test(phType) ? 'title' : 'body' }));
-        }
-      }
-    };
-    if (tree) await walk(tree);
-    const notesT = Object.values(srels).find(t => /notesSlide/.test(t));
-    if (notesT) { const nd = await xml('ppt/notesSlides/' + notesT.split('/').pop()); if (nd) { const sps = [...nd.getElementsByTagName('p:sp')].filter(sp => sp.getElementsByTagName('p:ph')[0]?.getAttribute('type') === 'body'); slide.notes = sps.map(sp => [...sp.getElementsByTagName('a:p')].map(p => p.textContent).join('\n')).join('\n').trim(); } }
-    slides.push(slide);
-  }
-  const deck = { theme: 'office', bg: '#FFFFFF', slides: slides.length ? slides : [layoutSlide('title', THEMES.office)] };
-  // OfficeMate's own extras (animations, charts, footer, effects) travel in the file's keywords.
-  try {
-    const core = await zip.file('docProps/core.xml')?.async('text');
-    const kw = core && /<cp:keywords>([\s\S]*?)<\/cp:keywords>/.exec(core)?.[1];
-    const raw = kw && new DOMParser().parseFromString(`<x>${kw}</x>`, 'application/xml').documentElement.textContent;
-    if (raw && raw.startsWith('om-deck:')) {
-      const m = JSON.parse(raw.slice(8));
-      if (m.theme && THEMES[m.theme]) { deck.theme = m.theme; deck.bg = null; }
-      if (m.footer) deck.footer = m.footer;
-      (m.slides || []).forEach((ms, k) => {
+  const { readPptx } = await import('./pptx-read.js');
+  const { deck, src, meta } = await readPptx(await file.arrayBuffer(), { width: W, height: H, shapes: SHAPE_IDS });
+  if (!deck.slides.length) deck.slides.push(layoutSlide('title', THEMES.office));
+  try { // OfficeMate's own extras (animations, footer, effects) travel in the file's keywords
+    if (meta) {
+      src.own = true;
+      if (THEMES[meta.theme]) { deck.theme = meta.theme; deck.bg = null; }
+      if (meta.footer) deck.footer = meta.footer;
+      (meta.slides || []).forEach((ms, k) => {
         const sl = deck.slides[k]; if (!sl || !ms) return;
         if (ms.tr) sl.tr = ms.tr;
         sl.elements.forEach(e => { if (ms.anim?.[e.id]) e.anim = ms.anim[e.id]; if (ms.x?.[e.id]) Object.assign(e, ms.x[e.id]); });
-        (ms.charts || []).forEach(c => { const at = Math.min(c.z ?? sl.elements.length, sl.elements.length); const el = { ...c }; delete el.z; sl.elements.splice(at, 0, el); });
+        const drawn = sl.elements.filter(e => e.type === 'chart'); // older versions kept a second copy of each chart here
+        (ms.charts || []).forEach((c, i) => { if (drawn[i]) { drawn[i].id = c.id; if (c.anim) drawn[i].anim = c.anim; } });
       });
     }
   } catch (e) { console.warn('deck meta', e); }
-  for (const sl of deck.slides) { sl.elements.forEach(cleanSlideEl); if (sl.bg) sl.bg = cssVal(sl.bg); if (sl.bgImg) sl.bgImg = dataImg(sl.bgImg); }
-  return deck;
+  const load = uid() + '|'; src.load = load;
+  for (const k in src.under) DECOR.set(load + k, src.under[k].map(cleanEl)); delete src.under;
+  for (const sl of deck.slides) { sl.elements.forEach(cleanEl); if (sl.bg) sl.bg = cssVal(sl.bg); if (sl.bgImg) sl.bgImg = dataImg(sl.bgImg); if (sl.under) sl.under = load + sl.under; }
+  src.base = JSON.parse(JSON.stringify(deck));
+  return { deck, src };
 }
+const forget = (src) => { for (const k of DECOR.keys()) if (src && k.startsWith(src.load)) DECOR.delete(k); };
+const shownBg = (deck, slide) => slide.bg || deck.bg || (THEMES[deck.theme] || THEMES.office).bg;
 
 /* ---------- Render ---------- */
-function renderStage(stage, slide, deck, { editable = false, selected = null } = {}) {
+function renderStage(stage, slide, deck, { editable: canEdit = false, selected = null } = {}) {
   const th = THEMES[deck.theme] || THEMES.office;
   const bgc = slide.bg || deck.bg || th.bg;
   stage.style.background = slide.bgImg ? `url("${slide.bgImg}") center/cover no-repeat, ${bgc}` : bgc;
@@ -327,12 +199,19 @@ function renderStage(stage, slide, deck, { editable = false, selected = null } =
   stage.style.fontFamily = `${th.font}, Carlito, Arial, "Noto Sans Devanagari", sans-serif`;
   stage.innerHTML = '';
   const animOrder = slide.elements.filter(e => e.anim && e.anim.type !== 'none').sort((a, b) => (a.anim.n || 0) - (b.anim.n || 0)).map(e => e.id);
-  for (const el of slide.elements) {
+  const draw = (el, still = false) => {
+    const editable = canEdit && !still;
     const d = document.createElement('div');
     d.className = 'el' + (selected === el.id ? ' selected' : '');
     d.dataset.id = el.id;
     d.style.cssText = `left:${el.x}px;top:${el.y}px;width:${el.w}px;height:${el.h}px;${el.rot ? `transform:rotate(${el.rot}deg);` : ''}${el.opacity != null ? `opacity:${el.opacity};` : ''}${el.shadow ? 'filter:drop-shadow(4px 6px 8px rgba(0,0,0,.35));' : ''}`;
-    if (el.type === 'shape') d.innerHTML = shapeSvg(el);
+    if (still) { d.style.pointerEvents = 'none'; d.removeAttribute('data-id'); }
+    if (el.type === 'object') { // SmartArt and other things only PowerPoint can edit
+      const g = document.createElement('div'); g.style.cssText = `position:absolute;left:0;top:0;transform-origin:0 0;transform:scale(${el.w / (el.pw || el.w)},${el.h / (el.ph0 || el.h)})`;
+      (el.parts || []).forEach(p => g.appendChild(draw(p, true))); d.appendChild(g);
+      if (!el.parts?.length) d.insertAdjacentHTML('beforeend', `<div class="obj-box">${esc(el.label || 'Object')}</div>`);
+    } else if (el.type === 'shape') d.innerHTML = shapeSvg(el);
+    else if (el.type === 'image' && el.crop && !el.radius) { const [l, t, r, b] = el.crop.map(Number), w = 1 - l - r, hh = 1 - t - b; d.innerHTML = `<div style="position:absolute;inset:0;overflow:hidden"><img src="${el.src}" draggable="false" style="position:absolute;max-width:none;object-fit:fill;width:${100 / w}%;height:${100 / hh}%;left:${-l / w * 100}%;top:${-t / hh * 100}%"></div>`; }
     else if (el.type === 'image') d.innerHTML = `<img src="${el.src}" draggable="false" style="object-fit:${el.fit || 'contain'};${el.radius ? `border-radius:${el.radius}%;object-fit:cover;` : ''}${el.border ? `border:${el.border}px solid ${el.borderColor || th.accent};box-sizing:border-box;` : ''}">`;
     else if (el.type === 'chart') d.innerHTML = chartSvg(el, th);
     if (el.type === 'text' || (el.type === 'shape' && typeof el.html === 'string')) {
@@ -345,8 +224,10 @@ function renderStage(stage, slide, deck, { editable = false, selected = null } =
     if (editable && el.anim && el.anim.type !== 'none') d.insertAdjacentHTML('beforeend', `<span class="anim-badge">${animOrder.indexOf(el.id) + 1}</span>`);
     if (editable && el.locked) d.insertAdjacentHTML('beforeend', `<span class="lock-badge">${icon('lock')}</span>`);
     if (editable && selected === el.id && !el.locked) { d.insertAdjacentHTML('beforeend', '<div class="handle"></div><div class="rot"></div>'); }
-    stage.appendChild(d);
-  }
+    return d;
+  };
+  for (const el of DECOR.get(slide.under) || []) stage.appendChild(draw(el, true));
+  for (const el of slide.elements) stage.appendChild(draw(el));
   const F = deck.footer, num = deck.slides.indexOf(slide) + 1;
   if (F && (F.num || F.text || F.date) && !(F.skipFirst && num === 1)) {
     const date = F.date ? new Date().toLocaleDateString() : '';
@@ -381,8 +262,8 @@ function animFrames(type, rot) {
 }
 
 export async function mount(container, ctx, opts) {
-  let deck;
-  if (opts.file) deck = await withLoading('Reading presentation…', () => importPptx(opts.file));
+  let deck, src = null;
+  if (opts.file) ({ deck, src } = await withLoading('Reading presentation…', () => importPptx(opts.file)));
   else {
     const t = opts.template || { theme: 'office', slides: [{ layout: 'title' }] };
     const th = THEMES[t.theme] || THEMES.office;
@@ -400,7 +281,7 @@ export async function mount(container, ctx, opts) {
   const shell = createShell(container, {
     kind: 'ppt', ctx, undo, redo,
     actions: [`<button class="icon-btn" data-a="play">${icon('play')}</button>`],
-    build: async () => ({ blob: await buildPptx(), ext: 'pptx' }),
+    build: async () => { const kept = await patchOriginal(); ctx.patched = !!kept; return { blob: kept || await buildPptx(), ext: 'pptx' }; },
     exports: [{ label: 'Export as PDF', icon: 'file-type', run: exportPdf }, { label: 'Export slide as image', icon: 'image', run: exportImage }, { label: 'Export all slides as images', icon: 'images', run: exportAllImages }, { label: 'Export speaker notes (.txt)', icon: 'notebook-text', run: exportNotes }],
     extraMenu: [{ label: 'Present from start', icon: 'play', run: () => present(0) }, { label: 'Slide sorter', icon: 'layout-grid', run: () => slideSorter() }, { label: 'Speaker notes', icon: 'notebook-pen', run: () => toggleNotes() }, { label: 'Find & replace', icon: 'replace', run: () => findReplace() }],
     tabs: {
@@ -642,16 +523,21 @@ export async function mount(container, ctx, opts) {
   async function newSlide() {
     const r = await sheet('New slide', [{ icon: 'heading', label: 'Title slide', value: 'title' }, { icon: 'list', label: 'Title and content', value: 'content' }, { icon: 'columns-2', label: 'Two content', value: 'two' }, { icon: 'bookmark', label: 'Section header', value: 'section' }, { icon: 'image', label: 'Picture with caption', value: 'image' }, { icon: 'square', label: 'Blank', value: 'blank' }]);
     if (!r) return; commitText(); snap();
-    deck.slides.splice(idx + 1, 0, layoutSlide(r, th())); idx++; selId = null; renderAll(); shell.markDirty();
+    const n = layoutSlide(r, th()), o = cur();
+    if (src && deck.theme === src.base.theme && o.under) { // someone else's design: carry on in the same look
+      Object.assign(n, { bg: o.bg, bgImg: o.bgImg, under: o.under }); n.elements = n.elements.filter(e => e.role !== 'deco');
+      for (const role of ['title', 'body']) { const like = [o, ...deck.slides].flatMap(x => x.elements).find(e => e.role === role); if (like) n.elements.filter(e => e.role === role).forEach(e => { e.color = like.color; if (like.font) e.font = like.font; if (role === 'title') e.bold = !!like.bold; }); }
+    }
+    deck.slides.splice(idx + 1, 0, n); idx++; selId = null; renderAll(); shell.markDirty();
   }
   async function changeLayout() {
     const r = await sheet('Layout', [{ label: 'Title slide', value: 'title' }, { label: 'Title and content', value: 'content' }, { label: 'Two content', value: 'two' }, { label: 'Section header', value: 'section' }, { label: 'Picture with caption', value: 'image' }, { label: 'Blank', value: 'blank' }]);
     if (!r) return; snap();
-    const old = cur(); const title = old.elements.find(e => e.role === 'title')?.html; const bodies = old.elements.filter(e => e.role === 'body').map(e => e.html);
-    const n = layoutSlide(r, th()); n.notes = old.notes; n.bg = old.bg;
-    n.elements.filter(e => e.role === 'title').forEach(e => { if (title) e.html = title; });
-    n.elements.filter(e => e.role === 'body').forEach((e, i) => { if (bodies[i]) e.html = bodies[i]; });
-    const others = old.elements.filter(e => !e.role); n.elements.push(...others);
+    const old = cur(); const title = old.elements.find(e => e.role === 'title')?.html; 
+    const n = { ...old, elements: layoutSlide(r, th()).elements }; let k = 0;
+    n.elements.filter(e => e.role === 'title').forEach(e => { const o = old.elements.find(x => x.role === 'title'); if (title) e.html = title; if (o?.k != null) Object.assign(e, { k: o.k, id: o.id }); });
+    n.elements.filter(e => e.role === 'body').forEach((e) => { const o = old.elements.filter(x => x.role === 'body')[k++]; if (o?.html) e.html = o.html; if (o?.k != null) Object.assign(e, { k: o.k, id: o.id }); });
+    let seen = 0; const others = old.elements.filter(e => (e.role === 'body' ? seen++ >= k && e.html : !/^(title|deco|imgph)$/.test(e.role || ''))); n.elements.push(...others);
     deck.slides[idx] = n; selId = null; renderAll(); shell.markDirty();
   }
   async function pickTheme() {
@@ -755,7 +641,7 @@ export async function mount(container, ctx, opts) {
     const head = rows[0], body = rows.slice(1);
     const nSer = Math.max(1, head.length - 1);
     const series = Array.from({ length: nSer }, (_, j) => ({ name: head[j + 1] || `Series ${j + 1}`, values: body.map(l => parseFloat(String(l[j + 1] || '').replace(/[^\d.-]/g, '')) || 0) }));
-    const chart = { kind: r.kind, title: r.title, labels: body.map(l => l[0] || ''), series };
+    const chart = { kind: r.kind, title: r.title, labels: body.map(l => l[0] || ''), series, ...(C.colors ? { colors: [...C.colors, ...PALETTE] } : {}) };
     if (existing) { snap(); existing.chart = chart; renderMain(); refreshThumb(); shell.markDirty(); }
     else addEl({ id: uid(), type: 'chart', x: 160, y: 110, w: 640, h: 380, chart });
   }
@@ -988,13 +874,19 @@ export async function mount(container, ctx, opts) {
       for (const n of node.childNodes) {
         if (n.nodeType === 3) { if (n.data) out.push({ text: n.data, options: { ...st, ...para } }); continue; }
         if (n.nodeType !== 1) continue;
-        const t = n.nodeName; const s2 = { ...st };
+        const t = n.nodeName, s2 = { ...st }, cs = n.style || {};
         if (t === 'B' || t === 'STRONG') s2.bold = true; if (t === 'I' || t === 'EM') s2.italic = true; if (t === 'U') s2.underline = { style: 'sng' };
-        if (n.style?.color) s2.color = rgbHex(n.style.color); if (n.style?.fontWeight === 'bold' || +n.style?.fontWeight >= 600) s2.bold = true;
+        if (t === 'S' || t === 'STRIKE' || t === 'DEL') s2.strike = 'sngStrike'; if (t === 'SUP') s2.superscript = true; if (t === 'SUB') s2.subscript = true;
+        const deco = cs.textDecorationLine || cs.textDecoration || ''; if (/underline/.test(deco)) s2.underline = { style: 'sng' }; if (/line-through/.test(deco)) s2.strike = 'sngStrike';
+        if (cs.color) s2.color = rgbHex(cs.color); if (cs.fontWeight) s2.bold = cs.fontWeight === 'bold' || +cs.fontWeight >= 600; if (cs.fontStyle) s2.italic = cs.fontStyle === 'italic';
+        if (cs.backgroundColor && t !== 'TD' && rgbHex(cs.backgroundColor) && !/, 0\)$|transparent/.test(cs.backgroundColor)) s2.highlight = rgbHex(cs.backgroundColor);
+        if (cs.fontFamily) s2.fontFace = cs.fontFamily.split(',')[0].replace(/['"]/g, '').trim();
+        if (cs.fontSize) { const v = parseFloat(cs.fontSize), f = /em$/.test(cs.fontSize) ? st.fontSize * v : /px$/.test(cs.fontSize) ? v * 0.75 : v; if (f) s2.fontSize = Math.round(f * 10) / 10; }
+        const p2 = { ...para, ...(cs.textAlign ? { align: cs.textAlign } : {}) };
         if (t === 'BR') { out.push({ text: '', options: { breakLine: true } }); continue; }
         if (t === 'TABLE') { n.querySelectorAll('tr').forEach(tr => { out.push({ text: [...tr.children].map(c => c.textContent.trim()).join('   |   '), options: { ...s2, breakLine: true } }); }); continue; }
-        if (t === 'LI') { const startLen = out.length; walk(n, s2, { bullet: true }); if (out.length > startLen) out[out.length - 1].options.breakLine = true; else out.push({ text: '', options: { bullet: true, breakLine: true } }); continue; }
-        if (t === 'DIV' || t === 'P') { const startLen = out.length; walk(n, s2, para); if (out.length > startLen) out[out.length - 1].options.breakLine = true; else out.push({ text: '', options: { breakLine: true } }); continue; }
+        if (t === 'LI') { const startLen = out.length, bullet = n.parentNode.nodeName === 'OL' ? { type: 'number' } : true; walk(n, s2, { ...p2, bullet }); if (out.length > startLen) out[out.length - 1].options.breakLine = true; else out.push({ text: '', options: { bullet, breakLine: true } }); continue; }
+        if (t === 'DIV' || t === 'P') { const startLen = out.length; walk(n, s2, p2); if (out.length > startLen) out[out.length - 1].options.breakLine = true; else out.push({ text: '', options: { breakLine: true } }); continue; }
         walk(n, s2, para);
       }
     };
@@ -1003,19 +895,39 @@ export async function mount(container, ctx, opts) {
     return out.length ? out : [{ text: '', options: base }];
   }
   const rgbHex = (c) => { if (!c) return undefined; if (c[0] === '#') return c.slice(1, 7).toUpperCase(); const m = /(\d+),\s*(\d+),\s*(\d+)/.exec(c); return m ? [m[1], m[2], m[3]].map(v => (+v).toString(16).padStart(2, '0')).join('').toUpperCase() : undefined; };
-  async function buildPptx() {
-    commitText();
+  /** Real table rows for the exporter, or null when the box holds more than a table. */
+  function tableRows(html, tx) {
+    const box = document.createElement('div'); box.innerHTML = html; const t = box.querySelector('table'); if (!t || [...box.childNodes].some(n => n !== t && n.textContent.trim())) return null;
+    const cols = Math.max(...[...t.rows].map(r => [...r.cells].reduce((a, c) => a + c.colSpan, 0)));
+    return { cols, widths: [...t.querySelectorAll('col')].map(c => parseFloat(c.style.width) || 0), rows: [...t.rows].map(r => [...r.cells].map(c => {
+      const base = { ...tx }; if (c.style.color) base.color = rgbHex(c.style.color); if (c.style.fontWeight === 'bold' || +c.style.fontWeight >= 600 || c.nodeName === 'TH') base.bold = true; if (/em$/.test(c.style.fontSize)) base.fontSize = Math.round(tx.fontSize * parseFloat(c.style.fontSize) * 10) / 10;
+      const bg = c.style.backgroundColor, line = { type: 'solid', pt: 0.75, color: rgbHex(c.style.borderTopColor) || '999999' };
+      return { text: htmlToRuns(c.innerHTML.replace(/^&nbsp;$/, ''), base), options: { ...(bg && rgbHex(bg) ? { fill: { color: rgbHex(bg) } } : {}), ...(c.colSpan > 1 ? { colspan: c.colSpan } : {}), ...(c.rowSpan > 1 ? { rowspan: c.rowSpan } : {}), align: c.style.textAlign || 'left', valign: { middle: 'middle', bottom: 'bottom' }[c.style.verticalAlign] || 'top', border: [line, line, line, line], margin: [3, 6, 3, 6] } };
+    })) };
+  }
+  /** Save into the opened file itself, so masters, animations, SmartArt and styles stay. null: not possible. */
+  async function patchOriginal() {
+    if (!src) return null; commitText();
+    try {
+      const { patchPptx } = await import('./pptx-patch.js'), extra = deck.slides.some(s => s.elements.some(e => (e.anim && e.anim.type !== 'none') || e.fx || e.lh || e.locked || e.border));
+      const bytes = await patchPptx(src, deck, { donor: async (list) => (await writeDeck(list)).generateAsync({ type: 'uint8array' }), bgOf: shownBg, keywords: src.own || extra || deck.footer || deck.theme !== 'office' ? 'om-deck:' + JSON.stringify(deckMeta()) : null });
+      return new Blob([bytes], { type: 'application/vnd.openxmlformats-officedocument.presentationml.presentation' });
+    } catch (e) { console.warn('pptx patch', e); return null; }
+  }
+  /** Builds slides from scratch. list: [{ slide, si (its place), elements }] */
+  async function writeDeck(list) {
     const p = new PptxGenJS(); p.layout = 'LAYOUT_16x9'; p.title = baseName(ctx.name); p.author = 'OfficeMate';
     const IN = (px) => px / 96; const PT = (px) => Math.round(px * 0.75 * 10) / 10;
     const t = th();
     const SH = (k) => p.ShapeType[k] || p.ShapeType.rect;
     const SHADOW = { type: 'outer', blur: 6, offset: 4, angle: 50, color: '000000', opacity: 0.35 };
     const F = deck.footer;
-    deck.slides.forEach((s, si) => {
+    list.forEach(({ slide: s, si, elements }) => {
       const sl = p.addSlide();
       sl.background = s.bgImg ? { data: s.bgImg } : { color: rgbHex(s.bg || deck.bg || t.bg) };
       if (s.hidden) sl.hidden = true;
-      for (const e of s.elements) {
+      for (const e of elements) {
+        if (e.type === 'object') continue;
         const pos = { x: IN(e.x), y: IN(e.y), w: IN(e.w), h: IN(Math.max(e.h, 1)), rotate: e.rot || 0, objectName: 'om:' + e.id };
         if (e.type === 'image') { sl.addImage({ data: e.src, ...pos, transparency: e.opacity != null ? Math.round((1 - e.opacity) * 100) : undefined, rounding: (e.radius || 0) >= 50 || undefined, shadow: e.shadow ? SHADOW : undefined }); continue; }
         if (e.type === 'chart') {
@@ -1023,7 +935,7 @@ export async function mount(container, ctx, opts) {
           const data = (pie ? (C.series || []).slice(0, 1) : (C.series || [])).map(sr => ({ name: sr.name || 'Series', labels: C.labels || [], values: (sr.values || []).map(v => +v || 0) }));
           const type = { pie: p.ChartType.pie, doughnut: p.ChartType.doughnut, line: p.ChartType.line }[C.kind] || p.ChartType.bar;
           const tc = rgbHex(e.color || t.text);
-          if (data.length) sl.addChart(type, data, { x: pos.x, y: pos.y, w: pos.w, h: pos.h, barDir: C.kind === 'bar' ? 'bar' : 'col', chartColors: chartColors(t).map(rgbHex), showLegend: data.length > 1 || pie, legendPos: 'b', legendColor: tc, showTitle: !!C.title, title: C.title || undefined, titleColor: tc, catAxisLabelColor: tc, valAxisLabelColor: tc, showPercent: pie, showValue: false, holeSize: 55, dataLabelColor: 'FFFFFF', lineSize: 3, lineDataSymbolSize: 8 });
+          if (data.length) sl.addChart(type, data, { x: pos.x, y: pos.y, w: pos.w, h: pos.h, barDir: C.kind === 'bar' ? 'bar' : 'col', objectName: pos.objectName, chartColors: (C.colors?.length ? C.colors : chartColors(t)).map(rgbHex), showLegend: data.length > 1 || pie, legendPos: 'b', legendColor: tc, showTitle: !!C.title, title: C.title || undefined, titleColor: tc, catAxisLabelColor: tc, valAxisLabelColor: tc, showPercent: pie, showValue: false, holeSize: 55, dataLabelColor: 'FFFFFF', lineSize: 3, lineDataSymbolSize: 8 });
           continue;
         }
         if (e.role === 'imgph') continue;
@@ -1038,6 +950,8 @@ export async function mount(container, ctx, opts) {
           continue;
         }
         if (!e.html) continue;
+        const tb1 = /<table/i.test(e.html) && tableRows(e.html, tx);
+        if (tb1) { const sum = tb1.widths.reduce((a, b) => a + b, 0), even = tb1.widths.length !== tb1.cols || !sum; sl.addTable(tb1.rows, { x: pos.x, y: pos.y, w: pos.w, colW: Array.from({ length: tb1.cols }, (_, i) => pos.w * (even ? 1 / tb1.cols : tb1.widths[i] / sum)), rowH: tb1.rows.map(() => pos.h / tb1.rows.length), objectName: pos.objectName, fontFace: tx.fontFace, fontSize: tx.fontSize, color: tx.color, autoPage: false }); continue; }
         sl.addText(htmlToRuns(e.html, tx), { ...box, fit: 'shrink' });
       }
       if (F && (F.num || F.text || F.date) && !(F.skipFirst && si === 0)) {
@@ -1048,9 +962,21 @@ export async function mount(container, ctx, opts) {
       }
       if (s.notes) sl.addNotes(s.notes);
     });
-    const raw = await p.write({ outputType: 'blob' });
+    return JSZip.loadAsync(await p.write({ outputType: 'blob' }));
+  }
+  /** What the file format has no place for: the app's own animations, effects and settings. */
+  function deckMeta() {
+    const EXTRA = ['fx', 'fxColor', 'lh', 'radius', 'border', 'borderColor', 'shadow', 'locked', 'font'];
+    return { v: 2, theme: deck.theme, footer: deck.footer || null, slides: deck.slides.map(s => {
+      const o = {}; if (s.tr) o.tr = s.tr;
+      const an = s.elements.filter(e => e.anim && e.anim.type !== 'none'); if (an.length) o.anim = Object.fromEntries(an.map(e => [e.id, e.anim]));
+      const xs = s.elements.filter(e => EXTRA.some(k => e[k] != null && e[k] !== false)); if (xs.length) o.x = Object.fromEntries(xs.map(e => [e.id, Object.fromEntries(EXTRA.filter(k => e[k] != null).map(k => [k, e[k]]))]));
+      return o; }) };
+  }
+  async function buildPptx() {
+    commitText();
+    const zip = await writeDeck(deck.slides.map((slide, si) => ({ slide, si, elements: slide.elements })));
     // Transitions (real PowerPoint ones) + OfficeMate extras so the file reopens with animations, charts and effects.
-    const zip = await JSZip.loadAsync(raw);
     const TR = { fade: '<p:fade/>', push: '<p:push dir="l"/>', cover: '<p:cover dir="l"/>', wipe: '<p:wipe dir="r"/>', split: '<p:split orient="vert" dir="out"/>', zoom: '<p:zoom/>' };
     for (let k = 0; k < deck.slides.length; k++) {
       const tr = deck.slides[k].tr; if (!tr || (!TR[tr.type] && !tr.adv)) continue;
@@ -1061,13 +987,7 @@ export async function mount(container, ctx, opts) {
       x = x.includes('</p:clrMapOvr>') ? x.replace('</p:clrMapOvr>', '</p:clrMapOvr>' + node) : x.replace('</p:sld>', node + '</p:sld>');
       zip.file(path, x);
     }
-    const EXTRA = ['fx', 'fxColor', 'lh', 'radius', 'border', 'borderColor', 'shadow', 'locked', 'font'];
-    const meta = { v: 2, theme: deck.theme, footer: F || null, slides: deck.slides.map(s => {
-      const o = {}; if (s.tr) o.tr = s.tr;
-      const an = s.elements.filter(e => e.anim && e.anim.type !== 'none'); if (an.length) o.anim = Object.fromEntries(an.map(e => [e.id, e.anim]));
-      const ch = s.elements.map((e, z) => e.type === 'chart' ? { ...e, z } : null).filter(Boolean); if (ch.length) o.charts = ch;
-      const xs = s.elements.filter(e => EXTRA.some(k => e[k] != null && e[k] !== false)); if (xs.length) o.x = Object.fromEntries(xs.map(e => [e.id, Object.fromEntries(EXTRA.filter(k => e[k] != null).map(k => [k, e[k]]))]));
-      return o; }) };
+    const meta = deckMeta();
     const xmlEsc = (v) => v.replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;');
     const coreF = zip.file('docProps/core.xml');
     if (coreF) {
@@ -1093,13 +1013,13 @@ export async function mount(container, ctx, opts) {
   return {
     save: (...a) => { commitText(); return shell.save(...a); }, isDirty: shell.isDirty,
     onBack: () => { if (editingId) { commitText(); return true; } if (selId) { selId = null; renderMain(); return true; } return false; },
-    destroy() { shell.destroy(); ro.disconnect(); document.removeEventListener('keydown', onKey); },
+    destroy() { forget(src); shell.destroy(); ro.disconnect(); document.removeEventListener('keydown', onKey); },
   };
 }
 
 /** Headless PPTX → PDF (used by the Office-to-PDF tool). */
 export async function pptxToPdf(file) {
-  const deck = await importPptx(file);
+  const { deck, src } = await importPptx(file);
   const canvases = [];
   for (const s of deck.slides) {
     const host = document.createElement('div');
@@ -1111,5 +1031,5 @@ export async function pptxToPdf(file) {
     canvases.push(await html2canvas(host.firstChild, { scale: 2, width: W, height: H, logging: false }));
     host.remove();
   }
-  return canvasesToPdf(canvases, W, H);
+  forget(src); return canvasesToPdf(canvases, W, H);
 }

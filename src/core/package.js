@@ -39,6 +39,7 @@ export async function openPackage(buf) {
   const zip = await JSZip.loadAsync(buf), docs = new Map();
   const pkg = {
     zip,
+    names: () => [...new Set([...Object.keys(zip.files).filter(n => !zip.files[n].dir), ...docs.keys()])],
     has: (p) => docs.has(p) || !!zip.file(p),
     async doc(p) { if (!docs.has(p)) { const f = zip.file(p); docs.set(p, f ? parseXml(await f.async('string')) : null); } return docs.get(p); },
     put(p, xml) { const d = parseXml(xml); docs.set(p, d); return d; },
