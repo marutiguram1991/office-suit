@@ -1,6 +1,6 @@
 {
   "name": "officemate",
-  "version": "2.19.1",
+  "version": "2.20.0",
   "description": "",
   "main": "index.js",
   "scripts": {
@@ -16,6 +16,7 @@
   "author": "",
   "license": "ISC",
   "dependencies": {
+    "@cantoo/pdf-lib": "^2.11.1",
     "@capacitor/android": "^7.6.11",
     "@capacitor/app": "^7.1.2",
     "@capacitor/core": "^7.6.11",

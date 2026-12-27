@@ -31,6 +31,7 @@ const T = {
   pdf2csv: ['PDF to CSV / Excel', 'Extract tabular rows from a PDF into a .csv file you can open in Sheets/Excel.', false],
   flatten: ['Flatten PDF', 'Lock form fields and annotations into flat pages for safe sharing.', false],
   splitn: ['Split by N pages', 'Split a PDF into equal multi-page chunks (bundled as a ZIP).', false],
+  protect: ['Protect PDF', 'Lock a PDF with a password. It can only be opened by someone who knows the password (AES-256).', false],
   unlock: ['Unlock PDF', 'Remove password protection using the current password.', false],
 };
 
@@ -367,6 +368,27 @@ export async function runTool(id, opts = {}) {
         return zip.generateAsync({ type: 'blob' });
       });
       name = base + '-split.zip'; isZip = true;
+    } else if (id === 'protect') {
+      const r = await form('Protect PDF', [
+        { key: 'pw', label: 'Password to open the PDF', type: 'password', value: '' },
+        { key: 'pw2', label: 'Type the password again', type: 'password', value: '' },
+        { key: 'print', label: 'Allow printing', type: 'checkbox', value: true },
+        { key: 'copy', label: 'Allow copying text', type: 'checkbox', value: false },
+      ], 'Protect', 'Remember the password: it cannot be recovered if you forget it.');
+      if (!r) return;
+      if ((r.pw || '').length < 4) return toast('Use a password of at least 4 characters');
+      if (r.pw !== r.pw2) return toast('The two passwords do not match');
+      blob = await withLoading('Locking PDF…', async () => {
+        const { PDFDocument: SecDoc } = await import('@cantoo/pdf-lib');
+        let doc;
+        try { doc = await SecDoc.load(new Uint8Array(await f.arrayBuffer()), { updateMetadata: false }); }
+        catch { throw new Error('This PDF is already password protected. Unlock it first.'); }
+        if (doc.isEncrypted) throw new Error('This PDF is already password protected. Unlock it first.');
+        const owner = Array.from(crypto.getRandomValues(new Uint8Array(16)), b => b.toString(16).padStart(2, '0')).join('');
+        doc.encrypt({ userPassword: r.pw, ownerPassword: owner, permissions: { printing: r.print ? 'highResolution' : false, copying: !!r.copy, modifying: false, annotating: false, fillingForms: true, contentAccessibility: true, documentAssembly: false } });
+        return new Blob([await doc.save({ useObjectStreams: false })], { type: 'application/pdf' });
+      });
+      name = base + ' (protected).pdf';
     } else if (id === 'unlock') {
       const r = await form('Unlock PDF', [{ key: 'pw', label: 'Current PDF password', type: 'password', value: '' }], 'Unlock');
       if (!r) return;
