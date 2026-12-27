@@ -2,6 +2,8 @@
 import { icon, h, esc, prompt, sheet, toast, withLoading } from '../core/ui.js';
 import { saveToDevice, shareFile, baseName, extOf } from '../core/io.js';
 import { getSettings } from '../core/store.js';
+import { fileIcon } from '../core/art.js';
+import { slideIn, reduced } from '../core/motion.js';
 
 const ACCENT = { word: 'var(--word)', excel: 'var(--excel)', ppt: 'var(--ppt)', pdf: 'var(--pdf)', image: 'var(--image)' };
 
@@ -13,10 +15,9 @@ export function createShell(container, opts) {
   const { ctx, kind } = opts;
   container.style.setProperty('--accent', ACCENT[kind]);
   let dirty = false, autosaveTimer = null;
-  const LBL = { word: 'W', excel: 'S', ppt: 'P', pdf: 'PDF', image: 'IMG' };
   const bar = h(`<div class="appbar editor-bar">
     <button class="icon-btn" data-a="back">${icon('chevron-left')}</button>
-    <div class="fticon xs ${kind}">${LBL[kind] || ''}</div>
+    ${fileIcon(kind, 'xs')}
     <div class="title editable"><span class="nm"></span><small class="st"></small></div>
     ${opts.undo ? `<button class="icon-btn" data-a="undo">${icon('undo-2')}</button><button class="icon-btn" data-a="redo">${icon('redo-2')}</button>` : ''}
     ${(opts.actions || []).join('')}
@@ -111,6 +112,16 @@ export function createShell(container, opts) {
       dock.classList.toggle('collapsed', !open);
       tabsEl.querySelector('.dock-toggle').innerHTML = icon(open ? 'chevron-down' : 'chevron-up', 'sm');
     };
+    // Closing: the page takes the space at once and a copy of the tool row sinks behind the tab strip.
+    const fold = () => {
+      if (!reduced()) {
+        const g = ribbon.cloneNode(true); g.className = 'ribbon ribbon-out'; g.inert = true; g.style.bottom = tabsEl.offsetHeight + 'px';
+        dock.appendChild(g); g.scrollLeft = ribbon.scrollLeft;
+        g.animate([{ transform: 'none', opacity: 1 }, { transform: 'translateY(100%)', opacity: 0.4 }], { duration: 220, easing: 'cubic-bezier(.3,0,.8,.15)', fill: 'forwards' });
+        setTimeout(() => g.remove(), 230);
+      }
+      setOpen(false);
+    };
     const show = (n) => {
       current = n;
       tabsEl.querySelectorAll('button[data-t]').forEach(b => b.classList.toggle('on', b.dataset.t === n));
@@ -119,9 +130,12 @@ export function createShell(container, opts) {
     };
     tabsEl.querySelectorAll('button').forEach(b => b.onmousedown = (e) => e.preventDefault());
     tabsEl.querySelectorAll('button[data-t]').forEach(b => b.onclick = () => {
-      if (b.dataset.t === current && !dock.classList.contains('collapsed')) setOpen(false); else show(b.dataset.t);
+      const shut = dock.classList.contains('collapsed'), d = names.indexOf(b.dataset.t) - names.indexOf(current);
+      if (!d && !shut) return fold();
+      show(b.dataset.t); slideIn(ribbon, shut ? 0 : Math.sign(d));
+      b.scrollIntoView({ block: 'nearest', inline: 'nearest', behavior: reduced() ? 'auto' : 'smooth' });
     });
-    tabsEl.querySelector('.dock-toggle').onclick = () => setOpen(dock.classList.contains('collapsed'));
+    tabsEl.querySelector('.dock-toggle').onclick = () => { if (dock.classList.contains('collapsed')) { setOpen(true); slideIn(ribbon, 0); } else fold(); };
     show(names[0]);
     reshow = () => { const c = dock.classList.contains('collapsed'); show(current); setOpen(!c); };
   }

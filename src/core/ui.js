@@ -1,13 +1,17 @@
 // Small UI kit: icons, toasts, dialogs, action sheets, loading, color picker.
 import { createElement, icons } from 'lucide';
+import { leave } from './leave.js';
 
 const toPascal = (s) => s.replace(/(^|-)([a-z0-9])/g, (_, __, c) => c.toUpperCase());
+const iconCache = new Map(); // screens are rebuilt often: draw each icon once
 export function icon(name, cls = '') {
+  const key = name + '|' + cls, hit = iconCache.get(key); if (hit != null) return hit;
   const node = icons[toPascal(name)];
   if (!node) return '';
   const el = createElement(node);
   if (cls) el.classList.add(...cls.split(' '));
-  return el.outerHTML;
+  const out = el.outerHTML; iconCache.set(key, out);
+  return out;
 }
 
 export function h(html) {
@@ -22,14 +26,14 @@ let toastTimer;
 export function toast(msg, ms = 2600, action = null) {
   document.querySelectorAll('.toast').forEach(t => t.remove());
   const t = h(`<div class="toast ${action ? 'has-act' : ''}"><span>${esc(msg)}</span>${action ? `<button class="toast-act">${esc(action.label)}</button>` : ''}</div>`);
-  if (action) { ms = Math.max(ms, 5000); t.querySelector('.toast-act').onclick = () => { t.remove(); clearTimeout(toastTimer); action.run(); }; }
+  if (action) { ms = Math.max(ms, 5000); t.querySelector('.toast-act').onclick = () => { leave(t); clearTimeout(toastTimer); action.run(); }; }
   root().appendChild(t);
-  clearTimeout(toastTimer); toastTimer = setTimeout(() => t.remove(), ms);
+  clearTimeout(toastTimer); toastTimer = setTimeout(() => leave(t), ms);
 }
 
 let loadingEl = null;
 export function loading(msg) {
-  if (msg === false) { loadingEl?.remove(); loadingEl = null; return; }
+  if (msg === false) { if (loadingEl) leave(loadingEl); loadingEl = null; return; }
   loadingEl?.remove();
   loadingEl = h(`<div class="loading"><div class="box"><div class="spinner"></div><span>${esc(msg || 'Working…')}</span></div></div>`);
   root().appendChild(loadingEl);
@@ -44,7 +48,7 @@ export async function withLoading(msg, fn) {
 export const overlayStack = [];
 function pushOverlay(el, close) {
   const entry = { el, close }; overlayStack.push(entry);
-  return () => { const i = overlayStack.indexOf(entry); if (i >= 0) overlayStack.splice(i, 1); el.remove(); };
+  return () => { const i = overlayStack.indexOf(entry); if (i >= 0) overlayStack.splice(i, 1); leave(el); };
 }
 export function closeTopOverlay() {
   const top = overlayStack[overlayStack.length - 1];

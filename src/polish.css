@@ -1,0 +1,116 @@
+/* =====================================================================
+   Polish layer (loaded last): drawn graphics, layout fixes and motion that
+   only touches transform / opacity, so budget phones keep up.
+   ===================================================================== */
+
+/* ---------- File icons ---------- */
+.fticon, .np-grid .fticon { background: none !important; clip-path: none; border-radius: 0 !important; box-shadow: none; }
+.fticon::after, .np-grid .fticon::after { content: none; }
+.fticon svg { display: block; width: 100%; height: 100%; }
+.fticon, .ui-modern .fticon { width: 40px; height: 46px; }
+.fticon.sm, .ui-modern .fticon.sm { width: 36px; height: 41.4px; }
+.fticon.xs, .ui-modern .fticon.xs { width: 25px; height: 28.75px; }
+.np-grid .fticon { width: 54px; height: 62px; }
+
+/* ---------- Empty-screen pictures ---------- */
+.empty-art { opacity: 1; margin: 0 auto 4px; }
+.art { width: min(220px, 62vw); height: auto; overflow: visible; --art: var(--md-primary, var(--brand)); }
+.ui-clay .art { --art: var(--clay-ink); }
+.art-halo { fill: color-mix(in srgb, var(--art) 10%, transparent); }
+.art-ground { fill: color-mix(in srgb, var(--text) 9%, transparent); }
+.art-front { fill: color-mix(in srgb, var(--art) 78%, #fff); }
+.dark .art-front { fill: color-mix(in srgb, var(--art) 72%, #000); }
+.art-shine { fill: none; stroke: #fff; stroke-opacity: .5; stroke-width: 3; stroke-linecap: round; stroke-linejoin: round; }
+.art-line { fill: none; stroke: color-mix(in srgb, var(--art) 55%, var(--muted)); stroke-width: 4; stroke-linecap: round; }
+.art-star { fill: #FFC02E; stroke: #F29D0C; stroke-width: 4; stroke-linejoin: round; }
+.art-spark { fill: #FFC02E; }
+.art-body { fill: color-mix(in srgb, var(--art) 82%, #000); }
+.art-screen { fill: var(--surface); }
+.art-screen ~ .art-line { stroke-opacity: .45; stroke-width: 3.5; }
+.art-lens { fill: color-mix(in srgb, var(--surface) 55%, transparent); stroke: var(--art); stroke-width: 7; }
+.art-handle { stroke: var(--art); stroke-width: 11; stroke-linecap: round; }
+.art :is(.art-f1, .art-f2, .art-f3), .art-fan :is(.art-f1, .art-f2, .art-f3) { animation: artIn .6s cubic-bezier(.2,.9,.3,1.15) backwards; }
+.art .art-f1, .art-fan .art-f1 { animation-delay: .1s; } .art .art-f3, .art-fan .art-f3 { animation-delay: .17s; } .art .art-f2, .art-fan .art-f2 { animation-delay: .24s; }
+@keyframes artIn { from { opacity: 0; transform: translateY(18px); } }
+.art-spark { animation: artSpark 2.6s ease-in-out infinite; }
+.art-spark:last-child { animation-delay: 1.1s; }
+@keyframes artSpark { 50% { opacity: .25; } }
+.art-fan { width: 84px; height: 56px; flex: none; overflow: visible; }
+
+/* ---------- Quick actions and tools: lit from the top, resting on a coloured glow ---------- */
+html:not(.ui-modern) :is(.q-item i, .tool .ti) { background-image: linear-gradient(160deg, rgba(255,255,255,.34), rgba(255,255,255,0) 48%, rgba(0,0,0,.16)); }
+.q-item { position: relative; }
+.ui-x .q-item::before { content: ''; position: absolute; left: 50%; top: 18px; width: 78px; height: 62px; margin-left: -39px; pointer-events: none;
+  background: radial-gradient(closest-side, color-mix(in srgb, var(--c) 42%, transparent), transparent); }
+.ui-x .q-item > * { position: relative; }
+/* these shapes are cut out with clip-path, which also cut the clay shadow into odd inner edges */
+.ui-clay :is(.q-item i, .tool .ti) { box-shadow: none !important; }
+
+/* ---------- Layout fixes ---------- */
+.cat-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+.cat > div:last-child { min-width: 0; }
+.cat b { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.cat { gap: 10px; padding-inline: 12px !important; }
+.cat:last-child:nth-child(odd) { grid-column: 1 / -1; } /* five kinds: the last card fills its row */
+/* Select / sort / filter as round icon buttons, so the row fits a phone */
+.sort-row { display: flex; gap: 0; }
+html:is(.ui-material, .ui-glass) .sort-row .filter-btn { width: 34px; height: 36px; background: none; box-shadow: none; border: 0; padding: 0; margin: 0; justify-content: center; border-radius: 50% !important; }
+html:is(.ui-material, .ui-glass) .sort-row .filter-btn span:not(.ripple, .glow) { display: none; }
+.sort-row .filter-btn.on { color: var(--md-on-primary, #fff) !important; background: var(--md-primary, var(--brand)) !important; }
+.sort-row .filter-btn.on svg { color: inherit; }
+html:is(.ui-material, .ui-glass) .home-tabs { gap: 4px; padding-inline: 14px 10px; }
+html:is(.ui-material, .ui-glass) .home-tabs button[data-ht] { padding-inline: 11px !important; }
+@media (max-width: 385px) { html:is(.ui-material, .ui-glass, .ui-modern) .home-tabs button[data-ht] { padding-inline: 8px !important; font-size: 13px; } html .home-tabs .sort-row .filter-btn { width: 30px !important; } }
+html.ui-glass .home-tabs { width: auto; margin-inline: 10px; padding-inline: 6px; gap: 0; }
+html.ui-glass .home-tabs > span[style] { display: block; }
+/* Clay: the quick actions and tabs sat on flat boxes that cut the bubble background */
+.ui-clay .quick, .ui-clay .file-list { background: transparent !important; }
+
+/* ---------- Motion ---------- */
+/* A layer for every row costs memory (300 phone files = 300 layers); the browser makes one when a press starts. */
+.file-row, .list-item, .tool, .cat, .q-item { will-change: auto; }
+.nav-ind { contain: layout style; }
+/* Blurring the whole screen behind a sheet drops frames on budget phones; dimming does not. */
+:is(.scrim, .scrim-out) { -webkit-backdrop-filter: none !important; backdrop-filter: none !important; }
+
+/* Clay: cards still land one by one, but what is inside them no longer runs its own fade (50 extra animations per tab change) */
+.ui-clay .screen.enter :is(.cat, .list-group, .file-row, .me-stats, .apps-banner, .empty, .style-pick > *) > * { animation: none; }
+/* items below the fold wait for scrollReveal instead of animating where nobody sees them */
+html .screen.enter .rv:not(.rv-in) { animation: none !important; }
+/* leaving copies: their way out is played by leave.js */
+.scrim-out, .toast-out, .loading-out, .scrim-out *, .loading-out *, .toast-out * { animation: none !important; pointer-events: none !important; }
+
+/* opening a file: a full-screen card scaled up from the tapped row */
+.om-morph { inset: 0; background: none; box-shadow: none; will-change: auto; contain: strict; }
+.om-morph-bg { position: absolute; inset: 0; background: var(--surface); transform-origin: 0 0; overflow: hidden; will-change: transform, opacity; }
+.om-morph-ic, .om-morph-ic::after { all: unset; }
+.om-morph-ic { position: absolute; left: 0; top: 0; width: 84px; height: 84px; display: grid; place-items: center; will-change: transform; }
+.om-morph-ic .fticon { width: 73px; height: 84px; }
+
+/* sub pages (cloud, recycle bin) slide in from the right and back from the left */
+.screen.enter.push { animation: omPush .34s cubic-bezier(.2,0,0,1) both !important; }
+@keyframes omPush { from { opacity: 0; transform: translate3d(calc(var(--tab-dir, 1) * 56px), 0, 0); } }
+
+/* editor tool row */
+.dock { position: relative; }
+.dock .ribbon-tabs { position: relative; z-index: 1; }
+.dock { overflow: clip; overflow-clip-margin: 0px; }
+.ribbon-out { position: absolute; left: 0; right: 0; pointer-events: none; }
+.dock .ribbon-tabs button[data-t] { position: relative; border-top-color: transparent !important; transition: color .2s; }
+.dock .ribbon-tabs button[data-t]::before { content: ''; position: absolute; left: 12px; right: 12px; top: -1px; height: 3px; border-radius: 0 0 3px 3px; background: var(--accent); transform: scaleX(0); transition: transform .28s cubic-bezier(.2,0,0,1); }
+.dock .ribbon-tabs button[data-t].on::before { transform: none; }
+.tbtn { transition: transform .16s cubic-bezier(.2,.8,.2,1), background-color .16s; }
+.tbtn:active { transform: scale(.9); }
+
+/* star */
+.starb { position: relative; }
+.star-burst { position: absolute; left: 50%; top: 50%; width: 0; height: 0; pointer-events: none; }
+.star-burst i { position: absolute; width: 5px; height: 5px; margin: -2.5px; border-radius: 50%; background: #F5A524; animation: starBurst .5s cubic-bezier(.1,.7,.3,1) both; }
+.star-burst i:nth-child(1) { --r: 0deg; } .star-burst i:nth-child(2) { --r: 60deg; } .star-burst i:nth-child(3) { --r: 120deg; }
+.star-burst i:nth-child(4) { --r: 180deg; } .star-burst i:nth-child(5) { --r: 240deg; } .star-burst i:nth-child(6) { --r: 300deg; }
+@keyframes starBurst { from { transform: rotate(var(--r)) translateY(-6px) scale(1); } to { transform: rotate(var(--r)) translateY(-22px) scale(0); } }
+
+@media (prefers-reduced-motion: reduce) {
+  .art *, .art-fan *, .screen.enter.push { animation: none !important; }
+  .dock .ribbon-tabs button[data-t]::before { transition: none; }
+}

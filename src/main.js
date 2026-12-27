@@ -1,14 +1,17 @@
 import '@fontsource-variable/inter';
 import './styles.css';
 import './themes.css';
+import './polish.css';
 import { Capacitor } from '@capacitor/core';
 import { App } from '@capacitor/app';
 import { StatusBar, Style } from '@capacitor/status-bar';
 import { icon, h, esc, toast, sheet, confirm, prompt, closeTopOverlay, overlayStack, dialog, withLoading, form, haptic } from './core/ui.js';
 import { SchemeTonalSpot, Hct, argbFromHex, hexFromArgb, MaterialDynamicColors as MDC } from '@material/material-color-utilities';
-import { morphOpen, morphClose, rowOut, flash, countUp, themeReveal, stretchOverscroll, scrollReveal, watchOverlays, karaoke } from './core/motion.js';
+import { morphOpen, morphClose, rowOut, flash, countUp, themeReveal, stretchOverscroll, scrollReveal, watchOverlays, karaoke, starPop } from './core/motion.js';
+import { fileIcon, installSprite, scene, fan } from './core/art.js';
+import { leave } from './core/leave.js';
 import { listRecent, removeRecent, patchRecent, getBlob, getSettings, setSetting, clearRecent, newId, upsertRecent, putBlob, trashRecent, restoreTrash, purgeTrash, emptyTrash, autoPurgeTrash, listTrash, trashDaysLeft } from './core/store.js';
-import { pickFiles, ACCEPT, kindOf, KIND_LABEL, fmtDate, fmtSize, saveToDevice, shareFile, readUri, extOf, baseName, isNative, FileInfo } from './core/io.js';
+import { pickFiles, ACCEPT, kindOf, fmtDate, fmtSize, saveToDevice, shareFile, readUri, extOf, baseName, isNative, FileInfo } from './core/io.js';
 import { TEMPLATES } from './templates.js';
 import { initUpdater, checkForUpdate, APP_VERSION, isPlayBuild, offerReadyUpdate } from './core/updater.js';
 let PLAY = false; isPlayBuild().then(v => { PLAY = v; });
@@ -79,7 +82,7 @@ document.addEventListener('pointerdown', (e) => {
 
 /* ---------------- Helpers ---------------- */
 const KIND_NAME = { word: 'Document', excel: 'Spreadsheet', ppt: 'Presentation', pdf: 'PDF', image: 'Photo' };
-function ficon(kind, sm = true) { return `<div class="fticon ${kind} ${sm ? 'sm' : ''}">${KIND_LABEL[kind] || '?'}</div>`; }
+const ficon = (kind, sm = true) => fileIcon(kind, sm ? 'sm' : '');
 
 /* ---------------- Editors ---------------- */
 async function loadEditor(kind) {
@@ -98,6 +101,8 @@ export async function openEditor(kind, opts = {}) {
   let mod; try { mod = await withLoading('Opening…', () => loadEditor(kind)); } catch (e) { morphDone(); throw e; }
   const id = opts.id || newId();
   const name = opts.name || (opts.file ? opts.file.name : `${KIND_NAME[kind]} ${new Date().toLocaleDateString([], { day: 'numeric', month: 'short' })}`);
+  const under = document.querySelector('#app > .screen:not(.screen-ghost)');
+  if (under) state.back = { view: state.tab + '|' + (state.cloud || ''), top: under.scrollTop };
   app.innerHTML = '';
   const container = h('<div class="editor enter"></div>');
   app.appendChild(container); setTimeout(() => container.classList.remove('enter'), 600);
@@ -149,7 +154,11 @@ async function closeEditor() {
   }
   ed?.destroy?.();
   state.editor = null;
+  // The card shrinks onto the list as it was left: same scroll position, nothing else flying in.
+  const back = state.back; state.back = null;
+  if (back?.view === state.tab + '|' + (state.cloud || '')) { lastView = back.view; lastHomeTab = state.homeTab; }
   renderShell();
+  if (back && lastView === back.view) document.querySelector('#app > .screen:not(.screen-ghost)')?.scrollTo({ top: back.top, behavior: 'instant' });
   if (state.edInfo) { morphClose(state.edInfo.kind, state.edInfo.ctx.id); state.edInfo = null; }
   setTimeout(() => offerReadyUpdate().catch(() => {}), 900);
   return true;
@@ -183,14 +192,17 @@ function renderShell() {
   const anim = view !== lastView ? 'enter' : (state.tab === 'home' && state.homeTab !== lastHomeTab ? 'list' : '');
   const TAB_ORDER = ['home', 'files', 'apps', 'me'], fromI = TAB_ORDER.indexOf(lastView.split('|')[0]), toI = TAB_ORDER.indexOf(state.tab);
   if (tabChanged && fromI >= 0 && toI >= 0 && fromI !== toI) screen.style.setProperty('--tab-dir', toI > fromI ? '1' : '-1');
+  const wasSub = lastView.split('|')[1];
+  if (!tabChanged && lastView && !!wasSub !== !!state.cloud) { screen.classList.add('push'); screen.style.setProperty('--tab-dir', state.cloud ? '1' : '-1'); } // sub page: in from the right, back from the left
   lastView = view; lastHomeTab = state.homeTab;
   if (anim === 'enter') { screen.classList.add('enter'); setTimeout(() => screen.classList.remove('enter'), 900); }
   document.body.classList.remove('scrolled', 'nav-min');
-  let lastTop = 0;
+  let lastTop = 0, lastScr = '', topbar = null;
   screen.addEventListener('scroll', () => {
     const t = screen.scrollTop, bc = document.body.classList;
     bc.toggle('scrolled', t > 8);
-    screen.style.setProperty('--scr', Math.min(1, Math.max(0, t) / 90).toFixed(3));
+    const scr = Math.min(1, Math.max(0, t) / 90).toFixed(3); // set on the top bar alone: on the screen it restyled every row on every frame
+    if (scr !== lastScr) { lastScr = scr; topbar?.style.setProperty('--scr', scr); }
     if (t < 60 || t - lastTop < -8) bc.remove('nav-min'); else if (t - lastTop > 8) bc.add('nav-min');
     if (Math.abs(t - lastTop) > 8) lastTop = t;
   }, { passive: true });
@@ -200,6 +212,7 @@ function renderShell() {
   else if (state.tab === 'files') renderFiles(screen);
   else if (state.tab === 'apps') renderTools(screen);
   else if (state.tab === 'me') renderSettings(screen);
+  topbar = screen.querySelector('.topbar');
   stretchOverscroll(screen);
   bindSwipe(screen);
   if (document.documentElement.classList.contains('ui-clay') && anim === 'enter') screen.querySelectorAll('.tb-greet, .apps-banner p, .empty p, .hint').forEach((e) => karaoke(e));
@@ -410,7 +423,7 @@ function createMenu() {
     el.querySelectorAll('.tpl').forEach(b => b.onclick = () => finish('tpl', b));
     el.onclick = (e) => { if (e.target === el) finish(null); };
     document.getElementById('overlay-root').appendChild(el);
-    remove = (() => { const entry = { el, close: () => finish(null) }; overlayStack.push(entry); return () => { const i = overlayStack.indexOf(entry); if (i >= 0) overlayStack.splice(i, 1); el.remove(); }; })();
+    remove = (() => { const entry = { el, close: () => finish(null) }; overlayStack.push(entry); return () => { const i = overlayStack.indexOf(entry); if (i >= 0) overlayStack.splice(i, 1); leave(el); }; })();
   });
 }
 
@@ -490,7 +503,7 @@ function bindTopBar(screen, onSearch) {
 function renderHome(screen) {
   if (!['recent', 'star', 'phone'].includes(state.homeTab)) state.homeTab = 'recent';
   screen.innerHTML = `${topBar('OfficeMate')}
-    <div class="quick">${QUICK.map(([id, l, ic, c]) => `<button class="q-item" data-id="${id}"><i style="background:${c};--c:${c}">${icon(ic)}</i><span>${l}</span></button>`).join('')}</div>
+    <div class="quick">${QUICK.map(([id, l, ic, c]) => `<button class="q-item" data-id="${id}" style="--c:${c}"><i style="background-color:${c}">${icon(ic)}</i><span>${l}</span></button>`).join('')}</div>
     <div class="home-tabs">
       <button data-ht="recent" class="${state.homeTab === 'recent' ? 'on' : ''}">${tr('recent')}</button>
       <button data-ht="star" class="${state.homeTab === 'star' ? 'on' : ''}">${tr('starred')}</button>
@@ -539,14 +552,14 @@ function renderFiles(screen) {
   const count = (k) => all.filter(f => f.kind === k).length;
   const cats = [['word', 'Documents', 'file-text'], ['excel', 'Spreadsheets', 'sheet'], ['ppt', 'Presentations', 'presentation'], ['pdf', 'PDF', 'file'], ['image', 'Photos', 'image']];
   screen.innerHTML = `${topBar('Files')}
-    <div class="cat-grid">${cats.map(([k, l]) => `<button class="cat" data-k="${k}">${ficon(k, false)}<div><b>${l}</b><span>${count(k) + phoneCount(k)} files</span></div></button>`).join('')}</div>
+    <div class="cat-grid">${cats.map(([k, l]) => `<button class="cat" data-k="${k}">${ficon(k, false)}<div><b>${l}</b><span>${nFiles(count(k) + phoneCount(k))}</span></div></button>`).join('')}</div>
     <div class="section-title">Locations</div>
     <div class="list-group">
       <button class="list-item" id="phoneDocs">${icon('smartphone')}<div class="grow">On this phone<div class="sub">${phoneSub()}</div></div>${icon('chevron-right', 'sm')}</button>
       ${Object.entries(Cloud.PROVIDERS).map(([p, P]) => `<button class="list-item" data-cloud="${p}">${icon(p === 'google' ? 'sheet' : 'cloud')}<div class="grow">${P.name}<div class="sub">${Cloud.account(p) ? 'Connected' + (Cloud.account(p).email ? ' · ' + esc(Cloud.account(p).email) : '') + ' · syncs automatically' : 'Tap to connect and sync your sheets'}</div></div>${icon('chevron-right', 'sm')}</button>`).join('')}
       <button class="list-item" id="openPhone">${icon('folder-open')}<div class="grow">Pick a file…<div class="sub">Open a file with the Android file picker</div></div>${icon('chevron-right', 'sm')}</button>
       <button class="list-item" id="trashBtn">${icon('trash-2')}<div class="grow">Recycle bin<div class="sub">${listTrash().length ? listTrash().length + ' file(s) · kept 30 days' : 'Empty'}</div></div>${icon('chevron-right', 'sm')}</button>
-      <button class="list-item" id="starred">${icon('star')}<div class="grow">Starred<div class="sub">${all.filter(f => f.starred).length} files</div></div>${icon('chevron-right', 'sm')}</button>
+      <button class="list-item" id="starred">${icon('star')}<div class="grow">Starred<div class="sub">${nFiles(all.filter(f => f.starred).length)}</div></div>${icon('chevron-right', 'sm')}</button>
       <div class="list-item">${icon('folder')}<div class="grow">Saved files<div class="sub">${isNative() ? 'Documents/OfficeMate' : 'Browser downloads'}</div></div></div>
     </div>
     <div class="section-title" id="filesSec">${state.filter === 'all' ? 'All files' : { word: 'Documents', excel: 'Spreadsheets', ppt: 'Presentations', pdf: 'PDF', image: 'Photos' }[state.filter]}${state.filter !== 'all' ? '<button id="clrF">Show all</button>' : ''}</div>
@@ -577,6 +590,7 @@ function renderFiles(screen) {
   drawFiles();
 }
 
+const nFiles = (n) => `${n} file${n === 1 ? '' : 's'}`;
 function dayGroup(t) {
   const d = new Date(t), now = new Date();
   const days = Math.floor((new Date(now.toDateString()) - new Date(d.toDateString())) / 864e5);
@@ -592,7 +606,7 @@ function renderFileList(el, starredOnly = false) {
   if (state.sort === 'name') list = [...list].sort((a, b) => a.name.localeCompare(b.name));
   else if (state.sort === 'size') list = [...list].sort((a, b) => (b.size || 0) - (a.size || 0));
   if (!list.length) {
-    el.innerHTML = `<div class="empty"><div class="empty-art">${ficon('word', false)}${ficon('excel', false)}${ficon('pdf', false)}</div>
+    el.innerHTML = `<div class="empty"><div class="empty-art">${scene(state.query ? 'search' : starredOnly ? 'star' : 'files')}</div>
       <b>${state.query ? 'No matching files' : starredOnly ? 'No starred files' : 'No recent files'}</b>
       <div>${state.query ? 'Try another name.' : 'Tap + to create a document, or open one from your phone.'}</div>
       ${state.query ? '' : '<button class="btn primary" id="emptyOpen" style="margin-top:14px">Open a file</button>'}</div>`;
@@ -608,11 +622,20 @@ function renderFileList(el, starredOnly = false) {
       <div class="sub">${fmtDate(f.updated || f.opened)} · ${fmtSize(f.size)}</div></div>
       ${state.selectMode ? '' : `<button class="icon-btn starb ${f.starred ? 'starred' : ''}">${icon('star', 'sm')}</button><button class="icon-btn more">${icon('ellipsis-vertical', 'sm')}</button>`}</div>`);
     row.onclick = (e) => {
-      if (state.selectMode) { if (state.selected.has(f.id)) state.selected.delete(f.id); else state.selected.add(f.id); renderShell(); return; }
+      if (state.selectMode) { // tick in place: no screen rebuild for every tap
+        const on = !state.selected.has(f.id); state.selected[on ? 'add' : 'delete'](f.id); haptic(6);
+        const box = row.querySelector('.bulk-chk'); row.classList.toggle('bulk-row-on', on); box.classList.toggle('on', on); box.innerHTML = on ? icon('check', 'sm') : '';
+        const n = document.querySelector('#app > .screen:not(.screen-ghost) .bulk-bar b'); if (n) n.textContent = `${state.selected.size} selected`;
+        return;
+      }
       if (!e.target.closest('.icon-btn')) openRecent(f);
     };
     row.querySelector('.more')?.addEventListener('click', () => fileMenu(f));
-    row.querySelector('.starb')?.addEventListener('click', () => { patchRecent(f.id, { starred: !f.starred }); renderShell(); });
+    row.querySelector('.starb')?.addEventListener('click', async (e) => {
+      const b = e.currentTarget; f.starred = !f.starred; patchRecent(f.id, { starred: f.starred }); haptic(6);
+      b.classList.toggle('starred', f.starred); starPop(b, f.starred);
+      if (!f.starred && (starredOnly || state.filter === 'star')) { await rowOut(row); if (row.isConnected) renderFileList(el, starredOnly); }
+    });
     el.appendChild(row);
   });
 }
@@ -629,7 +652,7 @@ let phoneShown = 300;
 function renderPhoneList(el) {
   if (!el) return;
   const sup = Phone.support(), c = Phone.cached();
-  const card = (title, text, btn, id) => `<div class="empty"><div class="empty-art">${ficon('word', false)}${ficon('excel', false)}${ficon('pdf', false)}</div><b>${title}</b><div>${text}</div>${btn ? `<button class="btn primary" id="${id}" style="margin-top:14px">${btn}</button>` : ''}</div>`;
+  const card = (title, text, btn, id) => `<div class="empty"><div class="empty-art">${scene('phone')}</div><b>${title}</b><div>${text}</div>${btn ? `<button class="btn primary" id="${id}" style="margin-top:14px">${btn}</button>` : ''}</div>`;
   if (sup === 'web') { el.innerHTML = card('Phone files', 'In the Android app, every document on your phone shows up here automatically.', 'Open a file', 'pOpen'); el.querySelector('#pOpen').onclick = async () => { const [f] = await pickFiles(ACCEPT.any); if (f) openFile(f); }; return; }
   if (sup === 'old-apk') {
     el.innerHTML = card('Install the new app version', 'To show all documents on your phone automatically, OfficeMate needs a one-time app update (APK). Your files and settings are kept.', 'Download new version', 'pApk');
@@ -655,7 +678,7 @@ function renderPhoneList(el) {
   const head = h(`<div class="group-h" style="display:flex;align-items:center;gap:8px"><span style="flex:1">${list.length} documents on this phone</span><button class="icon-btn" id="pRescan" title="Refresh">${icon('refresh-cw', 'sm')}</button></div>`);
   head.querySelector('#pRescan').onclick = async (e) => { e.currentTarget.classList.add('spin'); await Phone.refresh(true); toast('Phone files updated'); };
   el.appendChild(head);
-  if (!list.length) { el.appendChild(h(`<div class="empty"><b>${state.query ? 'No matching files' : 'No documents found'}</b></div>`)); return; }
+  if (!list.length) { el.appendChild(h(`<div class="empty"><div class="empty-art">${scene(state.query ? 'search' : 'files')}</div><b>${state.query ? 'No matching files' : 'No documents found'}</b></div>`)); return; }
   let lastGroup = null;
   list.slice(0, phoneShown).forEach(f => {
     if (state.sort === 'recent') { const g = dayGroup(f.mtime); if (g !== lastGroup) { el.appendChild(h(`<div class="group-h">${g}</div>`)); lastGroup = g; } }
@@ -694,7 +717,7 @@ function renderCloud(screen, p) {
     <div class="file-list" id="cList"></div><div style="height:90px"></div>`;
   screen.querySelector('#cBack').onclick = () => { state.cloud = null; renderShell(); };
   const el = screen.querySelector('#cList');
-  const card = (title, text, btns) => { el.innerHTML = `<div class="empty"><div class="empty-art">${ficon('excel', false)}</div><b>${title}</b><div>${text}</div><div style="display:flex;gap:10px;justify-content:center;flex-wrap:wrap;margin-top:14px">${btns.map(([id, l, k]) => `<button class="btn ${k || ''}" id="${id}">${l}</button>`).join('')}</div></div>`; };
+  const card = (title, text, btns) => { el.innerHTML = `<div class="empty"><div class="empty-art">${scene('cloud')}</div><b>${title}</b><div>${text}</div><div style="display:flex;gap:10px;justify-content:center;flex-wrap:wrap;margin-top:14px">${btns.map(([id, l, k]) => `<button class="btn ${k || ''}" id="${id}">${l}</button>`).join('')}</div></div>`; };
   if (!acct) {
     const id = Cloud.clientId(p), dev = !Cloud.builtIn(p) && !PLAY;
     const what = p === 'google' ? 'Google Sheets and Excel files in Google Drive' : 'Excel files in OneDrive';
@@ -803,7 +826,7 @@ function renderTrash(screen) {
     <div class="file-list" id="tList"></div><div style="height:90px"></div>`;
   screen.querySelector('#tBack').onclick = () => { state.cloud = null; renderShell(); };
   const el = screen.querySelector('#tList');
-  if (!list.length) { el.innerHTML = `<div class="empty"><div class="empty-art">${icon('trash-2')}</div><b>Recycle bin is empty</b><div>Files you delete stay here for 30 days, so you can restore them.</div></div>`; return; }
+  if (!list.length) { el.innerHTML = `<div class="empty"><div class="empty-art">${scene('trash')}</div><b>Recycle bin is empty</b><div>Files you delete stay here for 30 days, so you can restore them.</div></div>`; return; }
   list.forEach(f => {
     const left = trashDaysLeft(f);
     const row = h(`<div class="file-row trash-row">${ficon(f.kind)}<div class="meta"><div class="name">${esc(f.name)}</div><div class="sub">${fmtSize(f.size || 0)} · <b>${left ? `${left} day${left > 1 ? 's' : ''} left` : 'Deleting soon'}</b></div></div>
@@ -903,9 +926,9 @@ function renderTools(screen) {
   screen.innerHTML = `<div class="topbar" style="padding-top:calc(var(--safe-top) + 10px)"><div class="tb-row"><div class="tb-title" style="font-size:22px">Apps</div></div>
     <div class="hint" style="margin:2px 0 4px">Everything runs on your phone. Files never leave your device.</div>
     <label class="searchbar apps-search">${icon('search')}<input type="search" placeholder="Search ${TOOL_LIST.length} tools" enterkeyhint="search"></label></div>
-    <div class="apps-banner"><div><b>Create</b><span>New document, sheet or slides</span></div><button class="btn" id="newBtn">${icon('plus', 'sm')} New</button></div>
-    ${[...(recentTools().filter(id => byId[id]).length ? [['Recently used', recentTools().filter(id => byId[id]).slice(0, 4)]] : []), ...TOOL_GROUPS].map(([g, ids]) => `<div class="section-title">${g}</div><div class="tools-grid">${ids.map(id => { const [, l, ic, c] = byId[id]; return `<button class="tool" data-id="${id}"><div class="ti" style="background:${c};--c:${c}">${icon(ic)}</div><span>${l}</span></button>`; }).join('')}</div>`).join('')}
-    <div class="empty apps-none" hidden><p>No tool matches that search.</p></div><div style="height:90px"></div>`;
+    <div class="apps-banner">${fan()}<div><b>Create</b><span>New document, sheet or slides</span></div><button class="btn" id="newBtn">${icon('plus', 'sm')} New</button></div>
+    ${[...(recentTools().filter(id => byId[id]).length ? [['Recently used', recentTools().filter(id => byId[id]).slice(0, 4)]] : []), ...TOOL_GROUPS].map(([g, ids]) => `<div class="section-title">${g}</div><div class="tools-grid">${ids.map(id => { const [, l, ic, c] = byId[id]; return `<button class="tool" data-id="${id}"><div class="ti" style="background-color:${c};--c:${c}">${icon(ic)}</div><span>${l}</span></button>`; }).join('')}</div>`).join('')}
+    <div class="empty apps-none" hidden><div class="empty-art">${scene('search')}</div><p>No tool matches that search.</p></div><div style="height:90px"></div>`;
   screen.querySelector('#newBtn').onclick = createMenu;
   const q = screen.querySelector('.apps-search input');
   q.oninput = () => {
@@ -972,7 +995,10 @@ function renderSettings(screen) {
     const go = () => { setSetting('uiStyle', b.dataset.ui); applyTheme(); const st = screen.scrollTop; renderShell(); document.querySelector('#app > .screen:not(.screen-ghost)').scrollTop = st; };
     if (document.startViewTransition) document.startViewTransition(go); else go();
   });
-  screen.querySelectorAll('[data-th]').forEach(b => b.onclick = () => { setSetting('theme', b.dataset.th); applyTheme(); renderShell(); });
+  screen.querySelectorAll('[data-th]').forEach(b => b.onclick = () => {
+    if (getSettings().theme === b.dataset.th) return;
+    themeReveal(b, () => { setSetting('theme', b.dataset.th); applyTheme(); const st = screen.scrollTop; renderShell(); document.querySelector('#app > .screen:not(.screen-ghost)').scrollTo({ top: st, behavior: 'instant' }); });
+  });
   screen.querySelectorAll('[data-seed]').forEach(b => b.onclick = () => {
     const go = () => { setSetting('seed', b.dataset.seed); applyTheme(); const st = screen.scrollTop; renderShell(); document.querySelector('#app > .screen:not(.screen-ghost)').scrollTop = st; };
     if (document.startViewTransition) document.startViewTransition(go); else go();
@@ -1064,6 +1090,7 @@ window.__om = { openEditor, openFile, renderShell, handleIncoming };
 
 // AI was removed: wipe any API key and chat history left on the device.
 try { const st = JSON.parse(localStorage.getItem('om_settings_v1') || '{}'); if ('aiKey' in st || 'aiProvider' in st || 'aiModel' in st || 'aiBaseUrl' in st) { delete st.aiKey; delete st.aiProvider; delete st.aiModel; delete st.aiBaseUrl; localStorage.setItem('om_settings_v1', JSON.stringify(st)); } localStorage.removeItem('om_ai_chat_v1'); } catch {}
+installSprite();
 applyTheme();
 renderShell();
 { // hide the start-up logo once the app is ready (shown at least ~1.1 s)

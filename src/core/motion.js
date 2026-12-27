@@ -1,5 +1,6 @@
 // Motion helpers: container-transform open/close, row exit, flash, count-up.
 // Everything is skipped when the phone asks for reduced motion.
+import { fileIcon } from './art.js';
 export const reduced = () => matchMedia('(prefers-reduced-motion: reduce)').matches;
 const EASE = 'cubic-bezier(.2,0,0,1)'; // Material "emphasized"
 const KIND_COLOR = { word: '#2B579A', excel: '#107C41', ppt: '#C43E1C', pdf: '#D93025', image: '#8B5CF6' };
@@ -8,27 +9,35 @@ const SRC_SEL = '.file-row, .q-item, .np-grid button, .np-actions button, .tool,
 let lastSrc = null;
 document.addEventListener('pointerdown', (e) => {
   const el = e.target.closest?.(SRC_SEL); if (!el || el.closest('.editor')) return;
-  lastSrc = { rect: el.getBoundingClientRect(), t: Date.now() };
+  const ic = el.querySelector('.fticon, .ti, i');
+  lastSrc = { rect: el.getBoundingClientRect(), ic: ic?.getBoundingClientRect(), t: Date.now() };
 }, { capture: true, passive: true });
 
-const rectCss = (r) => ({ left: r.left + 'px', top: r.top + 'px', width: r.width + 'px', height: r.height + 'px' });
+// The card is always full-screen and only its transform changes, so it stays smooth
+// even while the file is being read on the main thread.
+const shrink = (r) => `translate(${r.left}px, ${r.top}px) scale(${r.width / innerWidth}, ${r.height / innerHeight})`;
+const FULL = 'translate(0px, 0px) scale(1, 1)';
+const IC = 84; // size of the file icon in the middle of the card
+const icAt = (r) => `translate(${r.left + r.width / 2 - IC / 2}px, ${r.top + r.height / 2 - IC / 2}px) scale(${Math.min(1, r.width / IC)})`;
+const icMid = () => `translate(${innerWidth / 2 - IC / 2}px, ${innerHeight * 0.44 - IC / 2}px) scale(1)`;
 function card(kind) {
   const c = document.createElement('div'); c.className = 'om-morph';
   c.style.setProperty('--k', KIND_COLOR[kind] || 'var(--brand)');
-  c.innerHTML = '<div class="om-morph-bar"></div><div class="om-morph-ic"></div>';
-  document.body.appendChild(c); return c;
+  c.innerHTML = `<div class="om-morph-bg"><div class="om-morph-bar"></div></div><div class="om-morph-ic">${fileIcon(kind)}</div>`;
+  document.body.appendChild(c); return { c, bg: c.firstChild, ic: c.lastChild };
 }
 
 /** Grow a card from the tapped element to full screen. Returns done() to fade it out once the editor is ready. */
 export function morphOpen(kind) {
-  const src = lastSrc && Date.now() - lastSrc.t < 4000 ? lastSrc.rect : null; lastSrc = null;
+  const from = lastSrc && Date.now() - lastSrc.t < 4000 ? lastSrc : null, src = from?.rect; lastSrc = null;
   if (reduced() || !src || !document.body.animate) return () => {};
-  const c = card(kind), W = innerWidth, H = innerHeight;
-  const a = c.animate([{ ...rectCss(src), borderRadius: '16px', opacity: 0.6 }, { left: '0px', top: '0px', width: W + 'px', height: H + 'px', borderRadius: '0px', opacity: 1 }], { duration: 380, easing: EASE, fill: 'forwards' });
+  const { c, bg, ic } = card(kind), o = { duration: 400, easing: EASE, fill: 'both' };
+  const a = bg.animate([{ transform: shrink(src), opacity: 0, borderRadius: '28px' }, { opacity: 1, offset: 0.25 }, { transform: FULL, opacity: 1, borderRadius: '0px' }], o);
+  ic.animate([{ transform: icAt(from.ic || src) }, { transform: icMid() }], o);
   let finished = false;
   return () => {
     if (finished) return; finished = true;
-    a.finished.catch(() => {}).then(() => c.animate([{ opacity: 1 }, { opacity: 0 }], { duration: 220, easing: 'ease-out', fill: 'forwards' }).finished.then(() => c.remove(), () => c.remove()));
+    a.finished.catch(() => {}).then(() => c.animate([{ opacity: 1 }, { opacity: 0 }], { duration: 240, easing: 'ease-out', fill: 'forwards' }).finished.then(() => c.remove(), () => c.remove()));
   };
 }
 
@@ -36,12 +45,12 @@ export function morphOpen(kind) {
 export function morphClose(kind, id) {
   if (reduced() || !document.body.animate) return;
   const row = id && document.querySelector(`.file-row[data-id="${CSS.escape(id)}"]`);
-  const c = card(kind), W = innerWidth, H = innerHeight;
-  const from = { left: '0px', top: '0px', width: W + 'px', height: H + 'px', borderRadius: '0px', opacity: 1 };
-  let to;
-  if (row) { const r = row.getBoundingClientRect(); if (r.bottom > 0 && r.top < H) to = { ...rectCss(r), borderRadius: '16px', opacity: 0 }; }
-  if (!to) to = { left: W * 0.08 + 'px', top: H * 0.08 + 'px', width: W * 0.84 + 'px', height: H * 0.84 + 'px', borderRadius: '24px', opacity: 0 };
-  c.animate([from, to], { duration: 360, easing: EASE, fill: 'forwards' }).finished.then(() => c.remove(), () => c.remove());
+  const { c, bg, ic } = card(kind), W = innerWidth, H = innerHeight, o = { duration: 360, easing: EASE, fill: 'both' };
+  const r = row?.getBoundingClientRect(), seen = r && r.bottom > 0 && r.top < H;
+  const to = seen ? r : { left: W * 0.08, top: H * 0.08, width: W * 0.84, height: H * 0.84 };
+  bg.animate([{ transform: FULL, opacity: 1, borderRadius: '0px' }, { opacity: 0.9, offset: 0.5 }, { transform: shrink(to), opacity: 0, borderRadius: '28px' }], o).finished.then(() => c.remove(), () => c.remove());
+  const icTo = seen && row.querySelector('.fticon')?.getBoundingClientRect();
+  ic.animate(icTo ? [{ transform: icMid() }, { transform: icAt(icTo) }] : [{ transform: icMid(), opacity: 1 }, { transform: icMid(), opacity: 0 }], o);
   if (row) row.animate([{ background: 'color-mix(in srgb, var(--brand) 14%, var(--surface))' }, { background: 'var(--surface)' }], { duration: 900, delay: 250, easing: 'ease-out' });
 }
 
@@ -129,9 +138,8 @@ export function scrollReveal(sc, sel) {
     if (en.isIntersecting) { en.target.classList.add('rv-in'); io.unobserve(en.target); }
   }), { root: sc, rootMargin: '0px 0px -24px 0px', threshold: 0.01 });
   const vh = sc.clientHeight || innerHeight;
-  sc.querySelectorAll(sel).forEach((el) => {
-    if (el.getBoundingClientRect().top > vh + 10) { el.classList.add('rv'); io.observe(el); }
-  });
+  // measure everything first, then change classes: mixing the two made the browser lay the page out again for every item
+  [...sc.querySelectorAll(sel)].filter((el) => el.getBoundingClientRect().top > vh + 10).forEach((el) => { el.classList.add('rv'); io.observe(el); });
 }
 
 /** Drag a bottom sheet down to dismiss it; it follows the finger and springs back if not far enough. */
@@ -230,4 +238,19 @@ export function karaoke(el, step = 260) {
   if (!el || el.dataset.kara || reduced()) return; el.dataset.kara = '1';
   const words = el.textContent.trim().split(/\s+/); if (!words.length) return;
   el.innerHTML = words.map((w, i) => `<span class="kw${i === words.length - 1 ? ' last' : ''}" style="animation-delay:${180 + i * step}ms">${w.replace(/[&<>]/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;' }[c]))}</span>`).join(' ');
+}
+
+/** A tool row slides in from the side of the tab that was tapped (dir 1 = from the right, -1 = left, 0 = from below). */
+export function slideIn(el, dir) {
+  if (!el?.animate || reduced()) return;
+  el.animate([{ opacity: 0, transform: dir ? `translateX(${dir * 28}px)` : 'translateY(60%)' }, { opacity: 1, transform: 'none' }], { duration: dir ? 240 : 280, easing: EASE });
+}
+
+/** Star pressed: the star jumps and a ring of sparks flies out. */
+export function starPop(btn, on) {
+  if (!btn?.animate || reduced()) return;
+  btn.querySelector('svg')?.animate(on ? [{ transform: 'scale(.4) rotate(-40deg)' }, { transform: 'scale(1.35) rotate(8deg)', offset: 0.55 }, { transform: 'none' }] : [{ transform: 'scale(.7)' }, { transform: 'none' }], { duration: on ? 420 : 220, easing: 'cubic-bezier(.2,.8,.3,1)' });
+  if (!on) return;
+  const b = document.createElement('span'); b.className = 'star-burst'; b.innerHTML = '<i></i>'.repeat(6); btn.appendChild(b);
+  setTimeout(() => b.remove(), 520);
 }

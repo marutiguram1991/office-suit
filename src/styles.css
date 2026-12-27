@@ -118,8 +118,8 @@ svg.lucide { width: 22px; height: 22px; stroke-width: 2; flex: none; }
 .switch.on { background: var(--brand); } .switch.on::after { left: 21px; }
 
 /* ---------- Overlays ---------- */
-.scrim { position: fixed; inset: 0; background: rgba(10, 12, 25, .45); z-index: 50; display: flex; align-items: flex-end; justify-content: center; animation: fade .15s; }
-.scrim.center { align-items: center; padding: 20px; }
+:is(.scrim, .scrim-out) { position: fixed; inset: 0; background: rgba(10, 12, 25, .45); z-index: 50; display: flex; align-items: flex-end; justify-content: center; animation: fade .15s; }
+:is(.scrim, .scrim-out).center { align-items: center; padding: 20px; }
 @keyframes fade { from { opacity: 0 } }
 @keyframes up { from { transform: translateY(30px); opacity: 0 } }
 .sheet { background: var(--surface); width: 100%; max-width: 640px; border-radius: 20px 20px 0 0; padding: 8px 0 calc(10px + var(--safe-bottom)); max-height: 85vh; overflow-y: auto; animation: up .2s; }
@@ -141,9 +141,9 @@ svg.lucide { width: 22px; height: 22px; stroke-width: 2; flex: none; }
 .btn.tonal { background: var(--surface-2); }
 .btn.danger { background: #D93025; color: #fff; }
 .btn.block { width: 100%; padding: 13px; }
-.toast { position: fixed; left: 50%; bottom: calc(90px + var(--safe-bottom)); transform: translateX(-50%); background: #23263A; color: #fff; padding: 11px 18px; border-radius: 12px; z-index: 100; font-size: 14px; max-width: 90vw; box-shadow: 0 4px 16px rgba(0,0,0,.3); animation: up .2s; }
-.loading { position: fixed; inset: 0; background: rgba(10,12,25,.35); z-index: 90; display: grid; place-items: center; }
-.loading .box { background: var(--surface); padding: 20px 26px; border-radius: 16px; display: flex; align-items: center; gap: 14px; font-weight: 600; }
+:is(.toast, .toast-out) { position: fixed; left: 50%; bottom: calc(90px + var(--safe-bottom)); transform: translateX(-50%); background: #23263A; color: #fff; padding: 11px 18px; border-radius: 12px; z-index: 100; font-size: 14px; max-width: 90vw; box-shadow: 0 4px 16px rgba(0,0,0,.3); animation: up .2s; }
+:is(.loading, .loading-out) { position: fixed; inset: 0; background: rgba(10,12,25,.35); z-index: 90; display: grid; place-items: center; }
+:is(.loading, .loading-out) .box { background: var(--surface); padding: 20px 26px; border-radius: 16px; display: flex; align-items: center; gap: 14px; font-weight: 600; }
 .spinner { width: 26px; height: 26px; border: 3px solid var(--border); border-top-color: var(--brand); border-radius: 50%; animation: spin .8s linear infinite; }
 @keyframes spin { to { transform: rotate(360deg) } }
 .swatches { display: grid; grid-template-columns: repeat(8, 1fr); gap: 8px; }
@@ -561,8 +561,8 @@ body.scrolled:has(.editor)::after { opacity: 0; }
 .editor.typing > .statusbar, .editor.typing > .sheet-tabs, .editor.typing > .dock { display: none; }
 .editor { padding-bottom: var(--kb, 0px); }
 /* Dialogs with a text box open at the bottom, above the keyboard */
-.scrim.typing-sheet { align-items: flex-end; padding: 0; padding-bottom: var(--kb, 0px); }
-.scrim.typing-sheet .dialog { max-width: 560px; border-radius: 20px 20px 0 0; padding-bottom: calc(16px + env(safe-area-inset-bottom, 0px)); max-height: 70vh; }
+:is(.scrim, .scrim-out).typing-sheet { align-items: flex-end; padding: 0; padding-bottom: var(--kb, 0px); }
+:is(.scrim, .scrim-out).typing-sheet .dialog { max-width: 560px; border-radius: 20px 20px 0 0; padding-bottom: calc(16px + env(safe-area-inset-bottom, 0px)); max-height: 70vh; }
 
 /* ================= Animations ================= */
 :root { --spring: cubic-bezier(.22, 1.25, .36, 1); --ease-out: cubic-bezier(.2, .8, .2, 1); }
@@ -635,8 +635,8 @@ body.scrolled:has(.editor)::after { opacity: 0; }
 .sheet .sheet-item:nth-child(11) { animation-delay: 275ms; }
 .sheet .sheet-item:nth-child(12) { animation-delay: 300ms; }
 .dialog { animation: omDialogIn .32s var(--spring); }
-.scrim.typing-sheet .dialog { animation: omSheetUp .34s var(--spring); }
-.toast { animation: omToastIn .32s var(--spring); }
+:is(.scrim, .scrim-out).typing-sheet .dialog { animation: omSheetUp .34s var(--spring); }
+:is(.toast, .toast-out) { animation: omToastIn .32s var(--spring); }
 
 /* editor opens like a new page */
 .editor.enter { animation: omSlideIn .32s var(--ease-out) both; }

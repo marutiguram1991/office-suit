@@ -37,7 +37,6 @@ export function kindOf(name) {
   if (['png', 'jpg', 'jpeg', 'webp', 'gif', 'bmp'].includes(e)) return 'image';
   return 'unknown';
 }
-export const KIND_LABEL = { word: 'W', excel: 'S', ppt: 'P', pdf: 'PDF', image: 'IMG', unknown: '?' };
 
 export function pickFiles(accept = ACCEPT.any, multiple = false) {
   return new Promise((resolve) => {

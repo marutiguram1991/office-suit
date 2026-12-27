@@ -1,5 +1,6 @@
 // PDF tools: merge, split, rotate, delete, reorder, extract, watermark, page numbers, compress,
 // images→PDF (incl. camera scan), PDF→images, PDF→Word, Office→PDF, edit metadata.
+import { fileIcon } from '../core/art.js';
 import { PDFDocument, degrees, rgb, StandardFonts } from 'pdf-lib';
 import JSZip from 'jszip';
 import { checkSvg } from '../core/motion.js';
@@ -67,7 +68,7 @@ export async function runTool(id, opts = {}) {
     list.innerHTML = '';
     files.forEach((f, i) => {
       const kind = kindOf(f.name) === 'unknown' && f.type.startsWith('image/') ? 'image' : kindOf(f.name);
-      const row = h(`<div class="picked">${kind === 'image' ? `<img class="pick-thumb" src="${thumbUrl(f)}" alt="">` : `<div class="fticon sm ${kind}">${kind === 'pdf' ? 'PDF' : kind[0].toUpperCase()}</div>`}<div class="meta"><div class="name">${esc(f.name)}</div><div style="font-size:12px;color:var(--muted)">${fmtSize(f.size)}</div></div>
+      const row = h(`<div class="picked">${kind === 'image' ? `<img class="pick-thumb" src="${thumbUrl(f)}" alt="">` : fileIcon(kind, 'sm')}<div class="meta"><div class="name">${esc(f.name)}</div><div style="font-size:12px;color:var(--muted)">${fmtSize(f.size)}</div></div>
         ${multi && files.length > 1 ? `<button class="icon-btn" data-a="up">${icon('arrow-up', 'sm')}</button><button class="icon-btn" data-a="down">${icon('arrow-down', 'sm')}</button>` : ''}${id === 'img2pdf' ? `<button class="icon-btn" data-a="adj" title="Crop & enhance">${icon('crop', 'sm')}</button>` : ''}<button class="icon-btn" data-a="rm">${icon('x', 'sm')}</button></div>`);
       row.querySelector('[data-a=adj]') && (row.querySelector('[data-a=adj]').onclick = () => adjust(i));
       row.querySelector('[data-a=rm]').onclick = () => { files.splice(i, 1); render(); };
