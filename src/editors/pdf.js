@@ -7,6 +7,7 @@ import { createShell, tb, sep } from './shell.js';
 import { icon, h, esc, toast, pickColor, prompt, dialog, sheet, withLoading, form, isComposing } from '../core/ui.js';
 import { pickFiles, ACCEPT, baseName, blobToDataURL } from '../core/io.js';
 import { openPdf, extractText } from '../core/pdfjs.js';
+import { pagePicture } from '../core/preview.js';
 
 const hexRgb = (hx) => { const n = parseInt(hx.replace('#', ''), 16); return rgb(((n >> 16) & 255) / 255, ((n >> 8) & 255) / 255, (n & 255) / 255); };
 
@@ -14,7 +15,7 @@ export async function mount(container, ctx, opts) {
   const bytes = new Uint8Array(await opts.file.arrayBuffer());
   const doc = await openPdf(bytes);
   if (!doc) throw new Error('Cancelled');
-  const N = doc.numPages;
+  const N = doc.numPages; ctx.locked = doc.locked;
   const DRAG = ['rect', 'ellipse', 'line', 'arrow', 'whiteout', 'redact', 'uline', 'strike'];
   let formVals = null; // { fieldName: value } set through Fill form
   let scale = 1, fitScale = 1, night = false, viewH = 0, closed = false;
@@ -123,6 +124,7 @@ export async function mount(container, ctx, opts) {
     c.style.width = pg.vp.width + 'px'; c.style.height = pg.vp.height + 'px';
     pg.base?.remove(); pg.base = c; pg.div.prepend(c);
     pg.rendered = s; drawAnn(i);
+    if (i === 0 && !ctx.firstPage && !ctx.private && !ctx.locked) ctx.firstPage = pagePicture(c);
   }
   /** The layer for marks and drawing: only on pages that need one. */
   function overlay(i) {

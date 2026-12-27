@@ -11,7 +11,8 @@ import { morphOpen, morphClose, rowOut, flash, countUp, themeReveal, stretchOver
 import { fileIcon, installSprite, scene, fan } from './core/art.js';
 import { leave } from './core/leave.js';
 import { setLanguage } from './core/i18n.js';
-import { listRecent, removeRecent, patchRecent, getBlob, getSettings, setSetting, clearRecent, newId, upsertRecent, putBlob, trashRecent, restoreTrash, purgeTrash, emptyTrash, autoPurgeTrash, listTrash, trashDaysLeft } from './core/store.js';
+import { snapshot, snapshotSoon, pictureOf, pictureNow } from './core/preview.js';
+import { listRecent, getMeta, removeRecent, patchRecent, getBlob, getSettings, setSetting, clearRecent, newId, upsertRecent, putBlob, trashRecent, restoreTrash, purgeTrash, emptyTrash, autoPurgeTrash, listTrash, trashDaysLeft } from './core/store.js';
 import { pickFiles, ACCEPT, kindOf, fmtDate, fmtSize, saveToDevice, shareFile, readUri, extOf, baseName, isNative, FileInfo } from './core/io.js';
 import { TEMPLATES } from './templates.js';
 import * as Lock from './core/lock.js';
@@ -68,7 +69,7 @@ export function applyTheme() {
 matchMedia('(prefers-color-scheme: dark)').addEventListener?.('change', applyTheme);
 
 /* ---------------- Touch feedback: Material ripple / glass glow ---------------- */
-const RIPPLE_SEL = '.btn, .q-item, .cat, .tool, .list-item, .file-row, .sheet-item, .bottom-nav button, .np-grid button, .np-actions button, .home-tabs button, .filter-btn, .style-pick button, .icon-btn';
+const RIPPLE_SEL = '.btn, .cont-card, .q-item, .cat, .tool, .list-item, .file-row, .sheet-item, .bottom-nav button, .np-grid button, .np-actions button, .home-tabs button, .filter-btn, .style-pick button, .icon-btn';
 document.addEventListener('pointerdown', (e) => {
   const host = e.target.closest?.(RIPPLE_SEL); if (!host || host.closest('.editor .grid-wrap')) return;
   const glass = document.documentElement.classList.contains('ui-glass');
@@ -132,9 +133,11 @@ export async function openEditor(kind, opts = {}) {
     openEditor,
   };
   state.edInfo = { kind, ctx };
+  const persist = ctx.persist; // every save also renews the picture on Home
+  ctx.persist = async (...a) => { const r = await persist(...a); snapshotSoon(kind, container, ctx, 600); return r; };
   try {
     state.editor = await mod.mount(container, ctx, opts);
-    morphDone();
+    morphDone(); snapshotSoon(kind, container, ctx, 1500);
   } catch (e) {
     morphDone();
     console.error(e);
@@ -155,6 +158,7 @@ async function closeEditor() {
   } else if (ctx?.unsent && await ctx.askTarget(true)) { // auto-saved inside the app only: write it where the user chose
     try { await withLoading('Saving…', () => ed.save(true)); } catch (e) { toast('Save failed: ' + e.message); return false; }
   }
+  if (ctx?.pictureDue) snapshot(state.edInfo.kind, document.querySelector('#app > .editor'), ctx);
   ed?.destroy?.();
   state.editor = null;
   // The card shrinks onto the list as it was left: same scroll position, nothing else flying in.
@@ -511,14 +515,35 @@ function bindTopBar(screen, onSearch) {
   };
   screen.querySelector('#avatarBtn').onclick = () => { state.tab = 'me'; renderShell(); };
   const q = screen.querySelector('#q'), clr = screen.querySelector('#clrQ');
-  q.oninput = () => { state.query = q.value; if (clr) clr.style.display = q.value ? '' : 'none'; onSearch(); };
-  if (clr) clr.onclick = () => { state.query = ''; q.value = ''; clr.style.display = 'none'; q.focus(); onSearch(); };
+  q.oninput = () => { state.query = q.value; if (clr) clr.style.display = q.value ? '' : 'none'; screen.querySelector('.cont')?.toggleAttribute('hidden', !!q.value); onSearch(); };
+  if (clr) clr.onclick = () => { state.query = ''; q.value = ''; clr.style.display = 'none'; screen.querySelector('.cont')?.removeAttribute('hidden'); q.focus(); onSearch(); };
+}
+
+/** The files opened last, as pictures of their first page. */
+const contFiles = () => (state.selectMode || state.query ? [] : listRecent().filter(f => f.th).sort((a, b) => b.opened - a.opened).slice(0, 8));
+function continueStrip() {
+  const list = contFiles(); if (!list.length) return '';
+  return `<div class="cont" data-noswipe><div class="cont-h">Recently opened</div><div class="cont-row">${list.map(f => {
+    const u = pictureNow(f);
+    return `<button class="cont-card" data-cid="${esc(f.id)}"><span class="cont-pic ${u ? 'in' : ''}">${u ? `<img src="${u}" alt="" decoding="async">` : ''}</span><span class="cont-n">${ficon(f.kind)}<span class="cont-t">${esc(baseName(f.name))}</span></span></button>`;
+  }).join('')}</div></div>`;
+}
+function bindContinue(screen) {
+  screen.querySelectorAll('.cont-card').forEach(b => {
+    const f = getMeta(b.dataset.cid), pic = b.querySelector('.cont-pic');
+    b.onclick = () => { const now = getMeta(f.id); if (now) openRecent(now); };
+    if (!pic.firstChild) pictureOf(f).then(u => {
+      if (!u) return b.remove();
+      const i = new Image(); i.alt = ''; i.src = u; i.decode().catch(() => {}).then(() => { pic.append(i); requestAnimationFrame(() => pic.classList.add('in')); });
+    });
+  });
 }
 
 function renderHome(screen) {
   if (!['recent', 'star', 'phone'].includes(state.homeTab)) state.homeTab = 'recent';
   screen.innerHTML = `${topBar('OfficeMate')}
     <div class="quick">${QUICK.map(([id, l, ic, c]) => `<button class="q-item" data-id="${id}" style="--c:${c}"><i style="background-color:${c}">${icon(ic)}</i><span>${l}</span></button>`).join('')}</div>
+    ${continueStrip()}
     <div class="home-tabs">
       <button data-ht="recent" class="${state.homeTab === 'recent' ? 'on' : ''}">${tr('recent')}</button>
       <button data-ht="star" class="${state.homeTab === 'star' ? 'on' : ''}">${tr('starred')}</button>
@@ -529,6 +554,7 @@ function renderHome(screen) {
     ${state.selectMode && state.homeTab !== 'phone' ? `<div class="bulk-bar"><b style="font-size:13px">${state.selected.size} selected</b><span style="flex:1"></span><button class="btn tonal" id="bulkStar" style="padding:6px 10px;font-size:12px">${icon('star', 'sm')} Star</button><button class="btn tonal" id="bulkPriv" style="padding:6px 10px;font-size:12px">${icon('folder-lock', 'sm')} Private</button><button class="btn" id="bulkDel" style="padding:6px 10px;font-size:12px;background:#FEE2E2;color:#B91C1C">${icon('trash-2', 'sm')} Delete</button><button class="icon-btn" id="bulkCancel">${icon('x', 'sm')}</button></div>` : ''}
     <div class="file-list" id="files"></div>`;
   bindTopBar(screen, () => state.homeTab === 'phone' ? renderPhoneList(screen.querySelector('#files')) : renderFileList(screen.querySelector('#files')));
+  bindContinue(screen);
   screen.querySelectorAll('.q-item').forEach(b => b.onclick = () => {
     const id = b.dataset.id;
     if (id === 'all' || id === 'pdftools') { state.tab = 'apps'; renderShell(); return; }

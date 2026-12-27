@@ -8,12 +8,14 @@ export { pdfjsLib };
 
 export async function openPdf(bytes) {
   const task = pdfjsLib.getDocument({ data: bytes.slice ? bytes.slice() : bytes, isEvalSupported: false });
+  let locked = false;
   task.onPassword = async (update, reason) => {
+    locked = true;
     const pw = await prompt(reason === 2 ? 'Wrong password, try again' : 'This PDF is password protected', '', { type: 'password', label: 'Password' });
     if (pw == null) { task.destroy(); return; }
     update(pw);
   };
-  return task.promise;
+  const doc = await task.promise; if (doc) doc.locked = locked; return doc;
 }
 
 /** Render one page to a canvas at a given scale. */

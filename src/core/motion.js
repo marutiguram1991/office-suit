@@ -5,7 +5,7 @@ import { fileIcon } from './art.js';
 export const reduced = () => matchMedia('(prefers-reduced-motion: reduce)').matches;
 const EASE = 'cubic-bezier(.2,0,0,1)'; // Material "emphasized"
 const KIND_COLOR = { word: '#2B579A', excel: '#107C41', ppt: '#C43E1C', pdf: '#D93025', image: '#8B5CF6' };
-const SRC_SEL = '.file-row, .q-item, .np-grid button, .np-actions button, .tool, .stor-big button, .cat, .sheet-item';
+const SRC_SEL = '.file-row, .cont-card, .q-item, .np-grid button, .np-actions button, .tool, .stor-big button, .cat, .sheet-item';
 
 let lastSrc = null;
 document.addEventListener('pointerdown', (e) => {

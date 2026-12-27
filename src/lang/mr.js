@@ -94,6 +94,7 @@ export default {
   'Your files stay on this phone. OfficeMate does not upload or share them unless you choose to.': 'तुमच्या फाईल्स याच फोनवर राहतात. तुम्ही स्वतः पाठवल्याशिवाय OfficeMate त्या अपलोड किंवा शेअर करत नाही.',
   'Not now': 'आत्ता नको',
   'Continue': 'पुढे',
+  'Recently opened': 'नुकत्याच उघडलेल्या',
   'Refresh': 'रिफ्रेश',
   '{} documents on this phone': 'या फोनवर {} दस्तऐवज',
   'Phone files updated': 'फोनवरच्या फाईल्स अपडेट झाल्या',

@@ -25,7 +25,10 @@ async function tx(mode, fn) {
 }
 export const putBlob = (id, blob) => tx('readwrite', s => s.put(blob, id));
 export const getBlob = (id) => tx('readonly', s => s.get(id));
-export const delBlob = (id) => tx('readwrite', s => s.delete(id));
+/** Key of the small picture of a file's first page. It goes when the file goes. */
+export const thumbId = (id) => 'th_' + id;
+export const dropThumb = (id) => tx('readwrite', s => s.delete(thumbId(id)));
+export const delBlob = (id) => tx('readwrite', s => { s.delete(thumbId(id)); return s.delete(id); });
 
 /** Key of the untouched original, kept from before OfficeMate first wrote over a file. */
 export const backupId = (id) => 'bak_' + id;
