@@ -985,6 +985,7 @@ export const TOOL_LIST = [
   ['grayscale', 'Grayscale PDF', 'contrast', '#475569'],
   ['pdf2img', 'PDF to images', 'image', '#AD1457'],
   ['pdf2word', 'PDF to Word', 'file-text', '#2B579A'],
+  ['ocr', 'Photo to text', 'scan-text', '#C2410C'],
   ['office2pdf', 'Office to PDF', 'file-type', '#C43E1C'],
   ['sign', 'Sign PDF', 'signature', '#37474F'],
   ['meta', 'Edit info', 'info', '#546E7A'],
@@ -1018,7 +1019,7 @@ const TOOL_GROUPS = [
   ['Photos', ['imgedit', 'img2pdf', 'scan', 'pdf2img']],
   ['PDF editing', ['merge', 'split', 'splitn', 'rotate', 'delete', 'reorder', 'extract', 'sign', 'watermark', 'pagenum', 'crop', 'nup', 'flatten', 'meta']],
   ['Security', ['protect', 'unlock', 'private']],
-  ['Convert', ['pdf2word', 'pdf2txt', 'pdf2csv', 'office2pdf', 'compress', 'grayscale']],
+  ['Convert', ['ocr', 'pdf2word', 'pdf2txt', 'pdf2csv', 'office2pdf', 'compress', 'grayscale']],
 ];
 function renderTools(screen) {
   const byId = Object.fromEntries(TOOL_LIST.map(t => [t[0], t]));

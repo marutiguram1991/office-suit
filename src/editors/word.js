@@ -23,7 +23,8 @@ async function openDocx(file) {
 async function loadContent(file, opts) {
   if (opts.template) return opts.template.html();
   if (!file) return '<p><br></p>';
-  const ext = extOf(file.name);
+  const head = extOf(file.name) === 'doc' ? await file.slice(0, 200).text() : '';
+  const ext = /^PK/.test(head) ? 'docx' : /^\s*(<!doctype html|<html|<\?xml)/i.test(head) ? 'html' : extOf(file.name); // other kinds saved with a .doc name
   if (ext === 'docx') {
     const rev = { authors: new Set(), dates: [] };
     const buf = await revisionsToStyles(await file.arrayBuffer(), rev);
@@ -101,10 +102,11 @@ function mdToHtml(md) {
 
 export async function mount(container, ctx, opts) {
   const settings = getSettings();
-  const doc = opts.file && extOf(opts.file.name) === 'docx' ? await openDocx(opts.file) : null, src = doc?.src || null;
+  const ext = opts.file && extOf(opts.file.name), old = ext === 'doc' ? await (await import('./doc-read.js')).readDoc(await opts.file.arrayBuffer()) : null;
+  const doc = ext === 'docx' ? await openDocx(opts.file) : old, src = doc?.src || null;
   const html = safeHtml(doc ? doc.html : await loadContent(opts.file, opts));
   const layout = { size: 'A4', orient: 'portrait', margin: 96, header: '', footer: '', pageNum: '', watermark: '', pageColor: '', columns: 1, ...doc?.page, ...(await loadLayout(opts.file)) };
-  if (doc) for (const k of ['size', 'orient', 'margin', 'columns', 'pageColor']) layout[k] = doc.page[k] ?? { columns: 1, pageColor: '' }[k]; // the page itself knows best
+  if (doc && !old) for (const k of ['size', 'orient', 'margin', 'columns', 'pageColor']) layout[k] = doc.page[k] ?? { columns: 1, pageColor: '' }[k]; // the page itself knows best
   const layout0 = { ...layout }, ownKeys = ['pageNum', 'watermark', 'track'].some(k => layout[k]);
   let pageView = settings.pageView && window.innerWidth >= 700;
   let readMode = false;

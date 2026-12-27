@@ -16,12 +16,12 @@ export const MIME = {
 };
 
 export const ACCEPT = {
-  word: '.docx,.txt,.html,.htm,.md,application/vnd.openxmlformats-officedocument.wordprocessingml.document,text/plain',
+  word: '.docx,.doc,application/msword,.txt,.html,.htm,.md,application/vnd.openxmlformats-officedocument.wordprocessingml.document,text/plain',
   excel: '.xlsx,.xls,.xlsm,.csv,.ods,.tsv,text/csv,application/vnd.ms-excel,application/vnd.openxmlformats-officedocument.spreadsheetml.sheet',
   ppt: '.pptx,application/vnd.openxmlformats-officedocument.presentationml.presentation',
   pdf: '.pdf,application/pdf',
   image: 'image/*',
-  any: 'image/*,.docx,.txt,.html,.md,.xlsx,.xls,.xlsm,.csv,.ods,.tsv,.pptx,.pdf,application/pdf,application/vnd.openxmlformats-officedocument.wordprocessingml.document,application/vnd.openxmlformats-officedocument.spreadsheetml.sheet,application/vnd.openxmlformats-officedocument.presentationml.presentation,text/csv,text/plain',
+  any: 'image/*,.docx,.doc,application/msword,.txt,.html,.md,.xlsx,.xls,.xlsm,.csv,.ods,.tsv,.pptx,.pdf,application/pdf,application/vnd.openxmlformats-officedocument.wordprocessingml.document,application/vnd.openxmlformats-officedocument.spreadsheetml.sheet,application/vnd.openxmlformats-officedocument.presentationml.presentation,text/csv,text/plain',
 };
 
 export function extOf(name = '') {

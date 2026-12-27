@@ -3,6 +3,7 @@
 import { fileIcon } from '../core/art.js';
 import { PDFDocument, degrees, rgb, StandardFonts } from 'pdf-lib';
 import JSZip from 'jszip';
+import { cleanHtml } from '../core/safe.js';
 import { checkSvg } from '../core/motion.js';
 import { icon, h, esc, toast, form, withLoading, loading, sheet } from '../core/ui.js';
 import { pickFiles, ACCEPT, fmtSize, baseName, saveToDevice, shareFile, extOf, kindOf } from '../core/io.js';
@@ -24,6 +25,7 @@ const T = {
   grayscale: ['Grayscale PDF', 'Convert color PDFs or scans to crisp Black & White / Grayscale for smaller size and clean printing.', false],
   pdf2img: ['PDF to images', 'Save every page as a JPG/PNG image.', false],
   pdf2word: ['PDF to Word', 'Extract the text of a PDF into an editable document.', false],
+  ocr: ['Photo to text', 'Read the text in photos and scanned PDFs, in Marathi, Hindi and English. Make a Word document, a searchable PDF or a text file.', true],
   office2pdf: ['Office to PDF', 'Convert Word, Excel or PowerPoint files to PDF.', false],
   crop: ['Crop pages', 'Trim white margins from every page (or selected pages).', false],
   nup: ['Pages per sheet', 'Put 2 or 4 pages on each sheet to save paper when printing.', false],
@@ -44,7 +46,7 @@ export async function runTool(id, opts = {}) {
   const back = () => window.__om.renderShell();
   root.querySelector('.back').onclick = back;
   const list = root.querySelector('.list'), actions = root.querySelector('.actions'), result = root.querySelector('.result');
-  const accept = id === 'img2pdf' ? ACCEPT.image : id === 'office2pdf' ? '.docx,.xlsx,.xls,.csv,.pptx' : ACCEPT.pdf;
+  const accept = id === 'img2pdf' ? ACCEPT.image : id === 'ocr' ? ACCEPT.image + ',' + ACCEPT.pdf : id === 'office2pdf' ? '.docx,.doc,.xlsx,.xls,.csv,.pptx' : ACCEPT.pdf;
 
   async function add(camera = false) {
     let picked;
@@ -52,7 +54,7 @@ export async function runTool(id, opts = {}) {
       picked = await new Promise(res => { const i = document.createElement('input'); i.type = 'file'; i.accept = 'image/*'; i.capture = 'environment'; i.onchange = () => res([...i.files]); i.click(); });
     } else picked = await pickFiles(accept, multi);
     if (!picked.length) return;
-    if (camera && id === 'img2pdf') {
+    if (camera) {
       const { scanEdit } = await import('./scanner.js');
       for (let k = 0; k < picked.length; k++) { const r = await scanEdit(picked[k]); if (r) picked[k] = r; }
     }
@@ -70,7 +72,7 @@ export async function runTool(id, opts = {}) {
     files.forEach((f, i) => {
       const kind = kindOf(f.name) === 'unknown' && f.type.startsWith('image/') ? 'image' : kindOf(f.name);
       const row = h(`<div class="picked">${kind === 'image' ? `<img class="pick-thumb" src="${thumbUrl(f)}" alt="">` : fileIcon(kind, 'sm')}<div class="meta"><div class="name">${esc(f.name)}</div><div style="font-size:12px;color:var(--muted)">${fmtSize(f.size)}</div></div>
-        ${multi && files.length > 1 ? `<button class="icon-btn" data-a="up">${icon('arrow-up', 'sm')}</button><button class="icon-btn" data-a="down">${icon('arrow-down', 'sm')}</button>` : ''}${id === 'img2pdf' ? `<button class="icon-btn" data-a="adj" title="Crop & enhance">${icon('crop', 'sm')}</button>` : ''}<button class="icon-btn" data-a="rm">${icon('x', 'sm')}</button></div>`);
+        ${multi && files.length > 1 ? `<button class="icon-btn" data-a="up">${icon('arrow-up', 'sm')}</button><button class="icon-btn" data-a="down">${icon('arrow-down', 'sm')}</button>` : ''}${id === 'img2pdf' || (id === 'ocr' && kind === 'image') ? `<button class="icon-btn" data-a="adj" title="Crop & enhance">${icon('crop', 'sm')}</button>` : ''}<button class="icon-btn" data-a="rm">${icon('x', 'sm')}</button></div>`);
       row.querySelector('[data-a=adj]') && (row.querySelector('[data-a=adj]').onclick = () => adjust(i));
       row.querySelector('[data-a=rm]').onclick = () => { files.splice(i, 1); render(); };
       row.querySelector('[data-a=up]') && (row.querySelector('[data-a=up]').onclick = () => { if (i) { [files[i - 1], files[i]] = [files[i], files[i - 1]]; render(); } });
@@ -79,9 +81,9 @@ export async function runTool(id, opts = {}) {
     });
     actions.innerHTML = '';
     if (!files.length || multi) {
-      const b = h(`<button class="btn tonal block" style="margin:6px 0">${icon('plus', 'sm')} ${files.length ? 'Add more' : id === 'img2pdf' ? 'Choose images' : id === 'office2pdf' ? 'Choose a document' : 'Choose PDF' + (multi ? 's' : '')}</button>`);
+      const b = h(`<button class="btn tonal block" style="margin:6px 0">${icon('plus', 'sm')} ${files.length ? 'Add more' : id === 'img2pdf' ? 'Choose images' : id === 'ocr' ? 'Choose photos or PDFs' : id === 'office2pdf' ? 'Choose a document' : 'Choose PDF' + (multi ? 's' : '')}</button>`);
       b.onclick = () => add(false); actions.appendChild(b);
-      if (id === 'img2pdf') { const c = h(`<button class="btn tonal block" style="margin:6px 0">${icon('camera', 'sm')} Take photo</button>`); c.onclick = () => add(true); actions.appendChild(c); }
+      if (id === 'img2pdf' || id === 'ocr') { const c = h(`<button class="btn tonal block" style="margin:6px 0">${icon('camera', 'sm')} Take photo</button>`); c.onclick = () => add(true); actions.appendChild(c); }
     } else {
       const ch = h(`<button class="btn tonal block" style="margin:6px 0">Choose a different file</button>`); ch.onclick = () => add(false); actions.appendChild(ch);
     }
@@ -122,7 +124,11 @@ export async function runTool(id, opts = {}) {
   async function run() {
     let blob, name, isZip = false, openKind = 'pdf';
     const f = files[0]; const base = f ? baseName(f.name) : 'Document';
-    if (id === 'merge') {
+    if (id === 'ocr') {
+      const r = await (await import('./ocr.js')).readText(files); if (!r) return;
+      if (r.html) return window.__om.openEditor('word', { template: { html: () => r.html }, name: r.name });
+      ({ blob, name } = r);
+    } else if (id === 'merge') {
       blob = await withLoading('Merging…', async () => { const o = await PDFDocument.create(); for (const x of files) { const d = await loadPdf(x); (await o.copyPages(d, d.getPageIndices())).forEach(p => o.addPage(p)); } return out(o); });
       name = 'Merged.pdf';
     } else if (id === 'split') {
@@ -282,12 +288,16 @@ export async function runTool(id, opts = {}) {
       const doc = await openPdf(new Uint8Array(await f.arrayBuffer()));
       const paras = await withLoading('Extracting text…', () => extractText(doc));
       const html = paras.map((lines, i) => lines.map(l => `<p>${esc(l.text)}</p>`).join('') + (i < paras.length - 1 ? '<hr class="pagebreak">' : '')).join('');
-      if (!html.replace(/<[^>]+>/g, '').trim()) throw new Error('No text found — this PDF looks like scanned images.');
+      if (!html.replace(/<[^>]+>/g, '').trim()) { // a scan: read the pictures instead
+        toast('This PDF is a scan, so its text is read from the pictures.', 4000);
+        return runTool('ocr', { files: [f], go: true });
+      }
       return window.__om.openEditor('word', { template: { html: () => html }, name: base + '.docx' });
     } else if (id === 'office2pdf') {
       const k = kindOf(f.name);
       blob = await withLoading('Converting…', async () => {
         const { elementToPdf } = await import('../editors/pdf-export.js');
+        if (extOf(f.name) === 'doc') { const d = await (await import('../editors/doc-read.js')).readDoc(await f.arrayBuffer()); if (d) return elementToPdf(cleanHtml(d.html), { width: 794, height: 1123, margin: 96, header: d.page.header, footer: d.page.footer }); }
         if (k === 'word') {
           const mammoth = (await import('mammoth')).default;
           const r = await mammoth.convertToHtml({ arrayBuffer: await f.arrayBuffer() }, { convertImage: mammoth.images.imgElement(img => img.read('base64').then(b => ({ src: `data:${img.contentType};base64,${b}` }))) });
@@ -433,6 +443,7 @@ export async function runTool(id, opts = {}) {
   }
 
   render();
-  if (opts.camera) add(true);
+  if (opts.go) actions.querySelector('.primary').click();
+  else if (opts.camera) add(true);
   else if (!files.length) add(false);
 }

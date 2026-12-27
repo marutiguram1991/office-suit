@@ -38,6 +38,7 @@ export function loading(msg) {
   loadingEl = h(`<div class="loading"><div class="box"><div class="spinner"></div><span>${esc(msg || 'Working…')}</span></div></div>`);
   root().appendChild(loadingEl);
 }
+export function loadingText(msg) { const s = loadingEl?.querySelector('span'); if (s) s.textContent = msg; }
 export async function withLoading(msg, fn) {
   loading(msg);
   await new Promise(r => setTimeout(r, 30));

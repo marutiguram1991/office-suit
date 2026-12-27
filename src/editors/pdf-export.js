@@ -1,6 +1,7 @@
 // Render HTML/canvases to PDF (jsPDF + html2canvas).
 import { jsPDF } from 'jspdf';
 import html2canvas from 'html2canvas';
+import { addText, wordsIn } from '../core/pdf-text.js';
 
 const PX2PT = 0.75;
 
@@ -18,7 +19,7 @@ export async function elementToPdf(html, { width = 794, height = 1123, margin = 
   const contentW = width - margin * 2, contentH = height - margin * 2;
   const pdf = new jsPDF({ unit: 'pt', format: [width * PX2PT, height * PX2PT], orientation: width > height ? 'landscape' : 'portrait', compress: true });
   const chunks = html.split(/<hr[^>]*class="pagebreak"[^>]*>/i);
-  let first = true;
+  let first = true; const text = []; // per page: the words on it, in points
   for (const chunk of chunks) {
     const host = document.createElement('div');
     host.className = 'doc-page' + (/ data-p=/.test(html) ? ' om-src' : '');
@@ -26,6 +27,7 @@ export async function elementToPdf(html, { width = 794, height = 1123, margin = 
     host.innerHTML = chunk;
     document.body.appendChild(host);
     await Promise.all([...host.querySelectorAll('img')].map(i => i.complete ? 0 : new Promise(r => { i.onload = i.onerror = r; })));
+    const words = wordsIn(host);
     const canvas = await html2canvas(host, { scale, backgroundColor: bgc, useCORS: true, logging: false, windowWidth: contentW });
     host.remove();
     const g = canvas.getContext('2d', { willReadFrequently: true });
@@ -42,6 +44,7 @@ export async function elementToPdf(html, { width = 794, height = 1123, margin = 
       first = false;
       if (bgc !== '#ffffff') { pdf.setFillColor(...bgRgb); pdf.rect(0, 0, width * PX2PT, height * PX2PT, 'F'); }
       pdf.addImage(slice.toDataURL('image/jpeg', 0.92), 'JPEG', margin * PX2PT, margin * PX2PT, contentW * PX2PT, (slice.height / scale) * PX2PT, undefined, 'FAST');
+      text.push(words.filter(w => { const mid = (w.y + w.h / 2) * scale; return mid >= y && mid < end; }).map(w => ({ t: w.t, x: (w.x + margin) * PX2PT, y: (w.y - y / scale + margin) * PX2PT, w: w.w * PX2PT, h: w.h * PX2PT })));
       y = end;
     }
     if (canvas.height <= 2 && first) { first = false; }
@@ -50,10 +53,11 @@ export async function elementToPdf(html, { width = 794, height = 1123, margin = 
   if (header || footer || pageNum || watermark) {
     // text drawn by jsPDF uses a Latin font; Devanagari etc. are rendered to images instead
     const textImg = (t, px, color) => { const c = document.createElement('canvas'); const g2 = c.getContext('2d'); const f = `${px * 3}px Calibri, Arial, "Noto Sans Devanagari", sans-serif`; g2.font = f; c.width = Math.ceil(g2.measureText(t).width) + 4; c.height = Math.ceil(px * 3 * 1.4); g2.font = f; g2.fillStyle = color; g2.textBaseline = 'middle'; g2.fillText(t, 2, c.height / 2); return c; };
-    const put = (t, y, align, px = 10, color = '#595959') => {
+    const put = (i, t, y, align, px = 10, color = '#595959') => {
       if (!t) return; const c = textImg(t, px, color); const w = c.width / 3 * PX2PT, hh = c.height / 3 * PX2PT;
       const x = align === 'right' ? (width - margin) * PX2PT - w : align === 'left' ? margin * PX2PT : (width * PX2PT - w) / 2;
       pdf.addImage(c.toDataURL('image/png'), 'PNG', x, y - hh / 2, w, hh, undefined, 'FAST');
+      (text[i - 1] ||= []).push({ t, x, y: y - hh / 2, w, h: hh });
     };
     for (let i = 1; i <= n; i++) {
       pdf.setPage(i);
@@ -64,22 +68,27 @@ export async function elementToPdf(html, { width = 794, height = 1123, margin = 
         const s = Math.min(1, (width * 0.9) / (d / 3)); const dw = d / 3 * s * PX2PT;
         pdf.addImage(r.toDataURL('image/png'), 'PNG', (width * PX2PT - dw) / 2, (height * PX2PT - dw) / 2, dw, dw, undefined, 'FAST');
       }
-      put(sub(header), margin / 2 * PX2PT, 'center');
-      put(sub(footer), (height - margin / 2) * PX2PT - (pageNum ? 8 : 0), 'center');
-      if (pageNum) put(pageNum === 'xofy' ? `Page ${i} of ${n}` : String(i), (height - margin / 2) * PX2PT + (footer ? 6 : 0), pageNum === 'right' ? 'right' : pageNum === 'left' ? 'left' : 'center');
+      put(i, sub(header), margin / 2 * PX2PT, 'center');
+      put(i, sub(footer), (height - margin / 2) * PX2PT - (pageNum ? 8 : 0), 'center');
+      if (pageNum) put(i, pageNum === 'xofy' ? `Page ${i} of ${n}` : String(i), (height - margin / 2) * PX2PT + (footer ? 6 : 0), pageNum === 'right' ? 'right' : pageNum === 'left' ? 'left' : 'center');
     }
   }
-  return pdf.output('blob');
+  return withText(pdf, text);
+}
+/** The finished file, with its words on top; without them if that fails. */
+async function withText(pdf, text) {
+  const blob = pdf.output('blob');
+  try { return await addText(blob, text); } catch (e) { console.warn('pdf text', e); return blob; }
 }
 
-/** Array of canvases (e.g. slides) → one page each. */
+/** Array of canvases (e.g. slides) → one page each. canvas.words: what wordsIn() found on it. */
 export function canvasesToPdf(canvases, wPx, hPx) {
   const pdf = new jsPDF({ unit: 'pt', format: [wPx * PX2PT, hPx * PX2PT], orientation: wPx > hPx ? 'landscape' : 'portrait', compress: true });
   canvases.forEach((c, i) => {
     if (i) pdf.addPage([wPx * PX2PT, hPx * PX2PT], wPx > hPx ? 'landscape' : 'portrait');
     pdf.addImage(c.toDataURL('image/jpeg', 0.92), 'JPEG', 0, 0, wPx * PX2PT, hPx * PX2PT, undefined, 'FAST');
   });
-  return pdf.output('blob');
+  return withText(pdf, canvases.map(c => (c.words || []).map(w => ({ t: w.t, x: w.x * PX2PT, y: w.y * PX2PT, w: w.w * PX2PT, h: w.h * PX2PT }))));
 }
 
-export { html2canvas };
+export { html2canvas, wordsIn };

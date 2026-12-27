@@ -75,7 +75,8 @@ async function invoice() {
     try {
       await Promise.all([...sheet.querySelectorAll('img')].map(im => im.complete ? 0 : new Promise(r => { im.onload = im.onerror = r; })));
       const html2canvas = (await import('html2canvas')).default;
-      return { canvas: await html2canvas(sheet, { scale: 2, backgroundColor: '#ffffff', logging: false }), t };
+      const { wordsIn } = await import('../core/pdf-text.js'), words = wordsIn(sheet), width = sheet.offsetWidth;
+      return { words, width, canvas: await html2canvas(sheet, { scale: 2, backgroundColor: '#ffffff', logging: false }), t };
     } finally { sheet.remove(); }
   };
   const done = () => { LS.set('om_inv_no', (parseInt(v('no').replace(/\D/g, ''), 10) || no) + 1); haptic(12); };
@@ -84,7 +85,8 @@ async function invoice() {
     const { jsPDF } = await import('jspdf'); const pdf = new jsPDF({ unit: 'mm', format: 'a4' });
     const W = 210, hh = r.canvas.height * W / r.canvas.width;
     pdf.addImage(r.canvas.toDataURL('image/jpeg', 0.92), 'JPEG', 0, 0, W, Math.min(hh, 297));
-    const blob = pdf.output('blob'), name = `${v('no') || 'Invoice'}${v('to') ? ' - ' + v('to') : ''}.pdf`.replace(/[\\/:*?"<>|]/g, '');
+    const { addText } = await import('../core/pdf-text.js'), k = 595.28 / r.width, ky = Math.min(1, 297 / hh) * k;
+    const blob = await addText(pdf.output('blob'), [r.words.map(w => ({ t: w.t, x: w.x * k, y: w.y * ky, w: w.w * k, h: w.h * ky }))]), name = `${v('no') || 'Invoice'}${v('to') ? ' - ' + v('to') : ''}.pdf`.replace(/[\\/:*?"<>|]/g, '');
     resultCard(result, blob, name, r.canvas.toDataURL('image/jpeg', 0.7)); done();
   };
   body.querySelector('[data-a=img]').onclick = async () => {

@@ -40,6 +40,7 @@
     "pptxgenjs": "^4.0.1",
     "qrcode": "^1.5.4",
     "signature_pad": "^5.1.9",
+    "tesseract.js": "7.0.0",
     "xlsx-js-style": "^1.2.0"
   },
   "devDependencies": {

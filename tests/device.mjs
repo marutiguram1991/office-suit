@@ -35,7 +35,7 @@ const PLUGINS = { DeviceFiles: ['status', 'scan', 'requestAccess'], Filesystem: 
 /** A phone with the app open. Returns the Playwright page plus helpers. */
 export async function phone(disk = {}, settings = {}) {
   const context = await browser.newContext({ viewport: { width: 393, height: 851 }, hasTouch: true, isMobile: true });
-  const page = await context.newPage(); const errors = [];
+  const page = await context.newPage(), errors = [], downloads = [];
   page.on('pageerror', e => errors.push(e.message));
   page.on('console', m => { if (/xlsx patch|docx patch|pptx patch/.test(m.text())) errors.push(m.text()); });
   await page.exposeFunction('__native', (s) => {
@@ -45,7 +45,9 @@ export async function phone(disk = {}, settings = {}) {
   const headers = Object.entries(PLUGINS).map(([name, m]) => ({ name, methods: [...m.map(x => ({ name: x, rtype: 'promise' })), { name: 'addListener', rtype: 'callback' }, { name: 'removeListener', rtype: 'none' }] }));
   await page.addInitScript(`window.androidBridge={postMessage(s){const d=JSON.parse(s);if(!d.callbackId||d.methodName==='addListener')return;window.__native(s).then(r=>{r=JSON.parse(r);window.Capacitor.fromNative({callbackId:d.callbackId,pluginId:d.pluginId,methodName:d.methodName,success:!!r.ok,data:r.data,error:r.ok?undefined:{message:r.error}})})}};window.WEBVIEW_SERVER_URL='https://localhost';${bridge};window.Capacitor.PluginHeaders=${JSON.stringify(headers)};`);
   await page.route('**/*', (r) => {
-    const u = new URL(r.request().url()); if (u.hostname !== 'localhost') return r.abort();
+    const u = new URL(r.request().url()), ocr = /\/ocr\/(\w+\.gz)$/.exec(u.pathname);
+    if (ocr && u.hostname !== 'localhost') { downloads.push(ocr[1]); return r.fulfill({ body: fs.readFileSync(path.join(here, '../ocr', ocr[1])), headers: { 'access-control-allow-origin': '*' } }); }
+    if (u.hostname !== 'localhost') return r.abort();
     const p = decodeURIComponent(u.pathname);
     if (p.startsWith('/_capacitor_file_')) { const f = disk[p.slice(17)]; return f ? r.fulfill({ body: f }) : r.fulfill({ status: 404 }); }
     const f = path.join(dist, p === '/' ? 'index.html' : p);
@@ -54,7 +56,7 @@ export async function phone(disk = {}, settings = {}) {
   await page.goto('https://localhost/'); await page.waitForSelector('.fab'); await page.waitForTimeout(2600);
   const wait = (ms) => page.waitForTimeout(ms);
   return {
-    page, errors, disk, wait, close: () => context.close(),
+    page, errors, disk, wait, downloads, close: () => context.close(),
     async open(name) {
       await page.evaluate(() => window.__om.renderShell());
       await page.getByText('On phone', { exact: true }).first().click(); await wait(500);

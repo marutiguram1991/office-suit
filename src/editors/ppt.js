@@ -6,7 +6,7 @@ import { createShell, tb, sep, sel } from './shell.js';
 import { icon, h, esc, toast, pickColor, prompt, sheet, dialog, confirm, withLoading, form, isComposing, inTextField } from '../core/ui.js';
 import { pickFiles, ACCEPT, extOf, baseName } from '../core/io.js';
 import { downscale } from './word.js';
-import { canvasesToPdf, html2canvas } from './pdf-export.js';
+import { canvasesToPdf, html2canvas, wordsIn } from './pdf-export.js';
 
 const W = 960, H = 540;
 const uid = () => Math.random().toString(36).slice(2, 9);
@@ -165,7 +165,9 @@ const cleanEl = (e) => { cleanSlideEl(e); e.parts?.forEach(cleanEl); return e; }
 /** → { deck, src }. src leads back to the file (see pptx-patch.js). */
 async function importPptx(file) {
   const { readPptx } = await import('./pptx-read.js');
-  const { deck, src, meta } = await readPptx(await file.arrayBuffer(), { width: W, height: H, shapes: SHAPE_IDS });
+  const buf = await file.arrayBuffer();
+  if (new Uint8Array(buf, 0, 2)[0] === 0xd0) throw new Error('This is an old .ppt or a password protected file. Save it as .pptx in PowerPoint, then open it here.');
+  const { deck, src, meta } = await readPptx(buf, { width: W, height: H, shapes: SHAPE_IDS });
   if (!deck.slides.length) deck.slides.push(layoutSlide('title', THEMES.office));
   try { // OfficeMate's own extras (animations, footer, effects) travel in the file's keywords
     if (meta) {
@@ -855,6 +857,7 @@ export async function mount(container, ctx, opts) {
     renderStage(host.firstChild, slide, deck);
     await Promise.all([...host.querySelectorAll('img')].map(i => i.complete ? 0 : new Promise(r => { i.onload = i.onerror = r; })));
     const c = await html2canvas(host.firstChild, { scale: s, width: W, height: H, backgroundColor: null, logging: false });
+    c.words = wordsIn(host.firstChild);
     host.remove(); return c;
   }
   async function exportPdf() {
@@ -1028,7 +1031,8 @@ export async function pptxToPdf(file) {
     document.body.appendChild(host);
     renderStage(host.firstChild, s, deck);
     await Promise.all([...host.querySelectorAll('img')].map(i => i.complete ? 0 : new Promise(r => { i.onload = i.onerror = r; })));
-    canvases.push(await html2canvas(host.firstChild, { scale: 2, width: W, height: H, logging: false }));
+    const c = await html2canvas(host.firstChild, { scale: 2, width: W, height: H, logging: false });
+    c.words = wordsIn(host.firstChild); canvases.push(c);
     host.remove();
   }
   forget(src); return canvasesToPdf(canvases, W, H);

@@ -85,4 +85,23 @@ test('page setup and header text', async () => {
   const names = Object.keys(f.zip.files).filter(n => /word\/header\d*\.xml/.test(n)), h = (await Promise.all(names.map(f.read))).join('');
   assert.match(h, /नवे शीर्षक/); assert.match(h, /PAGE/); assert.doesNotMatch(h, /MYHEADER/); assert.match(h, /<w:drawing>/, 'the logo stays');
 });
+
+test('an old .doc opens with its looks and is saved as a new .docx', async () => {
+  const old = fixture('rich.doc'), p = await phone({ [DIR + 'rich.doc']: old }); await p.open('rich');
+  const has = (sel, t) => p.page.locator('.doc-page ' + sel, { hasText: t }).count();
+  assert.equal(await has('h1', 'Annual report'), 1); assert.equal(await has('span[style*="28pt"]', 'मराठी'), 1); assert.equal(await has('b', 'bold'), 1);
+  assert.equal(await has('ol > li', ''), 3); assert.equal(await has('ul > li', 'Dot'), 1); assert.equal(await has('td[colspan="2"]', 'c21'), 1);
+  assert.equal(await has('ins', 'added'), 1); assert.equal(await has('.footnotes p', 'MYNOTE'), 1); assert.equal(await p.page.locator('.doc-page img').count(), 1);
+  await p.rename('mine'); await p.save(); assert.deepEqual(p.errors, []);
+  assert.ok(old.equals(p.disk[DIR + 'rich.doc']), 'the .doc is not touched');
+  const made = Object.keys(p.disk).find(k => k.endsWith('.docx')); assert.equal(made, DIR + 'rich.docx');
+  await p.close();
+});
+test('files that cannot be opened say why', async () => {
+  const bad = Buffer.from(fixture('rich.doc')), at = bad.indexOf(Buffer.from([0xec, 0xa5])); bad[at + 11] |= 1; // marked as encrypted
+  for (const [name, bytes, why] of [['locked.doc', bad, 'password'], ['letter.doc', Buffer.from('{\\rtf1 hello}'), 'RTF']]) {
+    const p = await phone({ [DIR + name]: bytes }); await p.page.getByText('On phone', { exact: true }).first().click(); await p.wait(500);
+    await p.page.locator('.file-row', { hasText: name.split('.')[0] }).first().click(); await p.page.locator('.toast', { hasText: why }).waitFor({ timeout: 8000 }); await p.close();
+  }
+});
 });
