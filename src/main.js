@@ -1114,7 +1114,7 @@ function renderSettings(screen) {
     const go = () => { setSetting('seed', b.dataset.seed); applyTheme(); const st = screen.scrollTop; renderShell(); document.querySelector('#app > .screen:not(.screen-ghost)').scrollTop = st; };
     if (document.startViewTransition) document.startViewTransition(go); else go();
   });
-  screen.querySelectorAll('[data-lang]').forEach(b => b.onclick = () => { setSetting('lang', b.dataset.lang); renderShell(); setLanguage(b.dataset.lang); });
+  screen.querySelectorAll('[data-lang]').forEach(b => b.onclick = () => { setSetting('lang', b.dataset.lang); setLanguage(b.dataset.lang).catch(() => toast('Could not load this language')).then(() => renderShell()); });
   screen.querySelector('#bkExport').onclick = async () => {
     try {
       const zip = await withLoading('Creating backup…', async () => {
@@ -1217,8 +1217,8 @@ Lock.initAppLock();
 try { const st = JSON.parse(localStorage.getItem('om_settings_v1') || '{}'); if ('aiKey' in st || 'aiProvider' in st || 'aiModel' in st || 'aiBaseUrl' in st) { delete st.aiKey; delete st.aiProvider; delete st.aiModel; delete st.aiBaseUrl; localStorage.setItem('om_settings_v1', JSON.stringify(st)); } localStorage.removeItem('om_ai_chat_v1'); } catch {}
 installSprite();
 applyTheme();
-setLanguage(getSettings().lang).catch(e => console.warn('language', e));
-renderShell();
+// The dictionary first, so that no English flashes by (the start-up logo is still showing).
+setLanguage(getSettings().lang).catch(e => console.warn('language', e)).then(() => renderShell());
 { // hide the start-up logo once the app is ready (shown at least ~1.1 s)
   const sp = document.getElementById('splash');
   if (sp) setTimeout(() => { sp.style.opacity = '0'; sp.style.transform = 'scale(1.06)'; sp.style.pointerEvents = 'none'; setTimeout(() => sp.remove(), 400); }, Math.max(0, 1500 - performance.now()));

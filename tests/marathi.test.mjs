@@ -26,6 +26,7 @@ test('Marathi reaches every part of the app and leaves documents alone', async (
 });
 test('sheet names stay as written, AutoSum and Function work in Marathi', async () => {
   const p = await phone({ [DIR + 'rich.xlsx']: fixture('rich.xlsx') }, { lang: 'mr' });
+  assert.match(await p.page.locator('.tb-greet').innerText(), /^(सुप्रभात|नमस्कार|शुभ संध्याकाळ|शुभ रात्री)$/, 'the first screen is Marathi from the start');
   await p.page.locator('nav button').nth(0).click(); await p.wait(300); await p.page.locator('[data-ht=phone]').click(); await p.wait(500);
   await p.page.locator('.file-row', { hasText: 'rich' }).first().click(); await p.page.waitForSelector('.sheet-tabs button'); await p.wait(800);
   assert.match(await p.page.locator('.sheet-tabs').innerText(), /Hidden/);

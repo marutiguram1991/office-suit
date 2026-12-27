@@ -1843,4 +1843,5 @@ export default {
   'List without duplicates': 'डुप्लिकेट नसलेली यादी',
   'Number as formatted text, e.g. "0.00" or "dd/mm/yyyy"': 'संख्या ठरवलेल्या स्वरूपात, उदा. "0.00" किंवा "dd/mm/yyyy"',
   'Joins text (also ranges)': 'मजकूर जोडतं',
+  'Could not load this language': 'ही भाषा लोड झाली नाही',
 };
