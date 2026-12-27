@@ -409,24 +409,122 @@ export async function mount(container, ctx, opts) {
     let tw = 45; for (let c = 0; c < cols; c++) if (!hc(c)) tw += colW(c);
     const anchorOf = new Map(), covered = new Set();
     for (const m of S.merges) { anchorOf.set(key(m.r1, m.c1), m); for (let r = m.r1; r <= m.r2; r++) for (let c = m.c1; c <= m.c2; c++) if (r !== m.r1 || c !== m.c1) covered.add(key(r, c)); }
+    const at = { x: gridWrap.scrollLeft, y: gridWrap.scrollTop };
     let html = `<table class="grid ${S.freezeR ? 'freeze' : ''} ${S.freezeC ? 'freezec' : ''} ${S.print?.noGrid ? 'nogrid' : ''}" style="width:${tw}px"><colgroup><col style="width:45px">${Array.from({ length: cols }, (_, c) => (hc(c) ? '' : `<col data-c="${c}" style="width:${colW(c)}px">`)).join('')}</colgroup><tr><th class="rh corner"></th>`;
     for (let c = 0; c < cols; c++) html += `<th data-c="${c}"${hc(c) ? ' class="hx"' : c && hc(c - 1) ? ' class="hb"' : ''}>${colName(c)}</th>`;
-    html += '</tr>';
-    for (let r = 0; r < rows; r++) {
-      const sty = (hr(r) ? 'display:none;' : '') + (S.rowH[r] ? `height:${S.rowH[r]}px;` : '');
-      html += `<tr${sty ? ` style="${sty}"` : ''}><th class="rh${r && hr(r - 1) && !hr(r) ? ' hb' : ''}" data-r="${r}">${r + 1}</th>`;
-      for (let c = 0; c < cols; c++) {
-        const k = key(r, c), m = anchorOf.get(k);
-        const cls = covered.has(k) || hc(c) ? ' class="hx"' : '';
-        html += `<td data-r="${r}" data-c="${c}"${cls}${m ? ` rowspan="${m.r2 - m.r1 + 1}" colspan="${m.c2 - m.c1 + 1}"` : ''}></td>`;
-      }
-      html += '</tr>';
-    }
-    gridWrap.innerHTML = html + '</table>';
+    const gap = `<tr class="gap"><th colspan="${cols + 1}"></th></tr>`;
+    gridWrap.innerHTML = `${html}</tr>${gap}${gap}</table>`;
     table = gridWrap.firstChild;
+    V = makeView(rows, cols, hr, hc, anchorOf, covered);
+    table.style.zoom = zoom;
+    fillView(at.y);
+    if (gridWrap.scrollTop !== at.y) gridWrap.scrollTop = at.y;
+    if (gridWrap.scrollLeft !== at.x) gridWrap.scrollLeft = at.x;
     applyZoom();
     refresh();
     renderTabs();
+  }
+
+  /* ---------- only the rows on screen (and some around them) are in the page ----------
+     A sheet of 2,500 rows used to keep 70,000 elements alive and scrolled at 12 frames a second.
+     Two empty "gap" rows stand in for everything above and below. Frozen rows are always there. */
+  let V = null;
+  function makeView(rows, cols, hr, hc, anchorOf, covered) {
+    const list = []; for (let r = 0; r < rows; r++) if (!hr(r)) list.push(r); // hidden and filtered rows take no part
+    const tall = {}; // rows that can be higher than usual, with a first guess; only these are measured
+    for (const k in S.cells) { const st = S.cells[k].s; if (st && (st.fs > 15 || st.wrap || st.rot)) { const r = +k.slice(0, k.indexOf(',')); tall[r] = Math.max(tall[r] || 28, st.fs > 15 ? Math.ceil(st.fs * 1.7) : 28); } }
+    const frozen = S.freezeR === true ? 1 : +S.freezeR || 0;
+    let head = 0; while (head < list.length && list[head] < frozen) head++;
+    const spans = S.merges.filter(m => m.r2 > m.r1);
+    for (const m of spans) if (m.r1 < frozen) while (head < list.length && list[head] <= m.r2) head++; // a merged cell is never cut in two
+    return { list, cols, hr, hc, anchorOf, covered, tall, head, spans, size: {}, ys: null, a: head, b: head, rows: new Map() };
+  }
+  const rowEl = (r) => V?.rows.get(r);
+  const rowH = (r) => V.size[r] || Math.max(S.rowH[r] || 28, V.tall[r] || 0);
+  function rowYs() {
+    if (V.ys) return V.ys;
+    const ys = new Float64Array(V.list.length + 1); V.list.forEach((r, i) => { ys[i + 1] = ys[i] + rowH(r); });
+    return (V.ys = ys);
+  }
+  const posOf = (r) => { let lo = 0, hi = V.list.length; while (lo < hi) { const m = (lo + hi) >> 1; if (V.list[m] < r) lo = m + 1; else hi = m; } return lo; }; // place of a row among the shown ones
+  const posAt = (y) => { const ys = rowYs(); let lo = 0, hi = V.list.length; while (lo < hi) { const m = (lo + hi) >> 1; if (ys[m + 1] <= y) lo = m + 1; else hi = m; } return lo; };
+  function rowHtml(r) {
+    const { cols, hr, hc, anchorOf, covered } = V;
+    let html = `<tr${S.rowH[r] ? ` style="height:${S.rowH[r]}px"` : ''}><th class="rh${r && hr(r - 1) ? ' hb' : ''}" data-r="${r}">${r + 1}</th>`;
+    for (let c = 0; c < cols; c++) {
+      const k = key(r, c), m = anchorOf.get(k);
+      html += `<td data-r="${r}" data-c="${c}"${covered.has(k) || hc(c) ? ' class="hx"' : ''}${m ? ` rowspan="${m.r2 - m.r1 + 1}" colspan="${m.c2 - m.c1 + 1}"` : ''}></td>`;
+    }
+    return html + '</tr>';
+  }
+  /** Puts rows list[from..to) before `ref` and returns their numbers. */
+  function addRows(from, to, ref) {
+    const add = []; let html = '';
+    for (let i = from; i < to; i++) { const r = V.list[i]; if (!V.rows.has(r)) { add.push(r); html += rowHtml(r); } }
+    if (!add.length) return add;
+    const t = document.createElement('template'); t.innerHTML = `<table><tbody>${html}</tbody></table>`;
+    [...t.content.firstChild.rows].forEach((tr, i) => V.rows.set(add[i], tr));
+    ref.before(...add.map(r => V.rows.get(r)));
+    return add;
+  }
+  /** Brings the rows around scroll position y into the page. Returns the numbers of the new ones. */
+  function fillView(y, dir = 0) {
+    const n = V.list.length, [top, end] = table.querySelectorAll('tr.gap');
+    const seen = posAt(Math.max(0, y / zoom - 29)), last = posAt((y + (gridWrap.clientHeight || innerHeight)) / zoom);
+    // a few rows at a time, well before they are needed: many small steps instead of one long one
+    if (V.b > V.a && (seen - (dir < 0 ? 18 : 4) >= V.a || V.a === V.head) && (last + (dir > 0 ? 18 : 4) <= V.b || V.b === n)) return [];
+    let a = Math.max(V.head, seen - (dir > 0 ? 12 : 26)), b = Math.min(n, last + (dir < 0 ? 12 : 26));
+    for (let again = true; again;) { // merged cells come in whole
+      again = false;
+      for (const m of V.spans) { const p = posOf(m.r1), q = posOf(m.r2 + 1); if (p >= V.head && p < b && q > a && (p < a || q > b)) { a = Math.min(a, p); b = Math.max(b, q); again = true; } }
+    }
+    b = Math.max(a, b);
+    for (let i = V.a; i < V.b; i++) if (i < a || i >= b) { const r = V.list[i]; V.rows.get(r)?.remove(); V.rows.delete(r); }
+    const fresh = addRows(0, V.head, top), keep = V.rows.get(V.list[Math.max(a, V.a)]);
+    const join = keep && V.a < b && V.b > a; // old and new windows overlap
+    fresh.push(...addRows(a, join ? Math.max(a, V.a) : b, join ? keep : end));
+    if (join) fresh.push(...addRows(Math.min(b, V.b), b, end));
+    V.a = a; V.b = b; setGaps(top, end);
+    return fresh;
+  }
+  function setGaps(top, end) {
+    const ys = rowYs(), put = (tr, px) => { tr.style.display = px > 0 ? '' : 'none'; tr.firstChild.style.height = px + 'px'; };
+    put(top, ys[V.a] - ys[V.head]); put(end, ys[V.list.length] - ys[V.b]);
+  }
+  /** Learns the true height of new rows (wrapped text, big letters) and keeps what is on screen where it is. */
+  function measureRows(list, y) {
+    list = list.filter(r => V.tall[r]); if (!list.length) return;
+    let above = 0, changedAny = false; const ys = rowYs(), y0 = y / zoom;
+    const got = list.map(r => rowEl(r)?.offsetHeight || 0);
+    list.forEach((r, i) => { const old = rowH(r), now = got[i]; if (!now || Math.abs(now - old) < 1 || V.spans.some(m => r >= m.r1 && r <= m.r2)) return; V.size[r] = now; changedAny = true; if (ys[posOf(r)] + old < y0) above += now - old; });
+    if (!changedAny) return;
+    V.ys = null; setGaps(...table.querySelectorAll('tr.gap'));
+    if (above) gridWrap.scrollTop = y + above * zoom;
+  }
+  let lastY = 0;
+  function scrollView() {
+    if (!V) return;
+    const y = gridWrap.scrollTop, dir = Math.sign(y - lastY); lastY = y;
+    const fresh = fillView(y, dir); if (!fresh.length) return;
+    paintRows(fresh); measureRows(fresh, y);
+  }
+  /** Draws the cells of these rows, with selection and frozen columns. */
+  function paintRows(list) {
+    const g = selRange(), many = g.r1 !== g.r2 || g.c1 !== g.c2, trs = list.map(rowEl).filter(Boolean);
+    for (const tr of trs) for (const td of tr.cells) {
+      const r = +td.dataset.r; if (td.tagName === 'TH') { td.classList.toggle('hsel', r >= g.r1 && r <= g.r2); continue; }
+      const c = +td.dataset.c; paintCell(td, r, c);
+      if (many && r >= g.r1 && r <= g.r2 && c >= g.c1 && c <= g.c2) td.classList.add('insel');
+      if (r === cur.r && c === cur.c) td.classList.add('cur');
+    }
+    overflowText(trs); applyFreeze(trs);
+  }
+  /** Makes sure a row is in the page, scrolling to it when it is far away. */
+  function bringRow(r) {
+    if (!V || rowEl(r) || V.hr(r)) return;
+    const y = Math.max(0, (rowYs()[posOf(r)] + 29) * zoom - gridWrap.clientHeight / 2);
+    const fresh = fillView(y); gridWrap.scrollTop = lastY = y;
+    paintRows(fresh); measureRows(fresh, y);
   }
   function paintCell(td, r, c) {
     const cl = S.cells[key(r, c)];
@@ -454,20 +552,31 @@ export async function mount(container, ctx, opts) {
     if (cl?.l) td.classList.add('link');
   }
   // Excel-style overflow: long left-aligned text spills into empty cells on its right
-  function overflowText() {
-    const cols = Math.max(S.cols, MIN_COLS);
-    for (const td of table.querySelectorAll('td')) {
-      if (!td.textContent || td.classList.contains('hx')) continue;
-      const r = +td.dataset.r, c = +td.dataset.c, cl = S.cells[key(r, c)], st = cl?.s || {};
+  let pen = null, penFont = ''; const penBase = {};
+  /** Width of a cell's text without asking the page, which would lay the whole grid out again while it scrolls. */
+  function textWidth(text, st, weight) {
+    if (!pen) { pen = document.createElement('canvas').getContext('2d'); const cs = getComputedStyle(table); penBase.ff = cs.fontFamily; penBase.fs = parseFloat(cs.fontSize); }
+    const f = `${st.i ? 'italic ' : ''}${weight || 400} ${st.fs ? st.fs * 1.2 : penBase.fs}px ${st.ff ? `'${st.ff.replace(/'/g, '')}',sans-serif` : penBase.ff}`;
+    if (f !== penFont) pen.font = penFont = f;
+    return pen.measureText(text).width;
+  }
+  function overflowText(trs) {
+    const cols = Math.max(S.cols, MIN_COLS), long = [];
+    for (const tr of trs) for (const td of tr.cells) {
+      if (td.tagName === 'TH' || !td.textContent || td.classList.contains('hx')) continue;
+      const r = +td.dataset.r, c = +td.dataset.c, st = S.cells[key(r, c)]?.s || {};
       if (td.classList.contains('num') || td.classList.contains('err') || st.wrap || st.rot || (st.al && st.al !== 'left') || mergeAt(r, c) || td.colSpan > 1) continue;
-      if (td.scrollWidth <= td.clientWidth + 1) continue;
-      const need = td.scrollWidth; let w = td.clientWidth; const span = [td];
+      const w = colW(c) - 1, need = textWidth(td.textContent, st, td.style.fontWeight) + 10 + (st.ind || 0) * 12;
+      if (need > w + 1) long.push([td, r, c, need, w]);
+    }
+    for (const [td, r, c, need, own] of long) {
+      let w = own; const span = [td];
       for (let cc = c + 1; cc < cols && w < need; cc++) {
         if (S.hidC[cc]) continue;
         if (display(r, cc).text !== '' || mergeAt(r, cc)) break;
         w += colW(cc); const n = cellEl(r, cc); if (n) span.push(n);
       }
-      if (w <= td.clientWidth) continue;
+      if (w <= own) continue;
       span.slice(0, -1).forEach(n => n.classList.add('ovf-nb')); // hide gridlines inside the overflow, like Excel
       const sp = document.createElement('span'); sp.className = 'ovf'; sp.textContent = td.textContent; sp.style.width = (w - 10) + 'px';
       td.textContent = ''; td.appendChild(sp); td.classList.add('ovf-td');
@@ -480,32 +589,21 @@ export async function mount(container, ctx, opts) {
     resetCalc(); prepCF();
     if (!table) return;
     const g = selRange();
-    table.querySelectorAll('td').forEach(td => {
-      const r = +td.dataset.r, c = +td.dataset.c;
-      paintCell(td, r, c);
-      if (r >= g.r1 && r <= g.r2 && c >= g.c1 && c <= g.c2 && (g.r1 !== g.r2 || g.c1 !== g.c2)) td.classList.add('insel');
-      if (r === cur.r && c === cur.c) td.classList.add('cur');
-    });
-    overflowText();
-    applyFreeze();
+    paintRows([...V.rows.keys()]); measureRows([...V.rows.keys()], gridWrap.scrollTop);
     table.querySelectorAll('th[data-c]').forEach(th => th.classList.toggle('hsel', +th.dataset.c >= g.c1 && +th.dataset.c <= g.c2));
-    table.querySelectorAll('th[data-r]').forEach(th => th.classList.toggle('hsel', +th.dataset.r >= g.r1 && +th.dataset.r <= g.r2));
     updateFx(); updateStatus(); placeSoon();
   }
   function paintSelection() {
     const g = selRange();
     table.querySelectorAll('td.insel,td.cur').forEach(td => td.classList.remove('insel', 'cur'));
-    for (let r = g.r1; r <= g.r2; r++) for (let c = g.c1; c <= g.c2; c++) {
-      const td = cellEl(r, c); if (!td) continue;
-      if (g.r1 !== g.r2 || g.c1 !== g.c2) td.classList.add('insel');
-    }
+    if (g.r1 !== g.r2 || g.c1 !== g.c2) for (const [r, tr] of V.rows) if (r >= g.r1 && r <= g.r2) for (let c = g.c1; c <= g.c2; c++) tr.cells[c + 1]?.classList.add('insel');
     cellEl(cur.r, cur.c)?.classList.add('cur');
     placeSoon();
     table.querySelectorAll('th[data-c]').forEach(th => th.classList.toggle('hsel', +th.dataset.c >= g.c1 && +th.dataset.c <= g.c2));
     table.querySelectorAll('th[data-r]').forEach(th => th.classList.toggle('hsel', +th.dataset.r >= g.r1 && +th.dataset.r <= g.r2));
     updateFx(); updateStatus();
   }
-  const cellEl = (r, c) => table.rows[r + 1]?.cells[c + 1];
+  const cellEl = (r, c) => rowEl(r)?.cells[c + 1];
   const visEl = (r, c) => { const m = mergeAt(r, c); return m ? cellEl(m.r1, m.c1) : cellEl(r, c); };
   function updateFx() {
     const g = selRange();
@@ -527,7 +625,7 @@ export async function mount(container, ctx, opts) {
       statusBar.querySelector('.cnt').textContent = `Count: ${cnt}`;
     } else { const nt = S.cells[key(cur.r, cur.c)]?.n; statusBar.querySelector('.agg').textContent = rangeMode ? 'Range select: tap the end cell' : nt ? '📝 ' + nt.replace(/\s+/g, ' ').slice(0, 80) : ''; statusBar.querySelector('.cnt').textContent = S.name; }
   }
-  function applyZoom() { if (table) table.style.zoom = zoom; placeSoon(); }
+  function applyZoom() { if (table) { table.style.zoom = zoom; scrollView(); } placeSoon(); }
 
   function renderTabs() {
     tabsBar.innerHTML = '';
@@ -563,7 +661,7 @@ export async function mount(container, ctx, opts) {
     if (c >= S.cols - 1) { commitEdit(); S.cols = c + 5; renderAll(); }
     if (!extend) { const m = mergeAt(r, c); if (m) { r = m.r1; c = m.c1; } }
     cur = { r, c }; if (!extend) { anchor = { r, c }; selKind = 'cells'; fillMode = false; }
-    paintSelection();
+    bringRow(r); paintSelection();
     const td = cellEl(r, c); if (td) scrollIntoView(td);
   }
   function scrollIntoView(td) {
@@ -584,7 +682,7 @@ export async function mount(container, ctx, opts) {
   function startEdit(r, c, initial) {
     if (S.protect) { toast('Sheet is protected — unprotect it in the Review tab'); return; }
     commitEdit(); showBar = false; fillMode = false;
-    const td = cellEl(r, c); if (!td) return;
+    bringRow(r); const td = cellEl(r, c); if (!td) return;
     const rc = td.getBoundingClientRect(), wr = gridWrap.getBoundingClientRect();
     const inp = h(`<input class="cell-input" enterkeyhint="next" autocomplete="off" autocapitalize="sentences" spellcheck="false">`);
     inp.style.left = (rc.left - wr.left + gridWrap.scrollLeft) / 1 + 'px';
@@ -704,10 +802,12 @@ export async function mount(container, ctx, opts) {
   gridWrap.addEventListener('dblclick', (e) => { const td = e.target.closest('td'); if (td) startEdit(+td.dataset.r, +td.dataset.c); });
   gridWrap.addEventListener('contextmenu', (e) => { const td = e.target.closest('td'); if (!td) return; e.preventDefault(); if (touchUI) return; cellMenu(); });
   gridWrap.addEventListener('scroll', () => {
-    placeSoon();
+    // read first, change afterwards: the other way round the grid is laid out twice per frame
+    const { scrollTop, clientHeight, scrollHeight, scrollLeft, clientWidth, scrollWidth } = gridWrap;
+    scrollView(); placeSoon();
     if (editing) return;
-    if (gridWrap.scrollTop + gridWrap.clientHeight > gridWrap.scrollHeight - 200 && S.rows < 20000) { const st = gridWrap.scrollTop; S.rows += 100; renderAll(); gridWrap.scrollTop = st; }
-    else if (gridWrap.scrollLeft + gridWrap.clientWidth > gridWrap.scrollWidth - 100 && S.cols < 200) { const sl = gridWrap.scrollLeft, st = gridWrap.scrollTop; S.cols += 10; renderAll(); gridWrap.scrollLeft = sl; gridWrap.scrollTop = st; }
+    if (scrollTop + clientHeight > scrollHeight - 200 && S.rows < 20000) { const st = gridWrap.scrollTop; S.rows += 100; renderAll(); gridWrap.scrollTop = st; }
+    else if (scrollLeft + clientWidth > scrollWidth - 100 && S.cols < 200) { const sl = gridWrap.scrollLeft, st = gridWrap.scrollTop; S.cols += 10; renderAll(); gridWrap.scrollLeft = sl; gridWrap.scrollTop = st; }
   }, { passive: true });
 
 
@@ -1070,7 +1170,11 @@ export async function mount(container, ctx, opts) {
   var placeRaf; // var: placeSoon may run before this block (hoisted)
   function placeSoon() { cancelAnimationFrame(placeRaf); placeRaf = requestAnimationFrame(placeSel); }
   function rectOf(g) {
-    const a = visEl(g.r1, g.c1), b = visEl(g.r2, g.c2); if (!a || !b) return null;
+    // a corner in a row that is not in the page: the nearest row that is (it lies outside the view anyway)
+    let p = posOf(g.r1), q = posOf(g.r2 + 1) - 1;
+    if (p >= V.head) p = Math.max(p, V.a); if (q >= V.head) q = Math.min(q, V.b - 1); if (q >= V.head && q < V.a) q = V.head - 1;
+    if (p > q) return null;
+    const a = visEl(V.list[p], g.c1), b = visEl(V.list[q], g.c2); if (!a || !b) return null;
     const box = gridBox.getBoundingClientRect(), ra = a.getBoundingClientRect(), rb = b.getBoundingClientRect();
     return { x1: ra.left - box.left, y1: ra.top - box.top, x2: rb.right - box.left, y2: rb.bottom - box.top };
   }
@@ -1100,7 +1204,7 @@ export async function mount(container, ctx, opts) {
     show(grip, gripOn);
     if (gripOn) {
       const box = gridBox.getBoundingClientRect(), g = selRange();
-      const th = selKind === 'cols' ? table.rows[0].cells[g.c2 + 1] : table.rows[g.r2 + 1]?.cells[0];
+      const th = selKind === 'cols' ? table.rows[0].cells[g.c2 + 1] : rowEl(g.r2)?.cells[0];
       const tr = th?.getBoundingClientRect();
       if (!tr || !tr.width) show(grip, false);
       else { grip.className = 'rs-grip ' + selKind; grip.style.left = (selKind === 'cols' ? tr.right : tr.left + tr.width / 2) - box.left + 'px'; grip.style.top = (selKind === 'cols' ? tr.top + tr.height / 2 : tr.bottom) - box.top + 'px'; }
@@ -1113,7 +1217,7 @@ export async function mount(container, ctx, opts) {
     if (by + bh > v.y2 - 4) by = Math.max(v.y1 + 4, Math.min(q.y1, v.y2) - bh - 12, v.y1 + 4);
     bar.style.left = Math.max(4, Math.min(W - bw - 4, (q.x1 + q.x2) / 2 - bw / 2)) + 'px'; bar.style.top = by + 'px';
   }
-  new ResizeObserver(placeSoon).observe(gridWrap);
+  new ResizeObserver(() => { scrollView(); placeSoon(); }).observe(gridWrap);
   const boxRO = new ResizeObserver(placeSoon); boxRO.observe(gridBox);
 
   // Which cell is under a screen point (clamped into the cell area, below the sticky headers)
@@ -1232,7 +1336,7 @@ export async function mount(container, ctx, opts) {
     for (const [i, s0] of rs.list) {
       const v = Math.round(Math.max(rs.axis === 'c' ? 20 : 12, Math.min(rs.axis === 'c' ? 800 : 400, s0 + d)));
       if (rs.axis === 'c') { S.colW[i] = v; const ce = table.querySelector(`col[data-c="${i}"]`); if (ce) ce.style.width = v + 'px'; }
-      else { S.rowH[i] = v; const tr = table.rows[i + 1]; if (tr) tr.style.height = v + 'px'; }
+      else { S.rowH[i] = v; const tr = rowEl(i); if (tr) tr.style.height = v + 'px'; }
     }
     if (rs.axis === 'c') { let tw = 45; table.querySelectorAll('col[data-c]').forEach(ce => { tw += parseFloat(ce.style.width); }); table.style.width = tw + 'px'; }
     placeSel();
@@ -2190,15 +2294,15 @@ export async function mount(container, ctx, opts) {
     renderAll(); changed();
   }
   // Sticky rows/columns for freeze panes of any size (true = 1 for older files).
-  function applyFreeze() {
+  function applyFreeze(trs) {
     const fr = S.freezeR === true ? 1 : +S.freezeR || 0, fc = S.freezeC === true ? 1 : +S.freezeC || 0;
     table.classList.remove('freeze', 'freezec');
     if (!fr && !fc) return;
     let top = 29; const tops = []; for (let r = 0; r < fr; r++) { tops.push(top); if (!S.hidR[r] && !filtered.has(r)) top += S.rowH[r] || 28; }
     let left = 45; const lefts = {}; for (let c = 0; c < fc; c++) { lefts[c] = left; if (!S.hidC[c]) left += colW(c); }
-    for (let r = 0; r < fr; r++) { const tr = table.rows[r + 1]; if (!tr) continue; for (const td of tr.cells) { td.style.position = 'sticky'; td.style.top = tops[r] + 'px'; td.style.zIndex = td.tagName === 'TH' ? 4 : 2; if (r === fr - 1) td.style.boxShadow = '0 2px 0 var(--border)'; } }
-    if (fc) for (const tr of table.rows) {
-      const r = tr.rowIndex - 1; if (r < 0) continue;
+    for (let r = 0; r < fr; r++) { const tr = rowEl(r); if (!tr || !trs.includes(tr)) continue; for (const td of tr.cells) { td.style.position = 'sticky'; td.style.top = tops[r] + 'px'; td.style.zIndex = td.tagName === 'TH' ? 4 : 2; if (r === fr - 1) td.style.boxShadow = '0 2px 0 var(--border)'; } }
+    if (fc) for (const tr of trs) {
+      const r = +tr.cells[0].dataset.r;
       for (let c = 0; c < fc; c++) { const td = tr.cells[c + 1]; if (!td || td.dataset.c != c) continue; td.style.position = 'sticky'; td.style.left = lefts[c] + 'px'; td.style.zIndex = r < fr ? 4 : 2; if (r < fr) td.style.top = tops[r] + 'px'; if (c === fc - 1) td.style.boxShadow = (r === fr - 1 ? '0 2px 0 var(--border),' : '') + '2px 0 0 var(--border)'; }
     }
     for (let c = 0; c < fc; c++) { const th = table.rows[0]?.querySelector(`th[data-c="${c}"]`); if (th) { th.style.left = lefts[c] + 'px'; th.style.zIndex = 5; th.style.position = 'sticky'; } }
