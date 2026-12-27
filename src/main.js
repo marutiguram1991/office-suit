@@ -105,7 +105,7 @@ export async function openEditor(kind, opts = {}) {
   Lock.setPrivateEditing(!!opts.private);
   const name = opts.name || (opts.file ? opts.file.name : `${KIND_NAME[kind]} ${new Date().toLocaleDateString([], { day: 'numeric', month: 'short' })}`);
   const under = document.querySelector('#app > .screen:not(.screen-ghost)');
-  if (under) state.back = { view: state.tab + '|' + (state.cloud || ''), top: under.scrollTop };
+  if (under) state.back = { view: state.tab + '|' + (state.cloud || ''), top: under.scrollTop, rows: +under.querySelector('#files')?.dataset.rows || 0 };
   app.innerHTML = '';
   const container = h('<div class="editor enter"></div>');
   app.appendChild(container); setTimeout(() => container.classList.remove('enter'), 600);
@@ -159,8 +159,8 @@ async function closeEditor() {
   state.editor = null;
   // The card shrinks onto the list as it was left: same scroll position, nothing else flying in.
   const back = state.back; state.back = null;
-  if (back?.view === state.tab + '|' + (state.cloud || '')) { lastView = back.view; lastHomeTab = state.homeTab; }
-  renderShell();
+  if (back?.view === state.tab + '|' + (state.cloud || '')) { lastView = back.view; lastHomeTab = state.homeTab; wantRows = back.rows; }
+  renderShell(); wantRows = 0;
   if (back && lastView === back.view) document.querySelector('#app > .screen:not(.screen-ghost)')?.scrollTo({ top: back.top, behavior: 'instant' });
   if (state.edInfo) { morphClose(state.edInfo.kind, state.edInfo.ctx.id); state.edInfo = null; }
   setTimeout(() => offerReadyUpdate().catch(() => {}), 900);
@@ -276,6 +276,15 @@ function niStep(now) {
 }
 function niKick() { if (!NI.raf) { NI.last = 0; NI.raf = requestAnimationFrame(niStep); } }
 function niTo(c) { NI.tL = NI.tR = c; niKick(); }
+/** A long list on its way out keeps only the rows that can be seen: the rest would slow the change down. */
+function lighten(sc) {
+  const el = sc.querySelector('#files'); if (!el || el.children.length < 40) return;
+  const box = sc.getBoundingClientRect(), kids = [...el.children], at = kids.map(k => k.getBoundingClientRect().top), pad = parseFloat(getComputedStyle(el).paddingTop) || 0;
+  const a = Math.max(0, at.findIndex(y => y > box.top - 160)), b = at.findIndex(y => y > box.bottom + 160);
+  el._grow?.disconnect(); const gone = at[a] - at[0], height = el.offsetHeight;
+  kids.forEach((k, i) => { if (i < a || (b > 0 && i > b)) k.remove(); });
+  el.style.boxSizing = 'border-box'; el.style.height = height + 'px'; el.style.paddingTop = pad + gone + 'px';
+}
 function goTab(t) {
   if (state.tab === t && !state.cloud) return;
   state.tab = t; state.cloud = null; haptic(6);
@@ -286,7 +295,7 @@ function goTab(t) {
     const sc = document.querySelector('#app > .screen');
     if (sc) {
       const T = NAV.map(x => x[0]), dir = Math.sign(T.indexOf(t) - T.indexOf(lastView.split('|')[0])) || 1;
-      const top = sc.scrollTop; sc.classList.remove('enter', 'swiping', 'swipe-back'); sc.classList.add('screen-ghost'); sc.style.setProperty('--gd', dir); sc.scrollTop = top;
+      const top = sc.scrollTop; lighten(sc); sc.classList.remove('enter', 'swiping', 'swipe-back'); sc.classList.add('screen-ghost'); sc.style.setProperty('--gd', dir); sc.scrollTop = top;
       setTimeout(() => sc.remove(), 340);
     }
     requestAnimationFrame(renderShell); return;
@@ -606,6 +615,26 @@ function dayGroup(t) {
   return days <= 0 ? 'Today' : days === 1 ? 'Yesterday' : days < 7 ? 'This week' : days < 31 ? 'This month' : 'Earlier';
 }
 
+/** Fills a list a screenful at a time: a phone with 1,000 documents opens as fast as one with ten. */
+let wantRows = 0; // rows to draw at once after coming back from a file, so the list can return to its place
+function growList(el, items, make) {
+  const FIRST = 14, STEP = 30, more = document.createElement('div'); more.className = 'list-more';
+  let n = 0;
+  const add = (count) => {
+    const f = document.createDocumentFragment();
+    for (const end = Math.min(items.length, n + count); n < end; n++) f.append(...make(items[n]));
+    more.remove(); el.append(f); el.dataset.rows = n; if (n < items.length) el.append(more);
+  };
+  el._grow?.disconnect(); add(Math.max(FIRST, wantRows)); wantRows = 0;
+  if (n >= items.length) return;
+  const io = el._grow = new IntersectionObserver((es) => {
+    if (!es.some(e => e.isIntersecting)) return;
+    if (!el.isConnected) return io.disconnect();
+    add(STEP); io.unobserve(more); if (n < items.length) io.observe(more); // looks again: the new rows may still end near the screen
+  }, { root: el.closest('.screen'), rootMargin: '1400px 0px' });
+  setTimeout(() => el._grow === io && io.observe(more), 420); // not while the screen is still moving in
+}
+
 function renderFileList(el, starredOnly = false) {
   if (!el) return;
   let list = listRecent();
@@ -624,8 +653,9 @@ function renderFileList(el, starredOnly = false) {
   }
   el.innerHTML = '';
   let lastGroup = null;
-  list.forEach(f => {
-    if (state.sort === 'recent') { const g = dayGroup(f.updated || f.opened); if (g !== lastGroup) { el.appendChild(h(`<div class="group-h">${g}</div>`)); lastGroup = g; } }
+  growList(el, list, f => {
+    const out = [];
+    if (state.sort === 'recent') { const g = dayGroup(f.updated || f.opened); if (g !== lastGroup) { out.push(h(`<div class="group-h">${g}</div>`)); lastGroup = g; } }
     const chk = state.selectMode && state.selected.has(f.id);
     const row = h(`<div class="file-row ${chk ? 'bulk-row-on' : ''}" data-id="${esc(f.id)}">${state.selectMode ? `<span class="bulk-chk ${chk ? 'on' : ''}">${chk ? icon('check', 'sm') : ''}</span>` : ''}${ficon(f.kind)}<div class="meta"><div class="name">${esc(f.name)}</div>
       <div class="sub">${fmtDate(f.updated || f.opened)} · ${fmtSize(f.size)}</div></div>
@@ -645,7 +675,7 @@ function renderFileList(el, starredOnly = false) {
       b.classList.toggle('starred', f.starred); starPop(b, f.starred);
       if (!f.starred && (starredOnly || state.filter === 'star')) { await rowOut(row); if (row.isConnected) renderFileList(el, starredOnly); }
     });
-    el.appendChild(row);
+    out.push(row); return out;
   });
 }
 
@@ -657,7 +687,6 @@ function phoneSub() {
   if (sup === 'old-apk') return 'Needs the new app version';
   return c.granted ? `${c.files.length} documents · updates automatically` : 'Tap to show all documents on your phone';
 }
-let phoneShown = 300;
 function renderPhoneList(el) {
   if (!el) return;
   const sup = Phone.support(), c = Phone.cached();
@@ -685,12 +714,13 @@ function renderPhoneList(el) {
   else if (state.sort === 'size') list = [...list].sort((a, b) => (b.size || 0) - (a.size || 0));
   el.innerHTML = '';
   const head = h(`<div class="group-h" style="display:flex;align-items:center;gap:8px"><span style="flex:1">${list.length} documents on this phone</span><button class="icon-btn" id="pRescan" title="Refresh">${icon('refresh-cw', 'sm')}</button></div>`);
-  head.querySelector('#pRescan').onclick = async (e) => { e.currentTarget.classList.add('spin'); await Phone.refresh(true); toast('Phone files updated'); };
+  head.querySelector('#pRescan').onclick = async (e) => { const b = e.currentTarget; b.classList.add('spin'); await Phone.refresh(true); b.classList.remove('spin'); toast('Phone files updated'); };
   el.appendChild(head);
   if (!list.length) { el.appendChild(h(`<div class="empty"><div class="empty-art">${scene(state.query ? 'search' : 'files')}</div><b>${state.query ? 'No matching files' : 'No documents found'}</b></div>`)); return; }
   let lastGroup = null;
-  list.slice(0, phoneShown).forEach(f => {
-    if (state.sort === 'recent') { const g = dayGroup(f.mtime); if (g !== lastGroup) { el.appendChild(h(`<div class="group-h">${g}</div>`)); lastGroup = g; } }
+  growList(el, list, f => {
+    const out = [];
+    if (state.sort === 'recent') { const g = dayGroup(f.mtime); if (g !== lastGroup) { out.push(h(`<div class="group-h">${g}</div>`)); lastGroup = g; } }
     const row = h(`<div class="file-row" data-id="${esc(f.id)}">${ficon(f.kind)}<div class="meta"><div class="name">${esc(f.name)}</div>
       <div class="sub">${esc(Phone.folderLabel(f.folder))} · ${fmtDate(f.mtime)} · ${fmtSize(f.size)}</div></div>
       <button class="icon-btn more">${icon('ellipsis-vertical', 'sm')}</button></div>`);
@@ -701,9 +731,8 @@ function renderPhoneList(el) {
       else if (r === 'share') { try { const file = await Phone.readDeviceFile(f); await shareFile(file, f.name); } catch (e) { toast('Failed: ' + e.message); } }
       else if (r === 'info') toast(f.path);
     };
-    el.appendChild(row);
+    out.push(row); return out;
   });
-  if (list.length > phoneShown) { const more = h(`<button class="btn" style="margin:12px auto;display:block">Show more (${list.length - phoneShown})</button>`); more.onclick = () => { phoneShown += 300; renderPhoneList(el); }; el.appendChild(more); }
 }
 async function openPhoneFile(f) {
   try { const file = await withLoading('Opening…', () => Phone.readDeviceFile(f)); openFile(file); }
@@ -712,7 +741,7 @@ async function openPhoneFile(f) {
 Phone.onChange(() => {
   if (state.editor) return;
   const el = document.querySelector('#files');
-  if (state.tab === 'home' && state.homeTab === 'phone' && el) renderPhoneList(el);
+  if (state.tab === 'home' && state.homeTab === 'phone' && el) { wantRows = +el.dataset.rows || 0; renderPhoneList(el); wantRows = 0; }
   else if (state.tab === 'files') { const sub = document.querySelector('#phoneDocs .sub'); if (sub) sub.innerHTML = phoneSub(); }
 });
 

@@ -37,4 +37,19 @@ test('a 30 page PDF: far pages are let go, come back, and zoom keeps the place',
   await p.page.click('[data-z=fit]'); await p.wait(600); await scrollTo(p, '.pdf-scroll', 0); await settle(0);
   assert.deepEqual(p.errors, []); await p.close();
 });
+
+test('a phone with 900 documents: the list opens at once, grows on scrolling and keeps its place', async () => {
+  const disk = {}; for (let i = 0; i < 900; i++) disk[`${DIR}Report ${String(i).padStart(3, '0')}.csv`] = Buffer.from(`a,${i}`);
+  const p = await phone(disk), rows = () => p.page.locator('.file-row').count(), SCREEN = '#app > .screen:not(.screen-ghost)';
+  await p.page.getByText('On phone', { exact: true }).first().click(); await p.wait(150);
+  assert.ok(await rows() < 60, 'a first screenful'); await p.wait(700);
+  const n0 = await rows(); assert.ok(n0 > 14, 'more rows follow');
+  await scrollTo(p, SCREEN, 1e6); await p.wait(500); assert.ok(await rows() > n0, 'and more on scrolling');
+  const top = await p.page.evaluate(s => document.querySelector(s).scrollTop, SCREEN);
+  await p.page.evaluate(() => [...document.querySelectorAll('.file-row')].find(r => { const b = r.getBoundingClientRect(); return b.top > 200 && b.top < 500; }).click());
+  await p.page.waitForSelector('.editor .grid-wrap'); await p.wait(1000); await p.back();
+  assert.ok(Math.abs(await p.page.evaluate(s => document.querySelector(s).scrollTop, SCREEN) - top) < 5, 'back where it was');
+  await p.page.locator('#q').fill('Report 777'); await p.wait(300); assert.equal(await rows(), 1);
+  assert.deepEqual(p.errors, []); await p.close();
+});
 });

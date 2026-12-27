@@ -114,3 +114,4 @@ html .screen.enter .rv:not(.rv-in) { animation: none !important; }
   .art *, .art-fan *, .screen.enter.push { animation: none !important; }
   .dock .ribbon-tabs button[data-t]::before { transition: none; }
 }
+.list-more { height: 1px; }

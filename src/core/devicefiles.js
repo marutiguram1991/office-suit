@@ -16,8 +16,16 @@ export function support() {
   return Capacitor.isPluginAvailable('DeviceFiles') ? 'ready' : 'old-apk';
 }
 
+let mem = null; // read from storage once: every screen asks for this list
 export function cached() {
-  try { return JSON.parse(localStorage.getItem(CACHE) || 'null') || { files: [], t: 0, granted: false }; } catch { return { files: [], t: 0, granted: false }; }
+  if (!mem) { try { mem = JSON.parse(localStorage.getItem(CACHE) || 'null'); } catch { /* unreadable: start empty */ } mem ||= { files: [], t: 0, granted: false }; }
+  return mem;
+}
+/** Keep a new list; tells the screens only when something is different. */
+function keep(c) {
+  const same = mem && c.granted === mem.granted && JSON.stringify(c.files) === JSON.stringify(mem.files);
+  mem = c; try { localStorage.setItem(CACHE, JSON.stringify(c)); } catch { /* storage full: keep in memory */ }
+  if (!same) emit(); return c;
 }
 export const onChange = (fn) => { listeners.add(fn); return () => listeners.delete(fn); };
 const emit = () => listeners.forEach(fn => { try { fn(cached()); } catch { /* ignore */ } });
@@ -48,12 +56,10 @@ export function refresh(force = false) {
   scanning = (async () => {
     try {
       const s = await status();
-      if (!s.granted) { const c = { ...cached(), granted: false }; localStorage.setItem(CACHE, JSON.stringify(c)); emit(); return c; }
+      if (!s.granted) return keep({ ...cached(), granted: false });
       const r = await DeviceFiles.scan();
       const files = (r.files || []).map(f => ({ ...f, kind: kindOf(f.name) })).filter(f => f.kind !== 'unknown').sort((a, b) => b.mtime - a.mtime);
-      const c = { files, t: Date.now(), granted: true };
-      try { localStorage.setItem(CACHE, JSON.stringify(c)); } catch { /* storage full: keep in memory */ }
-      lastScan = Date.now(); emit(); return c;
+      lastScan = Date.now(); return keep({ files, t: Date.now(), granted: true });
     } catch (e) { console.warn('device scan', e); return cached(); } finally { scanning = null; }
   })();
   return scanning;
