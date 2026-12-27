@@ -2,7 +2,8 @@
 import XLSX from 'xlsx-js-style';
 import { readXlsx } from './xlsx-read.js';
 import { shiftLines, renameSheet } from './xlsx-shift.js';
-import { cssVal, guardedParse } from '../core/safe.js';
+import { cssVal } from '../core/safe.js';
+import { readBook } from '../core/sheet-read.js';
 import { createShell, tb, sep, sel } from './shell.js';
 import { icon, h, esc, toast, pickColor, prompt, form, sheet as actionSheet, confirm, dialog, withLoading, isComposing, inTextField, onEnter } from '../core/ui.js';
 import { extOf, baseName } from '../core/io.js';
@@ -54,11 +55,11 @@ async function loadWorkbook(file, opts) {
   if (!file) return { sheets: [newSheet('Sheet1')], active: 0 };
   const ext = extOf(file.name);
   let wb;
-  if (ext === 'csv' || ext === 'tsv') wb = XLSX.read(await file.text(), { type: 'string', raw: false, FS: ext === 'tsv' ? '\t' : undefined });
+  if (ext === 'csv' || ext === 'tsv') wb = await readBook(await file.text(), { type: 'string', raw: false, FS: ext === 'tsv' ? '\t' : undefined });
   let xs = { styles: {}, xf: {}, extra: null, names: {} }, buf = null;
   if (ext === 'csv' || ext === 'tsv') { /* plain text */ } else {
     buf = await file.arrayBuffer();
-    wb = guardedParse(() => XLSX.read(buf, { type: 'array', cellFormula: true, cellStyles: true, cellNF: true, xlfn: true }));
+    wb = await readBook(buf, { type: 'array', cellFormula: true, cellStyles: true, cellNF: true, xlfn: true });
     try { xs = await readXlsx(buf); } catch (e) { console.warn('xlsx styles', e); } // fonts / borders / alignment, which SheetJS does not read
   }
   let meta = {};

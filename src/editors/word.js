@@ -1,6 +1,7 @@
 // Word processor: open .docx/.txt/.html/.md, rich editing, save .docx, export PDF/TXT/HTML.
 import mammoth from 'mammoth';
-import { cleanHtml as safeHtml, guardedParse } from '../core/safe.js';
+import { cleanHtml as safeHtml } from '../core/safe.js';
+import { readBook } from '../core/sheet-read.js';
 import { createShell, tb, sep, sel } from './shell.js';
 import { icon, h, esc, toast, pickColor, prompt, form, sheet, withLoading, dialog, isComposing } from '../core/ui.js';
 import { pickFiles, ACCEPT, extOf, baseName, blobToDataURL } from '../core/io.js';
@@ -900,7 +901,7 @@ export async function mount(container, ctx, opts) {
   async function mmLoad() {
     const [f] = await pickFiles('.xlsx,.xls,.csv,.ods,text/csv,application/vnd.openxmlformats-officedocument.spreadsheetml.sheet'); if (!f) return;
     const XLSX = (await import('xlsx-js-style')).default;
-    const wbk = extOf(f.name) === 'csv' ? XLSX.read(await f.text(), { type: 'string' }) : await f.arrayBuffer().then(b => guardedParse(() => XLSX.read(b, { type: 'array', cellDates: true })));
+    const wbk = extOf(f.name) === 'csv' ? await readBook(await f.text(), { type: 'string' }) : await readBook(await f.arrayBuffer(), { type: 'array', cellDates: true });
     const rows = XLSX.utils.sheet_to_json(wbk.Sheets[wbk.SheetNames[0]], { header: 1, raw: false, defval: '' }).filter(r => r.some(v => String(v).trim()));
     if (rows.length < 2) return toast('The sheet needs a header row and at least one data row');
     mm = { name: f.name, fields: rows[0].map((v, i) => String(v).trim() || `Column ${i + 1}`), rows: rows.slice(1).map(r => r.map(v => String(v))) };

@@ -295,8 +295,8 @@ export async function runTool(id, opts = {}) {
         }
         if (k === 'excel') {
           const XLSX = (await import('xlsx-js-style')).default;
-          const { guardedParse } = await import('../core/safe.js');
-          const buf = await f.arrayBuffer(), wb = guardedParse(() => XLSX.read(buf, { type: 'array' }));
+          const { readBook } = await import('../core/sheet-read.js');
+          const wb = await readBook(await f.arrayBuffer(), { type: 'array' });
           const html = wb.SheetNames.map((n, i) => `<h3 style="font-family:Arial">${esc(n)}</h3>` + XLSX.utils.sheet_to_html(wb.Sheets[n], { header: '', footer: '' }).replace('<table', '<table border="1" style="border-collapse:collapse;font-size:9pt;font-family:Arial" cellpadding="3"') + (i < wb.SheetNames.length - 1 ? '<hr class="pagebreak">' : '')).join('');
           return elementToPdf(html, { width: 1123, height: 794, margin: 48 });
         }

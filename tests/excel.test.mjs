@@ -72,4 +72,14 @@ test('table headers stay in step with the cells', async () => {
   assert.equal(await f.value('C1', T), 'Column1'); assert.equal(await f.formula('F2', T), 'SUM(Tab1[Amount])');
   assert.equal(await f.value('D2'), '40', 'results on the other sheet are right');
 });
+test('a crafted file cannot freeze the app (CVE-2024-22363)', async () => {
+  const z = await JSZip.loadAsync(fixture('rich.xlsx')); z.file('xl/styles.xml', '<!--'.repeat(400000));
+  const p = await phone({ [FILE]: await z.generateAsync({ type: 'nodebuffer', compression: 'DEFLATE' }) });
+  await p.page.evaluate(() => { window.__om.renderShell(); window.beats = 0; setInterval(() => window.beats++, 100); });
+  await p.page.getByText('On phone', { exact: true }).first().click(); await p.wait(500);
+  await p.page.locator('.file-row', { hasText: 'rich' }).first().click(); await p.wait(1500);
+  const a = await p.page.evaluate(() => window.beats); await p.wait(3000);
+  assert.ok(await p.page.evaluate(() => window.beats) - a > 15, 'the screen stays alive'); assert.equal(await p.page.locator('.fx-bar').count(), 0, 'still reading');
+  await p.close();
+});
 });
