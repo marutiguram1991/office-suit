@@ -40,9 +40,10 @@ const SCENES = {
   phone: `<rect class="art-body" x="66" y="12" width="68" height="118" rx="15"/><rect class="art-screen" x="72" y="19" width="56" height="104" rx="9"/><path class="art-line" d="M92 26h16"/>
     ${page('word', 79, 40, 0, .5, 'art-f1')}${page('excel', 79, 68, 0, .5, 'art-f2')}${page('pdf', 79, 96, 0, .5, 'art-f3')}<path class="art-line" d="M106 48h15M106 56h9M106 76h15M106 84h9M106 104h15M106 112h9"/>${spark(48, 44)}${spark(156, 74, 1.1)}`,
   cloud: `<g class="art-f2"><path class="art-front" d="M62 98a24 24 0 0 1-2-48 36 36 0 0 1 69-9 29 29 0 0 1 9 57z"/><path class="art-shine" d="M66 47a30 30 0 0 1 25-19"/></g>${page('excel', 78, 66, 0, 1.15, 'art-f1')}${spark(34, 34)}${spark(172, 40, .9)}`,
+  lock: `${page('word', 44, 28, -12, 1.2, 'art-f1')}${page('pdf', 110, 20, 12, 1.2, 'art-f3')}<g class="art-f2"><path class="art-line" d="M82 72V56a18 18 0 0 1 36 0v16"/><rect class="art-front" x="64" y="70" width="72" height="54" rx="14"/><path class="art-shine" d="M74 80h34"/><path d="M100 92v12" stroke="#fff" stroke-width="7" stroke-linecap="round"/></g>${spark(34, 40)}${spark(168, 52, 1.1)}`,
   trash: `<g class="art-f2"><path class="art-line" d="M84 34v-6a6 6 0 0 1 6-6h20a6 6 0 0 1 6 6v6"/><rect class="art-front" x="58" y="34" width="84" height="13" rx="6.5"/></g><path class="art-front" d="M66 54h68l-6 66a10 10 0 0 1-10 9H82a10 10 0 0 1-10-9z"/><path class="art-shine" d="M88 68l2 46M112 68l-2 46"/>${spark(42, 52)}${spark(160, 66, 1.1)}`,
 };
-/** Picture for an empty screen: files | star | search | phone | cloud | trash */
+/** Picture for an empty screen: files | star | search | phone | cloud | lock | trash */
 export const scene = (name) => `<svg class="art" viewBox="0 0 200 140" aria-hidden="true"><ellipse class="art-ground" cx="100" cy="130" rx="66" ry="7"/><circle class="art-halo" cx="100" cy="68" r="62"/>${SCENES[name] || SCENES.files}</svg>`;
 /** Fanned pages for the Create banner on the Apps tab */
 export const fan = () => `<svg class="art-fan" viewBox="0 0 96 64" aria-hidden="true">${page('word', 6, 18, -14, .82, 'art-f1')}${page('ppt', 56, 8, 14, .82, 'art-f3')}${page('excel', 29, 6, 0, .98, 'art-f2')}</svg>`;

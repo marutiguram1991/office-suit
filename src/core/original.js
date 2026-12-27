@@ -7,6 +7,7 @@ import { putBlob, getBlob, getSettings, getMeta, upsertRecent, backupId } from '
 import * as Cloud from './cloud.js';
 import * as Phone from './devicefiles.js';
 import { lostParts } from './fidelity.js';
+import { savePrivate } from './lock.js';
 
 const hash = async (blob) => [...new Uint8Array(await crypto.subtle.digest('SHA-256', await blob.arrayBuffer()))].map(b => b.toString(16).padStart(2, '0')).join('');
 
@@ -103,6 +104,7 @@ export function originalGuard(get, opts) {
   async function write(c, blob, ext) {
     await checked;
     if (extOf(c.name) !== ext) c.name = baseName(c.name) + '.' + ext;
+    if (c.private) { await savePrivate(c.id, c.name, c.kind, blob); return 'private'; } // encrypted: never in Recents, never on the phone
     await putBlob(c.id, blob); // the canonical copy, shown in Recents
     let where = 'app', lastHash;
     if (c.needsChoice()) { c.pending = c.unsent = true; remember(c, blob.size); return where; }

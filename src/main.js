@@ -13,6 +13,7 @@ import { leave } from './core/leave.js';
 import { listRecent, removeRecent, patchRecent, getBlob, getSettings, setSetting, clearRecent, newId, upsertRecent, putBlob, trashRecent, restoreTrash, purgeTrash, emptyTrash, autoPurgeTrash, listTrash, trashDaysLeft } from './core/store.js';
 import { pickFiles, ACCEPT, kindOf, fmtDate, fmtSize, saveToDevice, shareFile, readUri, extOf, baseName, isNative, FileInfo } from './core/io.js';
 import { TEMPLATES } from './templates.js';
+import * as Lock from './core/lock.js';
 import { initUpdater, checkForUpdate, APP_VERSION, isPlayBuild, offerReadyUpdate } from './core/updater.js';
 let PLAY = false; isPlayBuild().then(v => { PLAY = v; });
 
@@ -100,6 +101,7 @@ export async function openEditor(kind, opts = {}) {
   const morphDone = morphOpen(kind);
   let mod; try { mod = await withLoading('Opening…', () => loadEditor(kind)); } catch (e) { morphDone(); throw e; }
   const id = opts.id || newId();
+  Lock.setPrivateEditing(!!opts.private);
   const name = opts.name || (opts.file ? opts.file.name : `${KIND_NAME[kind]} ${new Date().toLocaleDateString([], { day: 'numeric', month: 'short' })}`);
   const under = document.querySelector('#app > .screen:not(.screen-ghost)');
   if (under) state.back = { view: state.tab + '|' + (state.cloud || ''), top: under.scrollTop };
@@ -111,6 +113,7 @@ export async function openEditor(kind, opts = {}) {
     id, name, kind,
     devicePath: opts.devicePath || opts.file?.devicePath || null, // the original file on the phone, kept in sync
     cloud: opts.cloud || opts.file?.cloud || null, // Google Drive / OneDrive file, kept in sync
+    private: !!opts.private, // file lives in the encrypted Private folder
     setName(n) { ctx.name = n; },
     ...originalGuard(() => ctx, opts),
     async saveToCloud(blob, ext) {
@@ -186,6 +189,7 @@ function renderShell() {
   if (state.tab === 'tools') state.tab = 'apps';
   if (state.tab === 'settings') state.tab = 'me';
   [...app.children].forEach(c => { if (!c.classList.contains('screen-ghost')) c.remove(); });
+  Lock.setPrivateEditing(false);
   const screen = h('<div class="screen"></div>');
   app.appendChild(screen);
   const view = state.tab + '|' + (state.cloud || ''), tabChanged = view.split('|')[0] !== lastView.split('|')[0];
@@ -208,6 +212,7 @@ function renderShell() {
   }, { passive: true });
   if (state.tab === 'home') renderHome(screen);
   else if (state.tab === 'files' && state.cloud === 'trash') renderTrash(screen);
+  else if (state.tab === 'files' && state.cloud === 'private') { if (Lock.isUnlocked()) renderPrivate(screen); else { state.cloud = null; renderFiles(screen); } }
   else if (state.tab === 'files' && state.cloud) renderCloud(screen, state.cloud);
   else if (state.tab === 'files') renderFiles(screen);
   else if (state.tab === 'apps') renderTools(screen);
@@ -234,7 +239,7 @@ function renderShell() {
     segFrom = to;
   }
   if (anim === 'list') { const fl = screen.querySelector('#files'); if (fl) { fl.classList.add('enter-list'); setTimeout(() => fl.classList.remove('enter-list'), 900); } }
-  if (state.tab === 'home' || state.tab === 'files') {
+  if (state.tab === 'home' || (state.tab === 'files' && state.cloud !== 'private')) {
     const fab = h(`<button class="fab" aria-label="Create">${icon('plus')}<span class="fab-l">New</span></button>`);
     fab.onclick = () => (document.documentElement.classList.contains('ui-x') ? fabMenu(fab) : createMenu()); if (anim !== 'enter') fab.style.animation = 'none'; app.appendChild(fab);
   }
@@ -473,6 +478,7 @@ async function runToolById(id) {
   localStorage.setItem('om_recent_tools', JSON.stringify([id, ...recentTools().filter(x => x !== id)].slice(0, 8)));
   if (['invoice', 'invest', 'text'].includes(id)) return (await import('./tools/biz.js')).runBiz(id);
   if (id === 'imgedit') return editPhoto();
+  if (id === 'private') return openPrivateFolder();
   if (['qr', 'qrscan', 'passport', 'collage', 'gst', 'emi', 'imgsize', 'unit', 'age', 'pct', 'signmk'].includes(id)) return (await import('./tools/utils.js')).runUtil(id);
   const mod = await import('./tools/pdftools.js');
   if (id === 'scan') return mod.runTool('img2pdf', { camera: true });
@@ -511,7 +517,7 @@ function renderHome(screen) {
       <span style="flex:1"></span>
       <div class="sort-row">${state.homeTab !== 'phone' ? `<button class="filter-btn ${state.selectMode ? 'on' : ''}" id="selBtn">${icon('check-square', 'sm')}<span>${tr('select')}</span></button>` : ''}<button class="filter-btn" id="sortBtn">${icon('arrow-up-down', 'sm')}<span>${{ recent: 'Recent', name: 'Name', size: 'Size' }[state.sort] || 'Recent'}</span></button><button class="filter-btn" id="filterBtn">${icon('list-filter', 'sm')}<span>${{ all: 'All', word: 'Docs', excel: 'Sheets', ppt: 'Slides', pdf: 'PDFs', image: 'Photos' }[state.filter] || 'All'}</span></button></div>
     </div>
-    ${state.selectMode && state.homeTab !== 'phone' ? `<div class="bulk-bar"><b style="font-size:13px">${state.selected.size} selected</b><span style="flex:1"></span><button class="btn tonal" id="bulkStar" style="padding:6px 10px;font-size:12px">${icon('star', 'sm')} Star</button><button class="btn" id="bulkDel" style="padding:6px 10px;font-size:12px;background:#FEE2E2;color:#B91C1C">${icon('trash-2', 'sm')} Delete</button><button class="icon-btn" id="bulkCancel">${icon('x', 'sm')}</button></div>` : ''}
+    ${state.selectMode && state.homeTab !== 'phone' ? `<div class="bulk-bar"><b style="font-size:13px">${state.selected.size} selected</b><span style="flex:1"></span><button class="btn tonal" id="bulkStar" style="padding:6px 10px;font-size:12px">${icon('star', 'sm')} Star</button><button class="btn tonal" id="bulkPriv" style="padding:6px 10px;font-size:12px">${icon('folder-lock', 'sm')} Private</button><button class="btn" id="bulkDel" style="padding:6px 10px;font-size:12px;background:#FEE2E2;color:#B91C1C">${icon('trash-2', 'sm')} Delete</button><button class="icon-btn" id="bulkCancel">${icon('x', 'sm')}</button></div>` : ''}
     <div class="file-list" id="files"></div>`;
   bindTopBar(screen, () => state.homeTab === 'phone' ? renderPhoneList(screen.querySelector('#files')) : renderFileList(screen.querySelector('#files')));
   screen.querySelectorAll('.q-item').forEach(b => b.onclick = () => {
@@ -522,6 +528,7 @@ function renderHome(screen) {
   screen.querySelectorAll('[data-ht]').forEach(b => b.onclick = () => { state.homeTab = b.dataset.ht; state.selectMode = false; state.selected.clear(); renderShell(); });
   screen.querySelector('#selBtn')?.addEventListener('click', () => { state.selectMode = !state.selectMode; state.selected.clear(); renderShell(); });
   screen.querySelector('#bulkCancel')?.addEventListener('click', () => { state.selectMode = false; state.selected.clear(); renderShell(); });
+  screen.querySelector('#bulkPriv')?.addEventListener('click', () => { const fs = listRecent().filter(f => state.selected.has(f.id)); if (fs.length) moveToPrivate(fs); });
   screen.querySelector('#bulkStar')?.addEventListener('click', () => {
     if (!state.selected.size) return toast('Select files first');
     state.selected.forEach(id => patchRecent(id, { starred: true }));
@@ -533,7 +540,7 @@ function renderHome(screen) {
     await Promise.all(ids.map(id => rowOut(document.querySelector(`.file-row[data-id="${CSS.escape(id)}"]`))));
     ids.forEach(id => trashRecent(id));
     state.selectMode = false; state.selected.clear(); renderShell();
-    toast(`${ids.length} file(s) moved to Recycle bin`, 5000, { label: 'Undo', run: () => { ids.forEach(id => restoreTrash(id)); renderShell(); flash(ids); } });
+    toast(`${nFiles(ids.length)} moved to Recycle bin`, 5000, { label: 'Undo', run: () => { ids.forEach(id => restoreTrash(id)); renderShell(); flash(ids); } });
   });
   screen.querySelector('#sortBtn').onclick = async () => {
     const r = await sheet('Sort by', [['recent', 'Newest first', 'clock'], ['name', 'Name (A–Z)', 'arrow-down-a-z'], ['size', 'Largest first', 'hard-drive']].map(([v, l, ic]) => ({ value: v, label: l + (state.sort === v ? '  ✓' : ''), icon: ic })));
@@ -558,6 +565,7 @@ function renderFiles(screen) {
       <button class="list-item" id="phoneDocs">${icon('smartphone')}<div class="grow">On this phone<div class="sub">${phoneSub()}</div></div>${icon('chevron-right', 'sm')}</button>
       ${Object.entries(Cloud.PROVIDERS).map(([p, P]) => `<button class="list-item" data-cloud="${p}">${icon(p === 'google' ? 'sheet' : 'cloud')}<div class="grow">${P.name}<div class="sub">${Cloud.account(p) ? 'Connected' + (Cloud.account(p).email ? ' · ' + esc(Cloud.account(p).email) : '') + ' · syncs automatically' : 'Tap to connect and sync your sheets'}</div></div>${icon('chevron-right', 'sm')}</button>`).join('')}
       <button class="list-item" id="openPhone">${icon('folder-open')}<div class="grow">Pick a file…<div class="sub">Open a file with the Android file picker</div></div>${icon('chevron-right', 'sm')}</button>
+      <button class="list-item" id="privBtn">${icon('folder-lock')}<div class="grow">Private folder<div class="sub">${Lock.hasPin() ? (Lock.isUnlocked() ? `${nFiles(Lock.listPrivate().length)} · encrypted` : 'Locked · encrypted with your PIN') : 'Hide files behind a PIN'}</div></div>${icon(Lock.isUnlocked() ? 'lock-open' : 'lock', 'sm')}</button>
       <button class="list-item" id="trashBtn">${icon('trash-2')}<div class="grow">Recycle bin<div class="sub">${listTrash().length ? listTrash().length + ' file(s) · kept 30 days' : 'Empty'}</div></div>${icon('chevron-right', 'sm')}</button>
       <button class="list-item" id="starred">${icon('star')}<div class="grow">Starred<div class="sub">${nFiles(all.filter(f => f.starred).length)}</div></div>${icon('chevron-right', 'sm')}</button>
       <div class="list-item">${icon('folder')}<div class="grow">Saved files<div class="sub">${isNative() ? 'Documents/OfficeMate' : 'Browser downloads'}</div></div></div>
@@ -584,6 +592,7 @@ function renderFiles(screen) {
   screen.querySelector('#clrF')?.addEventListener('click', () => { state.filter = 'all'; renderShell(); });
   screen.querySelector('#openPhone').onclick = async () => { const [f] = await pickFiles(ACCEPT.any); if (f) openFile(f); };
   screen.querySelector('#trashBtn').onclick = () => { state.cloud = 'trash'; renderShell(); };
+  screen.querySelector('#privBtn').onclick = openPrivateFolder;
   screen.querySelector('#starred').onclick = () => { state.tab = 'home'; state.homeTab = 'star'; renderShell(); };
   screen.querySelectorAll('[data-cloud]').forEach(b => b.onclick = () => { state.cloud = b.dataset.cloud; renderShell(); });
   screen.querySelector('#phoneDocs').onclick = () => { state.tab = 'home'; state.homeTab = 'phone'; renderShell(); };
@@ -819,6 +828,92 @@ async function storageManager() {
   else if (r && r.startsWith('f:')) { const f = all.find(x => x.id === r.slice(2)); if (f) fileMenu(f); }
 }
 
+/* ---------------- Private folder (encrypted with the PIN) ---------------- */
+async function openPrivateFolder() {
+  if (!(await Lock.ensureUnlocked('Private folder'))) return;
+  state.tab = 'files'; state.cloud = 'private'; renderShell();
+}
+async function moveToPrivate(files) {
+  if (!(await Lock.ensureUnlocked('Move to Private folder'))) return;
+  const phone = files.filter(f => f.devicePath), cloud = files.filter(f => f.cloud);
+  const o = await form('Move to Private folder', [
+    ...(phone.length && isNative() ? [{ key: 'delPhone', label: 'Also delete the original from phone storage', type: 'checkbox', value: true }] : []),
+  ], 'Move', `${files.length === 1 ? `“${files[0].name}”` : files.length + ' files'} will be encrypted with your PIN and hidden from Home, Files and search.${cloud.length ? ' The copy in Google Drive / OneDrive is not changed.' : ''}`);
+  if (!o) return;
+  let kept = 0;
+  const ids = await withLoading('Encrypting…', async () => {
+    const done = [];
+    for (const f of files) {
+      const blob = await getBlob(f.id); if (!blob) continue;
+      await Lock.addPrivate(f.name, f.kind, blob);
+      let safe = true; // edits not written back: the phone still has the only complete file, so take that along before deleting it
+      if (o.delPhone && f.devicePath && f.pending) {
+        try { await Lock.addPrivate(`${baseName(f.name)} (original).${extOf(f.devicePath)}`, f.kind, await Phone.readDeviceFile({ path: f.devicePath, name: f.name })); }
+        catch (e) { safe = false; kept++; console.warn('keep original', e); }
+      }
+      if (o.delPhone && f.devicePath && safe) { try { const { Filesystem } = await import('@capacitor/filesystem'); await Filesystem.deleteFile({ path: 'file://' + f.devicePath }); } catch (e) { console.warn('delete original', e); } }
+      await removeRecent(f.id); done.push(f.id);
+    }
+    return done;
+  });
+  if (o.delPhone) Phone.refresh(true);
+  if (kept) toast('Moved. The original is still on your phone because it could not be read.', 6000);
+  else toast(`${nFiles(ids.length)} moved to Private folder`, 4000, { label: 'Open', run: openPrivateFolder });
+  state.selectMode = false; state.selected?.clear?.(); renderShell();
+}
+async function moveOutOfPrivate(m) {
+  const blob = await Lock.readPrivate(m.id); if (!blob) return toast('File is no longer available');
+  const id = newId(); await putBlob(id, blob);
+  upsertRecent({ id, name: m.name, kind: m.kind, size: blob.size, updated: Date.now() });
+  await Lock.deletePrivate(m.id); toast(`“${m.name}” moved back to Files`); renderShell();
+}
+function renderPrivate(screen) {
+  const list = Lock.listPrivate();
+  screen.innerHTML = `<div class="appbar" style="padding-top:calc(var(--safe-top) + 8px)"><button class="icon-btn" id="pBack">${icon('chevron-left')}</button><div class="title" style="flex:1"><b>Private folder</b><small style="display:block;opacity:.65;font-weight:500">${nFiles(list.length)} · encrypted</small></div>
+      <button class="icon-btn" id="pAdd" title="Add files">${icon('plus')}</button><button class="icon-btn" id="pLock" title="Lock now">${icon('lock')}</button></div>
+    <div class="priv-note">${icon('shield-check', 'sm')}<span>Files here are encrypted with your PIN (AES-256) and never shown in Home, Files or search. Long-press or ⋮ on a file in Files → <b>Move to Private folder</b>.</span></div>
+    <div class="file-list" id="pList"></div><div style="height:90px"></div>`;
+  screen.querySelector('#pBack').onclick = () => { state.cloud = null; renderShell(); };
+  screen.querySelector('#pLock').onclick = () => { Lock.lockNow(); state.cloud = null; renderShell(); toast('Private folder locked'); };
+  screen.querySelector('#pAdd').onclick = async () => {
+    const picked = await pickFiles(ACCEPT.any, true); if (!picked.length) return;
+    await withLoading('Encrypting…', async () => { for (const f of picked) await Lock.addPrivate(f.name, kindOf(f.name), f); });
+    toast(`${picked.length} file(s) added · the original on your phone is not changed`); renderShell();
+  };
+  const el = screen.querySelector('#pList');
+  if (!list.length) { el.innerHTML = `<div class="empty"><div class="empty-art">${scene('lock')}</div><b>Nothing here yet</b><div>Tap + to add files, or use ⋮ → Move to Private folder on any file.</div></div>`; return; }
+  list.forEach(m => {
+    const row = h(`<div class="file-row" data-id="${esc(m.id)}">${ficon(m.kind)}<div class="meta"><div class="name">${esc(m.name)}</div><div class="sub">${fmtSize(m.size || 0)} · ${fmtDate(m.updated)}</div></div><button class="icon-btn" data-a="more">${icon('ellipsis-vertical', 'sm')}</button></div>`);
+    const open = async () => {
+      const blob = await withLoading('Decrypting…', () => Lock.readPrivate(m.id)); if (!blob) return toast('File is no longer available');
+      if (m.kind === 'unknown') return shareFile(blob, m.name);
+      openEditor(m.kind, { file: new File([blob], m.name, { type: blob.type }), id: m.id, name: m.name, private: true });
+    };
+    row.onclick = (e) => { if (!e.target.closest('.icon-btn')) open(); };
+    row.querySelector('[data-a=more]').onclick = async () => {
+      const r = await sheet(m.name, [
+        { icon: 'folder-open', label: 'Open', value: 'open' },
+        { icon: 'folder-output', label: 'Move out of Private folder', value: 'out' },
+        { icon: 'pencil', label: 'Rename', value: 'rename' },
+        { icon: 'download', label: 'Save a copy to device', value: 'save' },
+        { icon: 'share-2', label: 'Share', value: 'share' },
+        '-',
+        { icon: 'trash-2', label: 'Delete forever', value: 'del', danger: true },
+      ]);
+      try {
+        if (r === 'open') open();
+        else if (r === 'out') moveOutOfPrivate(m);
+        else if (r === 'rename') { const n = await prompt('Rename', baseName(m.name)); if (n) { await Lock.renamePrivate(m.id, n.trim() + '.' + extOf(m.name)); renderShell(); } }
+        else if (r === 'save') { const s = await saveToDevice(await Lock.readPrivate(m.id), m.name); toast(`Saved to ${s.where}/${s.name} (not encrypted)`); }
+        else if (r === 'share') await shareFile(await Lock.readPrivate(m.id), m.name);
+        else if (r === 'del') { if (await confirm('Delete forever?', `"${m.name}" will be permanently deleted. This cannot be undone.`, 'Delete', true)) { await rowOut(row); await Lock.deletePrivate(m.id); renderShell(); } }
+      } catch (e) { toast('Failed: ' + e.message); }
+    };
+    el.appendChild(row);
+  });
+}
+window.addEventListener('om-locked', () => { if (state.cloud === 'private') { state.cloud = null; renderShell(); } });
+
 /* ---------------- Recycle bin ---------------- */
 function renderTrash(screen) {
   const list = listTrash();
@@ -847,6 +942,7 @@ async function fileMenu(f) {
     { icon: 'copy', label: 'Make a copy', value: 'copy' },
     { icon: 'star', label: f.starred ? 'Remove star' : 'Star', value: 'star' },
     { icon: 'info', label: 'File info', value: 'info' },
+    { icon: 'folder-lock', label: 'Move to Private folder', value: 'private' },
     '-',
     { icon: 'trash-2', label: 'Move to Recycle bin', value: 'del', danger: true },
   ]);
@@ -869,6 +965,7 @@ async function fileMenu(f) {
       trashRecent(f.id); renderShell();
       toast('Moved to Recycle bin', 5000, { label: 'Undo', run: () => { restoreTrash(f.id); renderShell(); flash([f.id]); } });
     } else if (r === 'info') fileInfo(f);
+    else if (r === 'private') await moveToPrivate([f]);
   } catch (e) { toast('Failed: ' + e.message); }
 }
 
@@ -899,6 +996,8 @@ export const TOOL_LIST = [
   ['flatten', 'Flatten PDF', 'layers', '#6366F1'],
   ['splitn', 'Split by N pages', 'scissors', '#EA580C'],
   ['unlock', 'Unlock PDF', 'lock-open', '#059669'],
+  ['protect', 'Protect PDF', 'file-lock', '#B91C1C'],
+  ['private', 'Private folder', 'folder-lock', '#4338CA'],
   ['qr', 'QR code maker', 'qr-code', '#0F766E'],
   ['qrscan', 'Scan QR / Barcode', 'scan-qr-code', '#1D4ED8'],
   ['passport', 'Passport photo', 'contact', '#BE185D'],
@@ -918,7 +1017,8 @@ const TOOL_GROUPS = [
   ['Everyday tools', ['invoice', 'qr', 'qrscan', 'passport', 'imgsize', 'signmk', 'collage', 'text']],
   ['Calculators', ['gst', 'emi', 'invest', 'pct', 'age', 'unit']],
   ['Photos', ['imgedit', 'img2pdf', 'scan', 'pdf2img']],
-  ['PDF editing', ['merge', 'split', 'splitn', 'rotate', 'delete', 'reorder', 'extract', 'sign', 'watermark', 'pagenum', 'crop', 'nup', 'flatten', 'unlock', 'meta']],
+  ['PDF editing', ['merge', 'split', 'splitn', 'rotate', 'delete', 'reorder', 'extract', 'sign', 'watermark', 'pagenum', 'crop', 'nup', 'flatten', 'meta']],
+  ['Security', ['protect', 'unlock', 'private']],
   ['Convert', ['pdf2word', 'pdf2txt', 'pdf2csv', 'office2pdf', 'compress', 'grayscale']],
 ];
 function renderTools(screen) {
@@ -975,6 +1075,16 @@ function renderSettings(screen) {
       <div class="list-item">${icon('file')}<div class="grow">Page view for documents<div class="sub">On tablets. Phones always open in reflow view; switch under Layout</div></div><button class="switch ${s.pageView ? 'on' : ''}" data-sw="pageView"></button></div>
       <div class="list-item">${icon('spell-check')}<div class="grow">Spell check</div><button class="switch ${s.spell ? 'on' : ''}" data-sw="spell"></button></div>
       <div class="list-item">${icon('vibrate')}<div class="grow">Haptic feedback<div class="sub">A light tick when you switch tabs, toggle or finish a task</div></div><button class="switch ${s.haptics !== false ? 'on' : ''}" data-sw="haptics"></button></div>
+    </div>
+    <div class="section-title">Security</div>
+    <div class="list-group">
+      ${Lock.hasPin() ? `
+      <div class="list-item">${icon('lock-keyhole')}<div class="grow">App lock<div class="sub">Ask for your PIN when OfficeMate opens</div></div><button class="switch ${Lock.appLockOn() ? 'on' : ''}" data-lk="app"></button></div>
+      <button class="list-item" id="lkTime">${icon('timer')}<div class="grow">Lock again after<div class="sub">${({ 0: 'Immediately', 30: '30 seconds', 60: '1 minute', 300: '5 minutes', 900: '15 minutes' })[Lock.lockTimeout()] || Lock.lockTimeout() + ' s'} in the background</div></div>${icon('chevron-right', 'sm')}</button>
+      <button class="list-item" id="lkChange">${icon('key-round')}<div class="grow">Change PIN</div>${icon('chevron-right', 'sm')}</button>
+      <button class="list-item" id="lkOff">${icon('shield-off')}<div class="grow">Turn off PIN<div class="sub">Only when the Private folder is empty</div></div>${icon('chevron-right', 'sm')}</button>`
+      : `<button class="list-item" id="lkSet">${icon('lock-keyhole')}<div class="grow">Set up App lock<div class="sub">Protect OfficeMate and the Private folder with a PIN</div></div>${icon('chevron-right', 'sm')}</button>`}
+      <button class="list-item" id="lkPriv">${icon('folder-lock')}<div class="grow">Private folder<div class="sub">Encrypted files hidden behind your PIN</div></div>${icon('chevron-right', 'sm')}</button>
     </div>
     <div class="section-title">${tr('backup')} &amp; ${tr('storage')}</div>
     <div class="list-group">
@@ -1045,6 +1155,19 @@ function renderSettings(screen) {
       toast(`Restored ${count} file(s)`); renderShell();
     } catch (e) { toast('Restore failed: ' + e.message); }
   };
+  screen.querySelector('#lkSet')?.addEventListener('click', async () => { if (await Lock.setupPin()) { Lock.setAppLock(true); toast('App lock is on'); renderShell(); } });
+  screen.querySelector('#lkChange')?.addEventListener('click', async () => { await Lock.changePin(); });
+  screen.querySelector('#lkOff')?.addEventListener('click', async () => { if (await Lock.removePin()) renderShell(); });
+  screen.querySelector('#lkPriv')?.addEventListener('click', openPrivateFolder);
+  screen.querySelector('#lkTime')?.addEventListener('click', async () => {
+    const v = await sheet('Lock again after', [[0, 'Immediately'], [30, '30 seconds'], [60, '1 minute'], [300, '5 minutes'], [900, '15 minutes']].map(([v, l]) => ({ icon: Lock.lockTimeout() === v ? 'check' : 'timer', label: l, value: String(v) })));
+    if (v != null) { Lock.setLockTimeout(+v); renderShell(); }
+  });
+  screen.querySelectorAll('[data-lk]').forEach(b => b.onclick = async () => {
+    const on = !b.classList.contains('on');
+    if (!on && !(await Lock.pinPad({ mode: 'unlock', title: 'Enter PIN to turn off App lock' }))) return;
+    Lock.setAppLock(on); b.classList.toggle('on', on); haptic(on ? 10 : 6); toast(on ? 'App lock is on' : 'App lock is off');
+  });
   screen.querySelectorAll('[data-sw]').forEach(b => b.onclick = () => { const on = !b.classList.contains('on'); b.classList.toggle('on', on); setSetting(b.dataset.sw, on); haptic(on ? 10 : 6); });
   screen.querySelector('#updBtn').onclick = () => checkForUpdate(true);
   screen.querySelector('#privBtn').onclick = () => window.open(PRIVACY_URL, '_system');
@@ -1087,6 +1210,7 @@ window.addEventListener('keydown', (e) => { if (e.key === 'Escape' && overlaySta
 
 // Expose for tools module
 window.__om = { openEditor, openFile, renderShell, handleIncoming };
+Lock.initAppLock();
 
 // AI was removed: wipe any API key and chat history left on the device.
 try { const st = JSON.parse(localStorage.getItem('om_settings_v1') || '{}'); if ('aiKey' in st || 'aiProvider' in st || 'aiModel' in st || 'aiBaseUrl' in st) { delete st.aiKey; delete st.aiProvider; delete st.aiModel; delete st.aiBaseUrl; localStorage.setItem('om_settings_v1', JSON.stringify(st)); } localStorage.removeItem('om_ai_chat_v1'); } catch {}
@@ -1103,13 +1227,12 @@ autoPurgeTrash().catch(() => {});
 
 /* ---------------- What's new (shown once after an update) ---------------- */
 const WHATS_NEW = {
-  version: '2.19.1',
+  version: '2.21.0',
   items: [
-    ['bug', 'Bug fixes', 'Fixed Glass, Material and Modern styles where switching tabs could zoom the app out and push the bottom bar so it could not be tapped. Passport photo now asks for a photo instead of failing.'],
-    ['sparkles', 'Smoother Clay transitions', 'Switching tabs in Clay style now cross-fades: the old screen melts away while the new one springs in, with no blank flash.'],
-    ['list-tree', 'Word: Navigation & AutoCorrect', 'Jump to any heading from Review → Navigate. AutoCorrect fixes (c) → ©, -> → →, teh → the and capitals after a full stop as you type.'],
-    ['zap', 'Excel: Quick analysis', 'Select numbers and tap Quick analysis for totals, average, % of total, running total, rank or a chart in one tap.'],
-    ['eraser', 'Photo: Erase background', 'Remove a plain background in one tap (or tap the area), then save a transparent PNG or fill it white or passport blue.'],
+    ['sparkles', 'Smoother everywhere', 'Sheets, dialogs and messages now glide out as well as in. Pages slide in from the side, files open and close from their own card, and long lists scroll more smoothly.'],
+    ['palette', 'New graphics', 'Newly drawn file icons, and pictures on empty screens like Starred, Recycle bin and the Private folder. They suit all five styles and dark mode.'],
+    ['shield-check', 'Your original files are safe', 'If a file has parts OfficeMate cannot save yet, it asks before replacing the original. ⋮ → Restore original file brings back the version from before your first edit.'],
+    ['lock-keyhole', 'App lock & Private folder', 'New in the last update: a PIN for the app (Me → Security), an encrypted Private folder, and passwords for PDFs.'],
   ],
 };
 (function whatsNew() {

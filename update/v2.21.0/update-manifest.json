@@ -1,0 +1,370 @@
+{
+ "version": "2.21.0",
+ "files": [
+  {
+   "p": "assets/biz-sC4wTogI.js",
+   "h": "93900297074192fb4c6da5b00a203dff18ef55c2",
+   "s": 15803
+  },
+  {
+   "p": "assets/excel-CTE1UeEp.js",
+   "h": "ef2167fee0eb2f931c7b7c6f62c6c8d576172b39",
+   "s": 186908
+  },
+  {
+   "p": "assets/image-NjuoacGh.js",
+   "h": "ba47a129167182383172585eea035376dc83666c",
+   "s": 31399
+  },
+  {
+   "p": "assets/index-9vWLw2Bx.css",
+   "h": "674321b7d26a0bc3be8e2b8317b403f7c1572e01",
+   "s": 163417
+  },
+  {
+   "p": "assets/index-Biv98E2A.js",
+   "h": "eaaee219318c8a734e9965fe678c8bd83489175b",
+   "s": 149524
+  },
+  {
+   "p": "assets/inter-cyrillic-ext-wght-normal-msQlbvh4.woff2",
+   "h": "5f10ce6582a10554c2ec8ed5d8eb79ffa31393a3",
+   "s": 25988
+  },
+  {
+   "p": "assets/inter-cyrillic-wght-normal-2agz58b6.woff2",
+   "h": "63f5aa76a1ad908f5b54638ef0d47b7d3dbef776",
+   "s": 18780
+  },
+  {
+   "p": "assets/inter-greek-ext-wght-normal-B3KD7d9_.woff2",
+   "h": "192e5221f544ef041049c0e690bf9173bdceb679",
+   "s": 11332
+  },
+  {
+   "p": "assets/inter-greek-wght-normal-Cya7PFu9.woff2",
+   "h": "ae4ce9d28c71f1f4630eaa65d65e59fcb4a10f0f",
+   "s": 18908
+  },
+  {
+   "p": "assets/inter-latin-ext-wght-normal-D1UEuuI2.woff2",
+   "h": "cd91c1251563d3009bf4f89e16aa872510698b77",
+   "s": 85164
+  },
+  {
+   "p": "assets/inter-latin-wght-normal-B-_oQOMI.woff2",
+   "h": "1795f65060f886de5a884f0d22f47fa81733ccb7",
+   "s": 48368
+  },
+  {
+   "p": "assets/inter-vietnamese-wght-normal-DhWuCktV.woff2",
+   "h": "b6ce694de7761ae7b6d8d75ee708312c116f8709",
+   "s": 10300
+  },
+  {
+   "p": "assets/lib-babel-runtime-LPLwESjE.js",
+   "h": "cb701b37455d3e17c2113d031207d991e3017e4b",
+   "s": 2275
+  },
+  {
+   "p": "assets/lib-base64-js-DRz5BQNA.js",
+   "h": "58eb2983aff2fe1c857be31883ae5a836635aff8",
+   "s": 1439
+  },
+  {
+   "p": "assets/lib-cantoo-pdf-lib-BPmwDupr.js",
+   "h": "445807d8bca1e8771284aee17881e0ba6e72f42e",
+   "s": 470189
+  },
+  {
+   "p": "assets/lib-canvg-D0w4QpTv.js",
+   "h": "96161a1ddcc3d24c086f835d249f65b7b082fa07",
+   "s": 82117
+  },
+  {
+   "p": "assets/lib-capacitor-Dcn0j4yU.js",
+   "h": "d194bbb16e8e878a019fde28ce642e6228a4cd07",
+   "s": 20737
+  },
+  {
+   "p": "assets/lib-chart.js-DSYZJH70.js",
+   "h": "996b78dbb2f40f9106593fe7424ba5f255f01199",
+   "s": 213267
+  },
+  {
+   "p": "assets/lib-core-js-D7vNrxJ_.js",
+   "h": "e25b73697fb162a0d440e7d14c8d0d5a1ce04a67",
+   "s": 46849
+  },
+  {
+   "p": "assets/lib-culori-DxtU8H_K.js",
+   "h": "09f460e8fa5d1a0e953bbc94cd090b2c246b65cd",
+   "s": 42006
+  },
+  {
+   "p": "assets/lib-dijkstrajs-COg3n3zL.js",
+   "h": "4c9cac21521fce37d7534afeb6cdc0a738c15620",
+   "s": 1188
+  },
+  {
+   "p": "assets/lib-dingbat-to-unicode-BGOILwkK.js",
+   "h": "df79b42eeebfa07da14f6bc1286ffbe04dc30d6f",
+   "s": 11254
+  },
+  {
+   "p": "assets/lib-docx-SdpUCioH.js",
+   "h": "825dee8b1c05a735259498675cb23321fd5ba83b",
+   "s": 203035
+  },
+  {
+   "p": "assets/lib-dompurify-BC5_sZzG.js",
+   "h": "a402d3647a26c00d8e2bad16d334c44a7acfa3ba",
+   "s": 34079
+  },
+  {
+   "p": "assets/lib-fast-png-XLI0nFNJ.js",
+   "h": "bef9c7e3d5cfc8c8efc0772f558aa8d5a0e8c7e4",
+   "s": 13090
+  },
+  {
+   "p": "assets/lib-fflate-Qz8fRM1W.js",
+   "h": "bbfa947b86b319452555be3931d6db30558e7160",
+   "s": 9003
+  },
+  {
+   "p": "assets/lib-fontsource-variable-inter-C2ftuxSq.css",
+   "h": "19b7c12fa044d2e772a66d33bdf39753d083bfde",
+   "s": 1988
+  },
+  {
+   "p": "assets/lib-html-entities-D9DYaMU1.js",
+   "h": "d2e7810c3a858c4e1f29b077a5dfb6135319039a",
+   "s": 58623
+  },
+  {
+   "p": "assets/lib-html2canvas-B0tyYwQk.js",
+   "h": "ac74d1c07699ba796c84fb4ab511a821ec961f63",
+   "s": 202363
+  },
+  {
+   "p": "assets/lib-iobuffer-DZ1zOcUT.js",
+   "h": "ed427e6b4528cf8dbd8edc8c2cd54004a1d050cb",
+   "s": 5921
+  },
+  {
+   "p": "assets/lib-jspdf-B4tgob44.js",
+   "h": "7e027907c7b6f94780e699e827dd57816d6be392",
+   "s": 342221
+  },
+  {
+   "p": "assets/lib-jsqr-C5ZLYJs8.js",
+   "h": "9a2b46d8ebb0333ce1880c02b013d10765b3efef",
+   "s": 130720
+  },
+  {
+   "p": "assets/lib-jszip-Be0xdAa7.js",
+   "h": "cc416a35196fd7403433e8e6517fcada012adfc4",
+   "s": 98407
+  },
+  {
+   "p": "assets/lib-kurkle-color-B1TLu-gM.js",
+   "h": "77e204e9d69f65c59741a39318b13c15a9bcebb6",
+   "s": 9295
+  },
+  {
+   "p": "assets/lib-lop-D878Fp1W.js",
+   "h": "abf13c3d125c7e757a53e391b5ab3d421397f2a6",
+   "s": 10899
+  },
+  {
+   "p": "assets/lib-lucide-BqdSdXkC.js",
+   "h": "a618e65ee3528ae9c2c99737320c3e6448d1f858",
+   "s": 852685
+  },
+  {
+   "p": "assets/lib-mammoth-6pkbJ-6z.js",
+   "h": "575121386f1e287ffaa9a10b5689aa428b17959a",
+   "s": 58992
+  },
+  {
+   "p": "assets/lib-material-material-color-utilities-DcwLu50B.js",
+   "h": "17ec80828723ce2ff7ec3edc4f2b9a3f73386e69",
+   "s": 51534
+  },
+  {
+   "p": "assets/lib-node-html-better-parser-7CQ5Vvmu.js",
+   "h": "9b70daa23b8868c26f776d5dd93822a086f44043",
+   "s": 11648
+  },
+  {
+   "p": "assets/lib-option-BZDldvkA.js",
+   "h": "65e3f544f87b3a7691a854a3524eed53df585008",
+   "s": 1057
+  },
+  {
+   "p": "assets/lib-pako-ChXPUM16.js",
+   "h": "d777651229ba3928b8723aa3a6dc78e074c32c6d",
+   "s": 21816
+  },
+  {
+   "p": "assets/lib-pdf-lib-ZHXuq2XN.js",
+   "h": "62bad4b5bd89aa0dfd797ab6fb3074ab658b2055",
+   "s": 280654
+  },
+  {
+   "p": "assets/lib-pdf-lib-standard-fonts-BvvSWZj_.js",
+   "h": "857d031e985065d1804b585e08bf551b4bc44787",
+   "s": 176232
+  },
+  {
+   "p": "assets/lib-pdf-lib-upng-D4DZgxLs.js",
+   "h": "aac93725d191d9d08601aad27e23fb3160f34167",
+   "s": 70999
+  },
+  {
+   "p": "assets/lib-pdfjs-dist-DmKk1HU-.js",
+   "h": "087ff5292d37f76b16e857f1651bc416c14ef5f1",
+   "s": 402916
+  },
+  {
+   "p": "assets/lib-performance-now-DzowmezO.js",
+   "h": "4996c101ebc3b33f06c34b12763de7f9c448bf0f",
+   "s": 568
+  },
+  {
+   "p": "assets/lib-pptxgenjs-D2e2boY8.js",
+   "h": "0c2cb90d6b5f49bd4ee32ad326a8e2ac6acd144e",
+   "s": 275304
+  },
+  {
+   "p": "assets/lib-qrcode-DhhmL_vV.js",
+   "h": "78ed5dbc4013467d38f503434045e7d33d70bcf8",
+   "s": 24651
+  },
+  {
+   "p": "assets/lib-raf-DBODfuCY.js",
+   "h": "114f7e866a704614f4c75cf9fcdfcd201452d531",
+   "s": 1051
+  },
+  {
+   "p": "assets/lib-rgbcolor-w6vm7LfI.js",
+   "h": "e2f7fa4735c1c0c71c98b9ae00bf512fb78ae131",
+   "s": 5109
+  },
+  {
+   "p": "assets/lib-signature_pad-DJCoJ8Ft.js",
+   "h": "14199a21569d7bc317732864b00110fb8540d65a",
+   "s": 16760
+  },
+  {
+   "p": "assets/lib-stackblur-canvas-CBjRDurV.js",
+   "h": "f791012f5ead6ea979cae686b3e31767abb0e157",
+   "s": 4463
+  },
+  {
+   "p": "assets/lib-svg-pathdata-DmAmzc8P.js",
+   "h": "c9ae59026e6493c8d8bae4e38af5a5042fbba819",
+   "s": 18909
+  },
+  {
+   "p": "assets/lib-tslib-Ci5FaxOL.js",
+   "h": "11684c7f1d3ae5f6ae4cb864a8c9d12c06410329",
+   "s": 656
+  },
+  {
+   "p": "assets/lib-underscore-CDJiu2gV.js",
+   "h": "b89fea52b9105e13566c56ad23e01edb5b0e5101",
+   "s": 21020
+  },
+  {
+   "p": "assets/lib-xlsx-js-style-CgFEpYKw.js",
+   "h": "4cb6932b70688bd5b94e73eda9b16040b3f49b32",
+   "s": 869989
+  },
+  {
+   "p": "assets/lib-xmlbuilder-Cgaf82qG.js",
+   "h": "c7a481c593d480067e7ea7b9bdacd94e48cba430",
+   "s": 44776
+  },
+  {
+   "p": "assets/lib-xmldom-xmldom-B0guge5a.js",
+   "h": "78716cc7937598b1f3232ac8718791889ea393f9",
+   "s": 63420
+  },
+  {
+   "p": "assets/pdf-JLfWgEl8.js",
+   "h": "51f9e85fd724643c406423ab938210ad773e41f4",
+   "s": 37828
+  },
+  {
+   "p": "assets/pdf-export-BpsJspYB.js",
+   "h": "fdc1426fd6769b2e562d204d074e2af4404947d7",
+   "s": 3672
+  },
+  {
+   "p": "assets/pdfjs-DqX30MTC.js",
+   "h": "555e84dde63fd55bfabd933d9b1ba70b81b381b5",
+   "s": 1876
+  },
+  {
+   "p": "assets/pdftools-CJ7gFiCx.js",
+   "h": "a85ae1f5a683aa5eb714ee2543c1f6f6567be25e",
+   "s": 27351
+  },
+  {
+   "p": "assets/ppt-C2GBMkEA.js",
+   "h": "928077d706aa53a4aeb0e05443539162e723d652",
+   "s": 68152
+  },
+  {
+   "p": "assets/safe-D1nYvTYp.js",
+   "h": "b00e82aed16f1c464235cf12af43a9821e0f0095",
+   "s": 951
+  },
+  {
+   "p": "assets/scanner-BUEMTiOv.js",
+   "h": "9149831b4fc02c2f4e085d04aef6f8753784ed18",
+   "s": 8554
+  },
+  {
+   "p": "assets/shell-2P7Jolmx.js",
+   "h": "445eb8045429c30c77ec3b35cb02a21d67b7f862",
+   "s": 7169
+  },
+  {
+   "p": "assets/utils-BlEstnDq.js",
+   "h": "952418e28b705ae8f10774bfbef763b9194c9f88",
+   "s": 37779
+  },
+  {
+   "p": "assets/word-B4lWZc19.js",
+   "h": "0820d8ee2191853287925c4fefa1c9e15d70c015",
+   "s": 69211
+  },
+  {
+   "p": "assets/words-BQoYDArd.js",
+   "h": "6615419bd8fba898e1cafd858a24047109894012",
+   "s": 1374
+  },
+  {
+   "p": "favicon.png",
+   "h": "ad50a38efafb29364aadf9ae9728522b153c2f81",
+   "s": 21749
+  },
+  {
+   "p": "index.html",
+   "h": "6fc235fd8c17c4495512faa467ba16904b36a8a8",
+   "s": 2908
+  },
+  {
+   "p": "logo.png",
+   "h": "ad50a38efafb29364aadf9ae9728522b153c2f81",
+   "s": 21749
+  },
+  {
+   "p": "pdf.worker.min.js",
+   "h": "d09daaeb511577947f0b096ff75c821f9ed50776",
+   "s": 1417586
+  }
+ ]
+}

@@ -1260,3 +1260,34 @@
 /* v2.19.1: never let a sliding screen widen the page (it zoomed the app out and pushed the nav bar off in Glass/Material/Modern) */
 html, body { overflow-x: clip; max-width: 100vw; }
 #app { overflow-x: clip; }
+/* v2.20 App lock / Private folder */
+.lock-screen { position: fixed; inset: 0; z-index: 9999; display: flex; flex-direction: column; align-items: center; justify-content: space-between; padding: calc(var(--safe-top, 0px) + 56px) 24px calc(var(--safe-bottom, 0px) + 28px); background: var(--bg, #f6f7fb); color: var(--text, #111); animation: lkIn .28s cubic-bezier(.2,.9,.3,1.2); }
+.lock-screen.out { animation: lkOut .22s ease forwards; }
+@keyframes lkIn { from { opacity: 0; transform: scale(1.04); } }
+@keyframes lkOut { to { opacity: 0; transform: scale(.97); } }
+.lk-top { display: flex; flex-direction: column; align-items: center; gap: 10px; text-align: center; max-width: 320px; }
+.lk-ic { width: 64px; height: 64px; border-radius: 22px; display: grid; place-items: center; background: color-mix(in srgb, var(--accent, #4f46e5) 14%, transparent); color: var(--accent, #4f46e5); }
+.lk-ic svg { width: 30px; height: 30px; }
+.lk-t { font-size: 22px; font-weight: 700; }
+.lk-s { font-size: 13.5px; opacity: .7; min-height: 36px; line-height: 1.35; }
+.lk-dots { display: flex; gap: 14px; margin-top: 6px; height: 16px; }
+.lk-dots i { width: 14px; height: 14px; border-radius: 50%; border: 2px solid currentColor; opacity: .55; transition: transform .15s, background .15s, opacity .15s; }
+.lk-dots i.on { background: var(--accent, #4f46e5); border-color: var(--accent, #4f46e5); opacity: 1; transform: scale(1.12); }
+.lk-pad { display: grid; grid-template-columns: repeat(3, 76px); gap: 14px 26px; justify-content: center; }
+.lk-pad button { width: 76px; height: 76px; border-radius: 50%; border: 0; font: 600 28px/1 inherit; color: inherit; background: color-mix(in srgb, currentColor 7%, transparent); transition: transform .12s, background .12s; -webkit-tap-highlight-color: transparent; }
+.lk-pad button:active { transform: scale(.9); background: color-mix(in srgb, var(--accent, #4f46e5) 22%, transparent); }
+.lk-pad .lk-txt { background: transparent; font-size: 15px; font-weight: 600; display: grid; place-items: center; }
+.lk-pad .lk-txt:empty { visibility: hidden; }
+.lk-ok { min-width: 200px; }
+.lock-screen.busy .lk-dots i.on { animation: lkPulse .6s ease-in-out infinite alternate; }
+@keyframes lkPulse { to { opacity: .35; } }
+.lock-screen.shake .lk-dots { animation: lkShake .42s cubic-bezier(.36,.07,.19,.97); }
+@keyframes lkShake { 15%, 55% { transform: translateX(-10px); } 35%, 75% { transform: translateX(10px); } 90% { transform: translateX(-3px); } }
+html.app-locked #app { visibility: hidden; }
+html.pin-open :is(.scrim, .scrim-out) { z-index: 10000; }
+.dark .lock-screen, .lock-screen { background: var(--bg, var(--surface, #f6f7fb)); }
+.priv-note { display: flex; gap: 10px; align-items: flex-start; margin: 4px 16px 10px; padding: 12px 14px; border-radius: 16px; font-size: 12.5px; line-height: 1.4; background: color-mix(in srgb, var(--accent, #4f46e5) 10%, transparent); }
+.priv-note svg { flex: none; margin-top: 1px; color: var(--accent, #4f46e5); }
+.ui-clay .lk-pad button { background: var(--clay-face, #f4f4f8); box-shadow: 6px 6px 14px rgba(70,80,120,.16), -5px -5px 12px rgba(255,255,255,.85), inset 1px 1px 0 rgba(255,255,255,.7); }
+.ui-clay .lk-pad .lk-txt { background: transparent; box-shadow: none; }
+@media (prefers-reduced-motion: reduce) { .lock-screen, .lock-screen.out { animation: none; } }
