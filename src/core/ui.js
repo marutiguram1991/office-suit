@@ -58,16 +58,17 @@ export function closeTopOverlay() {
 }
 
 /** Action sheet. items: [{icon, label, value, danger}] or '-' separators. Resolves value or null. */
-export function sheet(title, items) {
+/** `own` marks a title or an item that is the person's own text, which must not be translated. */
+export function sheet(title, items, { own } = {}) {
   return new Promise((resolve) => {
     const t0 = Date.now();
-    const el = h(`<div class="scrim"><div class="sheet"><div class="grab"></div>${title ? `<h3>${esc(title)}</h3>` : ''}</div></div>`);
+    const el = h(`<div class="scrim"><div class="sheet"><div class="grab"></div>${title ? `<h3${own ? ' class="no-tr"' : ''}>${esc(title)}</h3>` : ''}</div></div>`);
     const sh = el.querySelector('.sheet');
     let remove;
     const finish = (v) => { remove(); resolve(v); };
     items.filter(Boolean).forEach((it) => {
       if (it === '-') { sh.appendChild(h('<div style="height:1px;background:var(--border);margin:6px 0"></div>')); return; }
-      const b = h(`<button class="sheet-item ${it.danger ? 'danger' : ''}">${it.icon ? icon(it.icon) : ''}<span>${esc(it.label)}</span></button>`);
+      const b = h(`<button class="sheet-item ${it.danger ? 'danger' : ''}">${it.icon ? icon(it.icon) : ''}<span${it.own ? ' class="no-tr"' : ''}>${esc(it.label)}</span></button>`);
       if (it.html) b.querySelector('span').innerHTML = it.html;
       b.onclick = () => finish(it.value ?? it.label);
       sh.appendChild(b);

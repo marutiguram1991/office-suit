@@ -1,5 +1,6 @@
 // Motion helpers: container-transform open/close, row exit, flash, count-up.
 // Everything is skipped when the phone asks for reduced motion.
+import { t } from './i18n.js';
 import { fileIcon } from './art.js';
 export const reduced = () => matchMedia('(prefers-reduced-motion: reduce)').matches;
 const EASE = 'cubic-bezier(.2,0,0,1)'; // Material "emphasized"
@@ -236,7 +237,7 @@ export function meltTransition(update) {
 /** Karaoke caption: words light up one by one with a yellow marker, like a reel subtitle. */
 export function karaoke(el, step = 260) {
   if (!el || el.dataset.kara || reduced()) return; el.dataset.kara = '1';
-  const words = el.textContent.trim().split(/\s+/); if (!words.length) return;
+  const words = t(el.textContent).trim().split(/\s+/); if (!words.length) return;
   el.innerHTML = words.map((w, i) => `<span class="kw${i === words.length - 1 ? ' last' : ''}" style="animation-delay:${180 + i * step}ms">${w.replace(/[&<>]/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;' }[c]))}</span>`).join(' ');
 }
 

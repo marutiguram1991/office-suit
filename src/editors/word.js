@@ -287,7 +287,7 @@ export async function mount(container, ctx, opts) {
     page.querySelectorAll('span.om-comment[data-c]').forEach((c, i) => { const k = c.dataset.cid ? 'w' + c.dataset.cid : c.dataset.cn || i; groups.set(k, [...(groups.get(k) || []), c]); });
     const cs = [...groups.values()]; if (!cs.length) return toast('No comments');
     const remove = (list) => { list.forEach(c => c.replaceWith(...c.childNodes)); page.normalize(); changed(); };
-    const v = await sheet('Comments', cs.map((g, i) => ({ icon: 'message-square', label: `“${g.map(c => c.textContent).join('').slice(0, 30)}” — ${g[0].dataset.c.slice(0, 60)}`, value: String(i) })).concat(['-', { icon: 'trash-2', label: 'Delete all comments', value: 'del', danger: true }]));
+    const v = await sheet('Comments', cs.map((g, i) => ({ icon: 'message-square', label: `“${g.map(c => c.textContent).join('').slice(0, 30)}” — ${g[0].dataset.c.slice(0, 60)}`, own: true, value: String(i) })).concat(['-', { icon: 'trash-2', label: 'Delete all comments', value: 'del', danger: true }]));
     if (v == null) return;
     if (v === 'del') return remove(cs.flat());
     const g = cs[+v]; g[0].scrollIntoView({ block: 'center', behavior: 'smooth' });
@@ -508,7 +508,7 @@ export async function mount(container, ctx, opts) {
     const hs = [...page.querySelectorAll('h1, h2, h3, h4')].filter(el => el.textContent.trim());
     const items = [{ icon: 'arrow-up-to-line', label: 'Top of document', value: 'top' }];
     if (!hs.length) items.push({ icon: 'info', label: 'No headings yet: use Heading 1–4 from Home → Styles', value: '' });
-    hs.slice(0, 120).forEach((el, i) => { const lvl = +el.tagName[1]; items.push({ icon: lvl === 1 ? 'heading-1' : lvl === 2 ? 'heading-2' : lvl === 3 ? 'heading-3' : 'heading-4', label: '\u2003'.repeat(lvl - 1) + el.textContent.trim().slice(0, 70), value: 'h' + i }); });
+    hs.slice(0, 120).forEach((el, i) => { const lvl = +el.tagName[1]; items.push({ icon: lvl === 1 ? 'heading-1' : lvl === 2 ? 'heading-2' : lvl === 3 ? 'heading-3' : 'heading-4', label: '\u2003'.repeat(lvl - 1) + el.textContent.trim().slice(0, 70), own: true, value: 'h' + i }); });
     items.push({ icon: 'arrow-down-to-line', label: 'End of document', value: 'end' });
     const v = await sheet(`Navigation · ${hs.length} heading${hs.length === 1 ? '' : 's'}`, items); if (!v) return;
     if (v === 'top') return scroll.scrollTo({ top: 0, behavior: 'smooth' });

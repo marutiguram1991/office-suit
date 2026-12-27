@@ -10,6 +10,7 @@ import { SchemeTonalSpot, Hct, argbFromHex, hexFromArgb, MaterialDynamicColors a
 import { morphOpen, morphClose, rowOut, flash, countUp, themeReveal, stretchOverscroll, scrollReveal, watchOverlays, karaoke, starPop } from './core/motion.js';
 import { fileIcon, installSprite, scene, fan } from './core/art.js';
 import { leave } from './core/leave.js';
+import { setLanguage } from './core/i18n.js';
 import { listRecent, removeRecent, patchRecent, getBlob, getSettings, setSetting, clearRecent, newId, upsertRecent, putBlob, trashRecent, restoreTrash, purgeTrash, emptyTrash, autoPurgeTrash, listTrash, trashDaysLeft } from './core/store.js';
 import { pickFiles, ACCEPT, kindOf, fmtDate, fmtSize, saveToDevice, shareFile, readUri, extOf, baseName, isNative, FileInfo } from './core/io.js';
 import { TEMPLATES } from './templates.js';
@@ -1027,14 +1028,14 @@ function renderTools(screen) {
     <div class="hint" style="margin:2px 0 4px">Everything runs on your phone. Files never leave your device.</div>
     <label class="searchbar apps-search">${icon('search')}<input type="search" placeholder="Search ${TOOL_LIST.length} tools" enterkeyhint="search"></label></div>
     <div class="apps-banner">${fan()}<div><b>Create</b><span>New document, sheet or slides</span></div><button class="btn" id="newBtn">${icon('plus', 'sm')} New</button></div>
-    ${[...(recentTools().filter(id => byId[id]).length ? [['Recently used', recentTools().filter(id => byId[id]).slice(0, 4)]] : []), ...TOOL_GROUPS].map(([g, ids]) => `<div class="section-title">${g}</div><div class="tools-grid">${ids.map(id => { const [, l, ic, c] = byId[id]; return `<button class="tool" data-id="${id}"><div class="ti" style="background-color:${c};--c:${c}">${icon(ic)}</div><span>${l}</span></button>`; }).join('')}</div>`).join('')}
+    ${[...(recentTools().filter(id => byId[id]).length ? [['Recently used', recentTools().filter(id => byId[id]).slice(0, 4)]] : []), ...TOOL_GROUPS].map(([g, ids]) => `<div class="section-title">${g}</div><div class="tools-grid">${ids.map(id => { const [, l, ic, c] = byId[id]; return `<button class="tool" data-id="${id}" data-en="${esc(l.toLowerCase())}"><div class="ti" style="background-color:${c};--c:${c}">${icon(ic)}</div><span>${l}</span></button>`; }).join('')}</div>`).join('')}
     <div class="empty apps-none" hidden><div class="empty-art">${scene('search')}</div><p>No tool matches that search.</p></div><div style="height:90px"></div>`;
   screen.querySelector('#newBtn').onclick = createMenu;
   const q = screen.querySelector('.apps-search input');
   q.oninput = () => {
     const v = q.value.trim().toLowerCase(); let any = false;
     screen.querySelectorAll('.tools-grid').forEach(g => {
-      let n = 0; g.querySelectorAll('.tool').forEach(t => { const words = t.textContent.toLowerCase().split(/[^a-z0-9]+/), hit = !v || (v.includes(' ') ? t.textContent.toLowerCase().includes(v) : words.some(w => w.startsWith(v)) || t.dataset.id.startsWith(v)); t.hidden = !hit; if (hit) n++; });
+      let n = 0; g.querySelectorAll('.tool').forEach(t => { const shown = `${t.dataset.en} ${t.textContent.toLowerCase()}`, words = shown.split(/[^\p{L}\p{M}\p{N}]+/u), hit = !v || (v.includes(' ') ? shown.includes(v) : words.some(w => w.startsWith(v)) || t.dataset.id.startsWith(v)); t.hidden = !hit; if (hit) n++; });
       g.hidden = !n; g.previousElementSibling.hidden = !n; if (n) any = true;
     });
     screen.querySelector('.apps-banner').hidden = !!v; screen.querySelector('.apps-none').hidden = any;
@@ -1086,7 +1087,7 @@ function renderSettings(screen) {
       : `<button class="list-item" id="lkSet">${icon('lock-keyhole')}<div class="grow">Set up App lock<div class="sub">Protect OfficeMate and the Private folder with a PIN</div></div>${icon('chevron-right', 'sm')}</button>`}
       <button class="list-item" id="lkPriv">${icon('folder-lock')}<div class="grow">Private folder<div class="sub">Encrypted files hidden behind your PIN</div></div>${icon('chevron-right', 'sm')}</button>
     </div>
-    <div class="section-title">${tr('backup')} &amp; ${tr('storage')}</div>
+    <div class="section-title">${tr('backup')} ${getSettings().lang === 'mr' ? 'आणि' : '&amp;'} ${tr('storage')}</div>
     <div class="list-group">
       <button class="list-item" id="bkExport">${icon('archive')}<div class="grow">${tr('exportZip')}<div class="sub">Save all documents &amp; settings into one ZIP file</div></div>${icon('chevron-right', 'sm')}</button>
       <button class="list-item" id="bkImport">${icon('upload')}<div class="grow">${tr('importZip')}<div class="sub">Restore files from a previous OfficeMate backup ZIP</div></div>${icon('chevron-right', 'sm')}</button>
@@ -1113,7 +1114,7 @@ function renderSettings(screen) {
     const go = () => { setSetting('seed', b.dataset.seed); applyTheme(); const st = screen.scrollTop; renderShell(); document.querySelector('#app > .screen:not(.screen-ghost)').scrollTop = st; };
     if (document.startViewTransition) document.startViewTransition(go); else go();
   });
-  screen.querySelectorAll('[data-lang]').forEach(b => b.onclick = () => { setSetting('lang', b.dataset.lang); renderShell(); });
+  screen.querySelectorAll('[data-lang]').forEach(b => b.onclick = () => { setSetting('lang', b.dataset.lang); renderShell(); setLanguage(b.dataset.lang); });
   screen.querySelector('#bkExport').onclick = async () => {
     try {
       const zip = await withLoading('Creating backup…', async () => {
@@ -1216,6 +1217,7 @@ Lock.initAppLock();
 try { const st = JSON.parse(localStorage.getItem('om_settings_v1') || '{}'); if ('aiKey' in st || 'aiProvider' in st || 'aiModel' in st || 'aiBaseUrl' in st) { delete st.aiKey; delete st.aiProvider; delete st.aiModel; delete st.aiBaseUrl; localStorage.setItem('om_settings_v1', JSON.stringify(st)); } localStorage.removeItem('om_ai_chat_v1'); } catch {}
 installSprite();
 applyTheme();
+setLanguage(getSettings().lang).catch(e => console.warn('language', e));
 renderShell();
 { // hide the start-up logo once the app is ready (shown at least ~1.1 s)
   const sp = document.getElementById('splash');

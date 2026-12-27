@@ -43,6 +43,7 @@ export async function phone(disk = {}, settings = {}) {
     try { return JSON.stringify({ ok: true, data: calls[d.pluginId]?.[d.methodName]?.(disk, (o.path || '').replace('file://', ''), o) || {} }); } catch (e) { return JSON.stringify({ error: String(e.message) }); }
   });
   const headers = Object.entries(PLUGINS).map(([name, m]) => ({ name, methods: [...m.map(x => ({ name: x, rtype: 'promise' })), { name: 'addListener', rtype: 'callback' }, { name: 'removeListener', rtype: 'none' }] }));
+  if (Object.keys(settings).length) await page.addInitScript(([k, v]) => localStorage.setItem(k, JSON.stringify(v)), ['om_settings_v1', settings]);
   await page.addInitScript(`window.androidBridge={postMessage(s){const d=JSON.parse(s);if(!d.callbackId||d.methodName==='addListener')return;window.__native(s).then(r=>{r=JSON.parse(r);window.Capacitor.fromNative({callbackId:d.callbackId,pluginId:d.pluginId,methodName:d.methodName,success:!!r.ok,data:r.data,error:r.ok?undefined:{message:r.error}})})}};window.WEBVIEW_SERVER_URL='https://localhost';${bridge};window.Capacitor.PluginHeaders=${JSON.stringify(headers)};`);
   await page.route('**/*', (r) => {
     const u = new URL(r.request().url()), ocr = /\/ocr\/(\w+\.gz)$/.exec(u.pathname);

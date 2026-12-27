@@ -10,7 +10,8 @@
     "android:sync": "vite build && npx cap sync android",
     "android:apk": "vite build && npx cap sync android && cd android && ./gradlew assembleDebug",
     "prebuild": "cp node_modules/pdfjs-dist/legacy/build/pdf.worker.min.mjs public/pdf.worker.min.js",
-    "publish-update": "npm run build && node scripts/make-update.mjs"
+    "publish-update": "npm run build && node scripts/make-update.mjs",
+    "test": "node --test --test-concurrency=4 \"tests/*.test.mjs\""
   },
   "keywords": [],
   "author": "",
@@ -46,6 +47,7 @@
   "devDependencies": {
     "@capacitor/assets": "^4.0.0",
     "@capacitor/cli": "^7.6.11",
+    "playwright": "1.63.0",
     "vite": "^6.4.6"
   },
   "type": "module"

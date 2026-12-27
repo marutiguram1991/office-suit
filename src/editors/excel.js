@@ -311,9 +311,9 @@ export async function mount(container, ctx, opts) {
         tb(r, { icon: 'eraser', title: 'Clear', onClick: clearMenu });
       },
       Insert(r) {
-        tb(r, { icon: 'sigma', label: 'AutoSum', onClick: autoSum });
-        tb(r, { icon: 'square-function', label: 'Function', onClick: insertFunction });
-        tb(r, { icon: 'chart-column', label: 'Chart', onClick: chart });
+        tb(r, { icon: 'sigma', label: 'AutoSum', onClick: () => autoSum() });
+        tb(r, { icon: 'square-function', label: 'Function', onClick: () => insertFunction() });
+        tb(r, { icon: 'chart-column', label: 'Chart', onClick: () => chart() });
         tb(r, { icon: 'zap', label: 'Quick analysis', onClick: quickAnalysis });
         tb(r, { icon: 'table-properties', label: 'Pivot table', onClick: pivotTable });
         tb(r, { icon: 'link', label: 'Link', onClick: editLink });
@@ -543,7 +543,7 @@ export async function mount(container, ctx, opts) {
   }
   async function sheetMenu(i) {
     const s = wb.sheets[i];
-    const r = await actionSheet(s.name, [{ icon: 'pencil', label: 'Rename', value: 'ren' }, { icon: 'copy', label: 'Duplicate', value: 'dup' }, { icon: 'palette', label: 'Tab color', value: 'color' }, { icon: s.protect ? 'lock-open' : 'lock', label: s.protect ? 'Unprotect sheet' : 'Protect sheet', value: 'prot' }, { icon: 'arrow-left', label: 'Move left', value: 'l' }, { icon: 'arrow-right', label: 'Move right', value: 'r' }, { icon: 'trash-2', label: 'Delete sheet', value: 'del', danger: true }]);
+    const r = await actionSheet(s.name, [{ icon: 'pencil', label: 'Rename', value: 'ren' }, { icon: 'copy', label: 'Duplicate', value: 'dup' }, { icon: 'palette', label: 'Tab color', value: 'color' }, { icon: s.protect ? 'lock-open' : 'lock', label: s.protect ? 'Unprotect sheet' : 'Protect sheet', value: 'prot' }, { icon: 'arrow-left', label: 'Move left', value: 'l' }, { icon: 'arrow-right', label: 'Move right', value: 'r' }, { icon: 'trash-2', label: 'Delete sheet', value: 'del', danger: true }], { own: true });
     if (!r) return;
     if (r === 'color') return tabColor(i);
     if (r === 'prot') { const k = S; S = s; await protectSheet(); S = k; return; }
@@ -919,7 +919,7 @@ export async function mount(container, ctx, opts) {
     const rule = dvAt(r, c); const items = dvItems(rule);
     if (!items.length) return toast('The list is empty');
     const cur0 = display(r, c).text;
-    const v = await actionSheet(addr(r, c), items.map(x => ({ icon: x === cur0 ? 'check' : '', label: x, value: '\u0001' + x })).concat([{ icon: 'eraser', label: 'Clear', value: '\u0002' }]));
+    const v = await actionSheet(addr(r, c), items.map(x => ({ icon: x === cur0 ? 'check' : '', label: x, own: true, value: '\u0001' + x })).concat([{ icon: 'eraser', label: 'Clear', value: '\u0002' }]));
     if (!v) return;
     setCell(r, c, v === '\u0002' ? '' : v.slice(1)); refresh(); changed();
   }
@@ -1531,7 +1531,7 @@ export async function mount(container, ctx, opts) {
       <div class="flt-ab"><input class="a" placeholder="Value" value="${esc(rule.a ?? '')}"><input class="b" placeholder="and" value="${esc(rule.b ?? '')}"></div>
       <input class="flt-q" placeholder="Search values">
       <label class="flt-all"><input type="checkbox" class="all"> <b>(Select all)</b></label>
-      <div class="flt-list">${vals.map((v, i) => `<label data-t="${esc(v.toLowerCase())}"><input type="checkbox" data-i="${i}" ${sel.has(v) ? 'checked' : ''}> <span>${esc(v || '(Blanks)')}</span><small>${counts.get(v)}</small></label>`).join('')}</div></div>`);
+      <div class="flt-list">${vals.map((v, i) => `<label data-t="${esc(v.toLowerCase())}"><input type="checkbox" data-i="${i}" ${sel.has(v) ? 'checked' : ''}> <span${v ? ' class="no-tr"' : ''}>${esc(v || '(Blanks)')}</span><small>${counts.get(v)}</small></label>`).join('')}</div></div>`);
     const boxes = [...body.querySelectorAll('.flt-list input')], all = body.querySelector('.all'), opSel = body.querySelector('.op');
     const syncAll = () => { const vis = boxes.filter(b => b.parentNode.style.display !== 'none'); all.checked = vis.every(b => b.checked); all.indeterminate = !all.checked && vis.some(b => b.checked); };
     const syncAB = () => { const op = opSel.value; body.querySelector('.flt-ab').style.display = op && !['above', 'below'].includes(op) ? '' : 'none'; body.querySelector('.b').style.display = op === 'between' ? '' : 'none'; };
@@ -1602,7 +1602,7 @@ export async function mount(container, ctx, opts) {
       if (r < cur.r - 1) { setCell(cur.r, cur.c, `=${fn}(${addr(r + 1, cur.c)}:${addr(cur.r - 1, cur.c)})`); refresh(); changed(); return; }
       let c = cur.c - 1; while (c >= 0 && typeof valueOf(S, cur.r, c) === 'number') c--;
       if (c < cur.c - 1) { setCell(cur.r, cur.c, `=${fn}(${addr(cur.r, c + 1)}:${addr(cur.r, cur.c - 1)})`); refresh(); changed(); return; }
-      startEdit(cur.r, cur.c, '=${fn}('); return;
+      startEdit(cur.r, cur.c, `=${fn}(`); return;
     }
     setCell(g.r2 + 1, g.c1, `=${fn}(${addr(g.r1, g.c1)}:${addr(g.r2, g.c2)})`); select(g.r2 + 1, g.c1); refresh(); changed();
   }
@@ -2219,7 +2219,7 @@ export async function mount(container, ctx, opts) {
   async function allNotes() {
     const list = []; for (const sh of wb.sheets) for (const k in sh.cells) { const cl = sh.cells[k]; if (cl.n) { const [r, c] = k.split(',').map(Number); list.push({ sh, r, c, n: cl.n }); } }
     if (!list.length) return toast('No notes in this workbook');
-    const i = await actionSheet('Notes', list.map((o, i) => ({ icon: 'message-square', label: `${wb.sheets.length > 1 ? o.sh.name + '!' : ''}${addr(o.r, o.c)} — ${o.n.slice(0, 70)}`, value: String(i) })));
+    const i = await actionSheet('Notes', list.map((o, i) => ({ icon: 'message-square', label: `${wb.sheets.length > 1 ? o.sh.name + '!' : ''}${addr(o.r, o.c)} — ${o.n.slice(0, 70)}`, own: true, value: String(i) })));
     if (i == null) return; const o = list[+i]; if (o.sh !== S) { S = o.sh; renderAll(); } select(o.r, o.c);
   }
   async function goTo() {
