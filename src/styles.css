@@ -670,6 +670,14 @@ table.grid td span.rot-v { display: inline-block; writing-mode: vertical-rl; tex
 .doc-page .toc { border: 1px dashed #B4C6E7; border-radius: 6px; padding: 8px 12px; margin: 6pt 0; background: #F7F9FD; }
 .doc-page .toc a { color: #1F3864; text-decoration: none; }
 .doc-page span.om-comment { border-bottom: 2px solid #E8B400; }
+.doc-page.om-src { white-space: pre-wrap; } /* text straight from Word keeps its spaces and tabs */
+.doc-page.om-src p { margin: 0; }
+.doc-page.om-src span.om-comment { background: #FFF2A8; }
+.doc-page .om-obj:not(.fn-ref) { background: rgba(100,116,139,.12); border-radius: 3px; padding: 0 2px; }
+.doc-page .fn-ref.om-obj { vertical-align: super; font-size: .7em; color: #2F5496; }
+.doc-page .om-pb { display: block; border-top: 2px dashed #bbb; margin: 14px 0; height: 0; }
+.doc-page li.om-gap { list-style: none; }
+.doc-page .om-note { color: #475569; }
 .doc-page sup.fn-ref { color: #2F5496; }
 .doc-page .footnotes hr { width: 35%; margin: 12pt 0 6pt; border: 0; border-top: 1px solid #999; }
 .doc-page pre { background: #F4F4F4; padding: 8px 10px; border-radius: 4px; white-space: pre-wrap; }

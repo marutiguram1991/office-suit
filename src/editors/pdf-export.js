@@ -21,7 +21,7 @@ export async function elementToPdf(html, { width = 794, height = 1123, margin = 
   let first = true;
   for (const chunk of chunks) {
     const host = document.createElement('div');
-    host.className = 'doc-page';
+    host.className = 'doc-page' + (/ data-p=/.test(html) ? ' om-src' : '');
     host.style.cssText = `position:fixed;left:-10000px;top:0;width:${contentW}px;padding:0;margin:0;min-height:0;box-shadow:none;transform:none;background:${bgc}${columns > 1 ? `;column-count:${columns};column-gap:32px` : ''}`;
     host.innerHTML = chunk;
     document.body.appendChild(host);

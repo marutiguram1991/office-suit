@@ -2,10 +2,11 @@
 // (charts, pictures, pivot tables, themes…) stays as it was. Throws when an edit cannot be expressed that way;
 // the caller then rebuilds the file from the app's own model.
 import { adjustRefs, adjustSpan, renameRefs, addr, colName } from './formula.js';
-import { NS, REL, kids, kid, deep, isOn, parseXml, resolvePath, relsPath, parseArea, areaStr, dvRules } from './xlsx-read.js';
+import { REL, kids, kid, deep, isOn, parseXml, relsPath, make, add, place, setAttr, openPackage } from '../core/package.js';
+import { NS, parseArea, areaStr, dvRules } from './xlsx-read.js';
 import { shiftLines, renameSheet } from './xlsx-shift.js';
 
-const PKG = 'http://schemas.openxmlformats.org/package/2006/relationships', TYPE = REL + '/', APP = 'application/vnd.openxmlformats-officedocument.spreadsheetml.';
+const APP = 'application/vnd.openxmlformats-officedocument.spreadsheetml.';
 const META = '_officemate';
 const isF = (v) => typeof v === 'string' && v[0] === '=' && v.length > 1;
 const same = (a, b) => JSON.stringify(a ?? null) === JSON.stringify(b ?? null);
@@ -14,62 +15,9 @@ const argb = (c) => 'FF' + String(c || '#000000').replace('#', '').toUpperCase()
 const ORDER = ['sheetPr', 'dimension', 'sheetViews', 'sheetFormatPr', 'cols', 'sheetData', 'sheetCalcPr', 'sheetProtection', 'protectedRanges', 'scenarios', 'autoFilter', 'sortState', 'dataConsolidate', 'customSheetViews', 'mergeCells', 'phoneticPr', 'conditionalFormatting', 'dataValidations', 'hyperlinks', 'printOptions', 'pageMargins', 'pageSetup', 'headerFooter', 'rowBreaks', 'colBreaks', 'customProperties', 'cellWatches', 'ignoredErrors', 'smartTags', 'drawing', 'legacyDrawing', 'legacyDrawingHF', 'drawingHF', 'picture', 'oleObjects', 'controls', 'webPublishItems', 'tableParts', 'extLst'];
 const FONT = ['b', 'i', 'strike', 'condense', 'extend', 'outline', 'shadow', 'u', 'vertAlign', 'sz', 'color', 'name', 'family', 'charset', 'scheme'];
 
-const make = (parent, tag, attrs = {}) => { // same namespace and prefix as the parent
-  const e = parent.ownerDocument.createElementNS(parent.namespaceURI, (parent.prefix ? parent.prefix + ':' : '') + tag);
-  for (const k in attrs) if (attrs[k] != null) e.setAttribute(k, attrs[k]);
-  return e;
-};
-const add = (parent, tag, attrs) => parent.appendChild(make(parent, tag, attrs));
-/** Insert in schema order. */
-function place(parent, el, order) {
-  const i = order.indexOf(el.localName);
-  return parent.insertBefore(el, Array.from(parent.children).find(c => order.indexOf(c.localName) > i) || null);
-}
 const need = (ws, tag) => kid(ws, tag) || place(ws, make(ws, tag), ORDER);
-const setAttr = (el, k, v) => (v == null || v === false ? el.removeAttribute(k) : el.setAttribute(k, v));
 /** Import a string of elements written without a prefix. */
 const fromStr = (ws, str) => Array.from(parseXml(`<x xmlns="${ws.namespaceURI}">${str}</x>`).documentElement.children).map(e => ws.ownerDocument.importNode(e, true));
-
-/* ---------- the package ---------- */
-async function openPackage(buf) {
-  const { default: JSZip } = await import('jszip');
-  const zip = await JSZip.loadAsync(buf), docs = new Map();
-  const pkg = {
-    zip,
-    has: (p) => docs.has(p) || !!zip.file(p),
-    async doc(p) { if (!docs.has(p)) { const f = zip.file(p); docs.set(p, f ? parseXml(await f.async('string')) : null); } return docs.get(p); },
-    put(p, xml) { const d = parseXml(xml); docs.set(p, d); return d; },
-    text: async (p) => { const f = zip.file(p); return f ? f.async('string') : ''; },
-    drop(p) { docs.delete(p); zip.remove(p); },
-    /** Relationships of a part: [{ el, id, type, path }] */
-    async rels(p) {
-      const d = await pkg.doc(relsPath(p));
-      return d ? Array.from(d.documentElement.children).map(el => ({ el, id: el.getAttribute('Id'), type: (el.getAttribute('Type') || '').split('/').pop(), ext: el.getAttribute('TargetMode') === 'External', path: el.getAttribute('TargetMode') === 'External' ? el.getAttribute('Target') : resolvePath(p, el.getAttribute('Target') || '') })) : [];
-    },
-    async relate(p, type, target, external) {
-      const rp = relsPath(p), d = await pkg.doc(rp) || pkg.put(rp, `<Relationships xmlns="${PKG}"/>`), used = new Set(Array.from(d.documentElement.children).map(e => e.getAttribute('Id')));
-      let n = 1; while (used.has('rIdOm' + n)) n++;
-      add(d.documentElement, 'Relationship', { Id: 'rIdOm' + n, Type: TYPE + type, Target: external ? target : '/' + target, TargetMode: external ? 'External' : null });
-      return 'rIdOm' + n;
-    },
-    async type(path, contentType) {
-      const root = (await pkg.doc('[Content_Types].xml')).documentElement, name = '/' + path;
-      Array.from(root.children).filter(e => e.getAttribute('PartName') === name).forEach(e => e.remove());
-      if (contentType) add(root, 'Override', { PartName: name, ContentType: contentType });
-    },
-    async defaultType(ext, contentType) {
-      const root = (await pkg.doc('[Content_Types].xml')).documentElement;
-      if (!Array.from(root.children).some(e => e.localName === 'Default' && e.getAttribute('Extension').toLowerCase() === ext)) root.insertBefore(make(root, 'Default', { Extension: ext, ContentType: contentType }), root.firstChild);
-    },
-    free(pattern) { let n = 1; while (pkg.has(pattern.replace('#', n))) n++; return pattern.replace('#', n); },
-    bytes() {
-      const ser = new XMLSerializer();
-      for (const [p, d] of docs) if (d) zip.file(p, '<?xml version="1.0" encoding="UTF-8" standalone="yes"?>\n' + ser.serializeToString(d).replace(/^<\?xml[^>]*\?>\s*/, ''));
-      return zip.generateAsync({ type: 'uint8array', compression: 'DEFLATE' });
-    },
-  };
-  return pkg;
-}
 
 /* ---------- styles ---------- */
 function styleBook(doc, src, numFmt) {

@@ -13,6 +13,12 @@ const FONTS = ['Calibri', 'Arial', 'Times New Roman', 'Georgia', 'Verdana', 'Cou
 const SIZES = [8, 9, 10, 10.5, 11, 12, 14, 16, 18, 20, 24, 28, 32, 36, 48, 72];
 const PAGES = { A4: [794, 1123], Letter: [816, 1056], Legal: [816, 1344], A5: [559, 794] };
 
+/** Word files are read with every part of them remembered, so edits can be saved into the same file. */
+async function openDocx(file) {
+  try { const { readDocx } = await import('./docx-read.js'); return await readDocx(await file.arrayBuffer()); }
+  catch (e) { console.warn('docx read', e); return null; } // an unusual file: loadContent then uses mammoth
+}
+
 async function loadContent(file, opts) {
   if (opts.template) return opts.template.html();
   if (!file) return '<p><br></p>';
@@ -94,21 +100,39 @@ function mdToHtml(md) {
 
 export async function mount(container, ctx, opts) {
   const settings = getSettings();
-  const html = safeHtml(await loadContent(opts.file, opts));
-  const layout = { size: 'A4', orient: 'portrait', margin: 96, header: '', footer: '', pageNum: '', watermark: '', pageColor: '', columns: 1, ...(await loadLayout(opts.file)) };
+  const doc = opts.file && extOf(opts.file.name) === 'docx' ? await openDocx(opts.file) : null, src = doc?.src || null;
+  const html = safeHtml(doc ? doc.html : await loadContent(opts.file, opts));
+  const layout = { size: 'A4', orient: 'portrait', margin: 96, header: '', footer: '', pageNum: '', watermark: '', pageColor: '', columns: 1, ...doc?.page, ...(await loadLayout(opts.file)) };
+  if (doc) for (const k of ['size', 'orient', 'margin', 'columns', 'pageColor']) layout[k] = doc.page[k] ?? { columns: 1, pageColor: '' }[k]; // the page itself knows best
+  const layout0 = { ...layout }, ownKeys = ['pageNum', 'watermark', 'track'].some(k => layout[k]);
   let pageView = settings.pageView && window.innerWidth >= 700;
   let readMode = false;
   let savedRange = null;
 
   const page = h(`<div class="doc-page" contenteditable="true" spellcheck="${settings.spell}"></div>`);
   page.innerHTML = html;
+  if (src) { page.classList.add('om-src'); src.author = settings.author; }
   const scroll = h('<div class="doc-scroll"></div>');
   const wrap = h('<div style="position:relative"></div>');
   wrap.appendChild(page); scroll.appendChild(wrap);
   const findHost = h('<div></div>');
   const status = h('<div class="statusbar"><span class="wc"></span><span class="zm"></span></div>');
 
-  const exec = (cmd, val = null) => { restore(); page.focus(); document.execCommand(cmd, false, val); changed(); };
+  const exec = (cmd, val = null) => { restore(); page.focus(); document.execCommand(cmd, false, val); if (src && /^(formatBlock|insert(Un)?[Oo]rderedList)$/.test(cmd)) unnest(); changed(); };
+  /** Browsers put a new heading or list inside the old paragraph; it has to take the paragraph's place. */
+  function unnest() {
+    const B = /^(P|H[1-6]|UL|OL|BLOCKQUOTE|PRE|DIV)$/, s = getSelection(), at = s.rangeCount && [s.anchorNode, s.anchorOffset, s.focusNode, s.focusOffset];
+    for (const p of page.querySelectorAll('p[data-p]')) {
+      const b = [...p.children].find(c => B.test(c.nodeName)); if (!b) continue;
+      const first = /^[UO]L$/.test(b.nodeName) ? b.querySelector('li') : b, items = b.querySelectorAll('li'), last = items.length ? items[items.length - 1] : b;
+      const lead = []; for (let n = p.firstChild; n !== b; n = n.nextSibling) lead.push(n);
+      first.prepend(...lead);
+      while (b.nextSibling && !B.test(b.nextSibling.nodeName)) last.appendChild(b.nextSibling);
+      if (first && !first.dataset.p) { first.dataset.p = p.dataset.p; if (p.style.textAlign && !first.style.textAlign) first.style.textAlign = p.style.textAlign; }
+      p.replaceWith(...p.childNodes);
+    }
+    if (at && page.contains(at[0]) && page.contains(at[2])) s.setBaseAndExtent(...at);
+  }
   const saveSel = () => { const s = getSelection(); if (s.rangeCount && page.contains(s.anchorNode)) savedRange = s.getRangeAt(0).cloneRange(); };
   const restore = () => { if (savedRange && document.activeElement !== page) { const s = getSelection(); s.removeAllRanges(); s.addRange(savedRange); } };
   document.addEventListener('selectionchange', saveSel);
@@ -117,8 +141,9 @@ export async function mount(container, ctx, opts) {
   function styleSelection(prop, value) {
     restore(); page.focus();
     document.execCommand('styleWithCSS', false, false);
-    document.execCommand('fontSize', false, '7');
-    page.querySelectorAll('font[size="7"]').forEach(f => {
+    const family = prop === 'fontFamily'; // marking with a size would wipe the sizes already there
+    document.execCommand(family ? 'fontName' : 'fontSize', false, family ? 'om-mark' : '7');
+    page.querySelectorAll(family ? 'font[face="om-mark"]' : 'font[size="7"]').forEach(f => {
       const sp = document.createElement('span'); sp.style[prop] = value;
       sp.innerHTML = f.innerHTML; f.replaceWith(sp);
       sp.querySelectorAll('span').forEach(inner => { if (inner.style[prop]) inner.style[prop] = ''; });
@@ -130,10 +155,20 @@ export async function mount(container, ctx, opts) {
   function wrapSelection(styles, cls) {
     restore(); page.focus();
     const s = getSelection(); if (!s.rangeCount || s.isCollapsed) { toast('Select some text first'); return false; }
+    if (cls) { // around the text as it is: its own size and colour stay
+      const g = s.getRangeAt(0), w = document.createTreeWalker(page, NodeFilter.SHOW_TEXT), list = []; let t; while ((t = w.nextNode())) if (g.intersectsNode(t)) list.push(t);
+      const { startContainer: a, startOffset: i, endContainer: b, endOffset: j } = g;
+      for (let n of list) {
+        if (n === b) n.splitText(j); if (n === a) n = n.splitText(i);
+        if (!n.data || (!n.data.trim() && n.parentElement.closest('table,ul,ol') === n.parentElement)) continue;
+        const sp = document.createElement('span'); Object.assign(sp.style, styles); sp.className = cls; n.replaceWith(sp); sp.appendChild(n);
+      }
+      changed(); return true;
+    }
     document.execCommand('styleWithCSS', false, false);
     document.execCommand('fontSize', false, '7');
     page.querySelectorAll('font[size="7"]').forEach(f => {
-      const sp = document.createElement('span'); Object.assign(sp.style, styles); if (cls) sp.className = cls;
+      const sp = document.createElement('span'); Object.assign(sp.style, styles);
       sp.innerHTML = f.innerHTML; f.replaceWith(sp);
       sp.querySelectorAll('span').forEach(inner => { for (const k in styles) inner.style[k] = ''; });
     });
@@ -241,22 +276,25 @@ export async function mount(container, ctx, opts) {
   async function addComment() {
     saveSel(); const s = getSelection(); if (!s.rangeCount || s.isCollapsed) return toast('Select the text to comment on');
     const t = await prompt('Comment', '', { placeholder: 'Write a comment' }); if (!t || !t.trim()) return;
-    wrapSelection({ backgroundColor: '#FFF2A8' }, 'om-comment');
-    page.querySelectorAll('span.om-comment:not([data-c])').forEach(sp => { sp.dataset.c = t.trim(); sp.title = t.trim(); });
+    const cn = Date.now().toString(36); wrapSelection({ backgroundColor: '#FFF2A8' }, 'om-comment');
+    page.querySelectorAll('span.om-comment:not([data-c])').forEach(sp => { sp.dataset.c = t.trim(); sp.title = t.trim(); sp.dataset.cn = cn; });
   }
   async function commentsList() {
-    const cs = [...page.querySelectorAll('span.om-comment[data-c]')]; if (!cs.length) return toast('No comments');
-    const v = await sheet('Comments', cs.map((c, i) => ({ icon: 'message-square', label: `“${c.textContent.slice(0, 30)}” — ${c.dataset.c.slice(0, 60)}`, value: String(i) })).concat(['-', { icon: 'trash-2', label: 'Delete all comments', value: 'del', danger: true }]));
+    const groups = new Map(); // one comment can cover several pieces of text
+    page.querySelectorAll('span.om-comment[data-c]').forEach((c, i) => { const k = c.dataset.cid ? 'w' + c.dataset.cid : c.dataset.cn || i; groups.set(k, [...(groups.get(k) || []), c]); });
+    const cs = [...groups.values()]; if (!cs.length) return toast('No comments');
+    const remove = (list) => { list.forEach(c => c.replaceWith(...c.childNodes)); page.normalize(); changed(); };
+    const v = await sheet('Comments', cs.map((g, i) => ({ icon: 'message-square', label: `“${g.map(c => c.textContent).join('').slice(0, 30)}” — ${g[0].dataset.c.slice(0, 60)}`, value: String(i) })).concat(['-', { icon: 'trash-2', label: 'Delete all comments', value: 'del', danger: true }]));
     if (v == null) return;
-    if (v === 'del') { cs.forEach(c => c.replaceWith(...c.childNodes)); page.normalize(); changed(); return; }
-    const c = cs[+v]; c.scrollIntoView({ block: 'center', behavior: 'smooth' });
-    const w = await sheet(c.dataset.c, [{ icon: 'trash-2', label: 'Delete comment', value: 'd', danger: true }]); if (w) { c.replaceWith(...c.childNodes); page.normalize(); changed(); }
+    if (v === 'del') return remove(cs.flat());
+    const g = cs[+v]; g[0].scrollIntoView({ block: 'center', behavior: 'smooth' });
+    if (await sheet(g[0].dataset.c, [{ icon: 'trash-2', label: 'Delete comment', value: 'd', danger: true }])) remove(g);
   }
   function insertFootnote() {
     restore(); saveSel();
     prompt('Footnote', '', { placeholder: 'Footnote text' }).then(t => {
       if (!t || !t.trim()) return;
-      let box = page.querySelector('.footnotes'); const n = (box ? box.querySelectorAll('p').length : 0) + 1;
+      let box = page.querySelector('.footnotes:not(.om-note)'); const n = page.querySelectorAll('.footnotes p').length + 1;
       exec('insertHTML', `<sup class="fn-ref">${n}</sup>`);
       if (!box) { box = document.createElement('div'); box.className = 'footnotes'; box.innerHTML = '<hr>'; page.appendChild(box); }
       const p = document.createElement('p'); p.style.fontSize = '9pt'; p.innerHTML = `<sup>${n}</sup> ${esc(t.trim())}`; box.appendChild(p); changed();
@@ -296,7 +334,7 @@ export async function mount(container, ctx, opts) {
   const shell = createShell(container, {
     kind: 'word', ctx, undo: () => exec('undo'), redo: () => exec('redo'),
     actions: [`<button class="icon-btn" data-a="read">${icon('book-open')}</button>`],
-    build: async () => ({ blob: await htmlToDocx(cleanHtml(), { ...layout, title: baseName(ctx.name), author: settings.author, keywords: 'om-layout:' + JSON.stringify(layout) }), ext: 'docx' }),
+    build: async () => { const kept = await patchOriginal(); ctx.patched = !!kept; return { ext: 'docx', blob: kept || await htmlToDocx(cleanHtml(), { ...layout, title: baseName(ctx.name), author: settings.author, keywords: 'om-layout:' + JSON.stringify(layout) }) }; },
     exports: [
       { label: 'Export as PDF', icon: 'file-type', run: exportPdf },
       { label: 'Export as Text (.txt)', icon: 'file-text', run: () => shell.exportFile(new Blob([page.innerText], { type: 'text/plain' }), baseName(ctx.name) + '.txt') },
@@ -647,6 +685,16 @@ export async function mount(container, ctx, opts) {
     }
   });
 
+  if (src) src.html0 = cleanHtml();
+  /** Save into the opened file itself, so headers, comments, charts and styles stay. null: not possible. */
+  async function patchOriginal() {
+    if (!src) return null;
+    try {
+      const { patchDocx } = await import('./docx-patch.js');
+      const own = ownKeys || ['pageNum', 'watermark', 'track'].some(k => layout[k]);
+      return new Blob([await patchDocx(src, cleanHtml(), { page0: layout0, page: { ...layout }, keywords: own ? 'om-layout:' + JSON.stringify(layout) : null })], { type: 'application/vnd.openxmlformats-officedocument.wordprocessingml.document' });
+    } catch (e) { console.warn('docx patch', e); return null; }
+  }
   function cleanHtml() {
     const c = page.cloneNode(true);
     c.querySelectorAll('mark.om-find').forEach(m => m.replaceWith(...m.childNodes));

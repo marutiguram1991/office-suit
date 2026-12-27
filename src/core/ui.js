@@ -108,7 +108,7 @@ export async function prompt(title, value = '', { placeholder = '', label = '', 
     collect: (el) => el.querySelector('input').value,
     onOpen: (el, finish) => {
       const i = el.querySelector('input'); setTimeout(() => { i.focus(); i.select(); }, 60);
-      i.onkeydown = (e) => { if (e.key === 'Enter' && !isComposing(e)) finish(i.value); };
+      i.onkeydown = (e) => { if (e.key === 'Enter' && !isComposing(e)) { e.preventDefault(); finish(i.value); } }; // else the key also lands in the document that gets the focus back
     },
   });
   return r;

@@ -1,26 +1,9 @@
 // Reads the parts of an .xlsx file that SheetJS skips: full cell styles, frozen panes, tab colours,
 // dropdowns and named ranges. The save (xlsx-patch.js) uses the same helpers.
 import { colIndex, addr } from './formula.js';
+import { REL, kids, kid, deep, isOn, parseXml, resolvePath } from '../core/package.js';
 
 export const NS = 'http://schemas.openxmlformats.org/spreadsheetml/2006/main';
-export const REL = 'http://schemas.openxmlformats.org/officeDocument/2006/relationships';
-export const kids = (el, tag) => (el ? Array.from(el.children).filter(e => e.localName === tag) : []);
-export const kid = (el, tag) => (el ? Array.from(el.children).find(e => e.localName === tag) || null : null);
-export const deep = (el, tag) => Array.from(el.getElementsByTagNameNS('*', tag));
-export const isOn = (v) => v === '1' || v === 'true';
-export function parseXml(x) {
-  const d = new DOMParser().parseFromString(x, 'application/xml');
-  if (d.getElementsByTagName('parsererror').length) throw new Error('Damaged XML part');
-  return d;
-}
-/** "a/b/c.xml" + "../d.xml" → "a/d.xml" */
-export function resolvePath(from, target) {
-  if (target[0] === '/') return target.slice(1);
-  const out = from.split('/').slice(0, -1);
-  for (const p of target.split('/')) { if (p === '..') out.pop(); else if (p !== '.') out.push(p); }
-  return out.join('/');
-}
-export const relsPath = (p) => p.replace(/([^/]*)$/, '_rels/$1.rels');
 
 /** "A1", "A1:B4", "A:B", "2:5" → { r1, c1, r2, c2, cols?, rows? } */
 export function parseArea(ref) {

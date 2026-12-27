@@ -4,12 +4,12 @@ import {
   ImageRun, ExternalHyperlink, LevelFormat, BorderStyle, PageBreak, ShadingType, PageOrientation, Header, Footer, PageNumber,
 } from 'docx';
 
-const PX_TO_TWIP = 15; // 1px @96dpi = 15 twips
+export const PX_TO_TWIP = 15; // 1px @96dpi = 15 twips
 const HEAD = { H1: HeadingLevel.HEADING_1, H2: HeadingLevel.HEADING_2, H3: HeadingLevel.HEADING_3, H4: HeadingLevel.HEADING_4, H5: HeadingLevel.HEADING_5, H6: HeadingLevel.HEADING_6 };
 const ALIGN = { center: AlignmentType.CENTER, right: AlignmentType.RIGHT, justify: AlignmentType.JUSTIFIED, left: AlignmentType.LEFT, start: AlignmentType.LEFT, end: AlignmentType.RIGHT };
-const BLOCK = /^(P|DIV|H[1-6]|UL|OL|LI|TABLE|BLOCKQUOTE|HR|PRE|SECTION|ARTICLE|HEADER|FOOTER)$/;
+export const BLOCK = /^(P|DIV|H[1-6]|UL|OL|LI|TABLE|BLOCKQUOTE|HR|PRE|SECTION|ARTICLE|HEADER|FOOTER)$/;
 
-function hex(c) {
+export function hex(c) {
   if (!c) return undefined;
   c = c.trim();
   if (c === 'transparent' || c === 'inherit' || c === 'initial') return undefined;
@@ -29,14 +29,15 @@ function fontSizeHalfPts(v) {
   return map[v];
 }
 
-function dataUrlToBytes(src) {
+export function dataUrlToBytes(src) {
   const m = /^data:([^;]+);base64,(.*)$/.exec(src);
   if (!m) return null;
   const bin = atob(m[2]); const u = new Uint8Array(bin.length);
   for (let i = 0; i < bin.length; i++) u[i] = bin.charCodeAt(i);
   return { bytes: u, mime: m[1] };
 }
-async function imageRun(img, maxWidthPx) {
+/** → { bytes, type, w, h } in CSS pixels, or null */
+export async function imageData(img, maxWidthPx) {
   let src = img.getAttribute('src') || '';
   let info = dataUrlToBytes(src);
   const el = await new Promise(res => { const i = new Image(); i.onload = () => res(i); i.onerror = () => res(null); i.src = src; });
@@ -53,10 +54,14 @@ async function imageRun(img, maxWidthPx) {
   if (sw && sw.endsWith('%')) { const f = parseFloat(sw) / 100; const nw = maxWidthPx * f; h = h * nw / w; w = nw; }
   else if (sw && sw.endsWith('px')) { const nw = parseFloat(sw); h = h * nw / w; w = nw; }
   if (w > maxWidthPx) { h = h * maxWidthPx / w; w = maxWidthPx; }
-  return new ImageRun({ type: /png/.test(info.mime) ? 'png' : 'jpg', data: info.bytes, transformation: { width: Math.round(w), height: Math.round(h) } });
+  return { type: /png/.test(info.mime) ? 'png' : 'jpg', bytes: info.bytes, w: Math.round(w), h: Math.round(h) };
+}
+async function imageRun(img, maxWidthPx) {
+  const d = await imageData(img, maxWidthPx);
+  return d && new ImageRun({ type: d.type, data: d.bytes, transformation: { width: d.w, height: d.h } });
 }
 
-function styleFrom(el, base) {
+export function styleFrom(el, base) {
   const s = { ...base };
   const tag = el.nodeName;
   if (tag === 'B' || tag === 'STRONG' || tag === 'TH') s.bold = true;
@@ -108,7 +113,7 @@ async function runsOf(node, style, ctx) {
   return out;
 }
 
-function paraOpts(el) {
+export function paraOpts(el) {
   const o = {};
   const ta = el.style?.textAlign || el.getAttribute?.('align');
   if (ta && ALIGN[ta]) o.alignment = ALIGN[ta];
