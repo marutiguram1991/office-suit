@@ -27,6 +27,7 @@
     "@material/material-color-utilities": "^0.3.0",
     "chart.js": "^4.6.3",
     "docx": "^9.16.2",
+    "dompurify": "^3.5.2",
     "html2canvas": "^1.4.1",
     "jspdf": "^4.2.1",
     "jsqr": "^1.4.0",
@@ -38,7 +39,6 @@
     "pptxgenjs": "^4.0.1",
     "qrcode": "^1.5.4",
     "signature_pad": "^5.1.9",
-    "xlsx": "^0.18.5",
     "xlsx-js-style": "^1.2.0"
   },
   "devDependencies": {

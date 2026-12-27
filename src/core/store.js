@@ -27,6 +27,9 @@ export const putBlob = (id, blob) => tx('readwrite', s => s.put(blob, id));
 export const getBlob = (id) => tx('readonly', s => s.get(id));
 export const delBlob = (id) => tx('readwrite', s => s.delete(id));
 
+/** Key of the untouched original, kept from before OfficeMate first wrote over a file. */
+export const backupId = (id) => 'bak_' + id;
+
 const RKEY = 'om_recent_v1';
 export function listRecent() {
   try { return JSON.parse(localStorage.getItem(RKEY) || '[]'); } catch { return []; }
@@ -44,7 +47,7 @@ export function patchRecent(id, patch) {
 }
 export async function removeRecent(id) {
   saveRecent(listRecent().filter(f => f.id !== id));
-  try { await delBlob(id); } catch {}
+  try { await delBlob(id); await delBlob(backupId(id)); } catch {}
 }
 /* ---------- Recycle bin: deleted files are kept 30 days ---------- */
 const TKEY = 'om_trash_v1', TRASH_DAYS = 30;
@@ -65,7 +68,7 @@ export function restoreTrash(id) {
 }
 export async function purgeTrash(id) {
   saveTrash(listTrash().filter(x => x.id !== id));
-  try { await delBlob(id); } catch {}
+  try { await delBlob(id); await delBlob(backupId(id)); } catch {}
 }
 export async function emptyTrash() { for (const f of listTrash()) await purgeTrash(f.id); }
 export async function autoPurgeTrash() {
@@ -74,7 +77,7 @@ export async function autoPurgeTrash() {
 }
 export const trashDaysLeft = (f) => Math.max(0, Math.ceil(((f.deletedAt || 0) + TRASH_DAYS * 86400e3 - Date.now()) / 86400e3));
 export async function clearRecent() {
-  for (const f of listRecent()) { try { await delBlob(f.id); } catch {} }
+  for (const f of listRecent()) { try { await delBlob(f.id); await delBlob(backupId(f.id)); } catch {} }
   saveRecent([]);
 }
 export const newId = () => Date.now().toString(36) + Math.random().toString(36).slice(2, 8);

@@ -633,7 +633,7 @@ export async function mount(container, ctx, opts) {
 
   computeFit(); await build();
   const ro = new ResizeObserver(() => { const old = fitScale; computeFit(); if (Math.abs(old - fitScale) > 0.01) layout(); }); ro.observe(scroll);
-  if (!opts.id) ctx.persist(opts.file, 'pdf');
+  if (!opts.id) ctx.keep();
   shell.setDirty(false); shell.status(`${N} page${N > 1 ? 's' : ''}`);
   { const last = myState().page; if (last > 1 && last <= N && opts.mode !== 'sign') { requestAnimationFrame(() => jump(last - 1)); toast(`Continued from page ${last}`, 5000, { label: 'Start over', run: () => jump(0) }); } }
   if (opts.mode === 'sign') { shell.bar.querySelector('[data-a=draw]').click(); setTool('sign'); }

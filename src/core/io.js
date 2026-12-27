@@ -106,6 +106,15 @@ export async function writeToPath(blob, path) {
   await Filesystem.writeFile({ path: 'file://' + path, data });
 }
 
+/** Is there a file at this absolute path? */
+export const pathExists = (path) => Filesystem.stat({ path: 'file://' + path }).then(() => true, () => false);
+/** `path`, or "name (1).ext", "name (2).ext"… when that name is taken: never lands on another file. */
+export async function freePath(path) {
+  const m = /^(.*?)(\.[^./]+)?$/.exec(path); let p = path;
+  for (let i = 1; await pathExists(p); i++) p = `${m[1]} (${i})${m[2] || ''}`;
+  return p;
+}
+
 /** Share a file through the Android share sheet (or Web Share / download). */
 export async function shareFile(blob, filename) {
   filename = safeName(filename);

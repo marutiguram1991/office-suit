@@ -1,5 +1,6 @@
 // Spreadsheet editor: open .xlsx/.xls/.csv/.ods, formulas, formatting, sheets, sort, charts; save .xlsx/.csv/.pdf.
 import XLSX from 'xlsx-js-style';
+import { cssVal, guardedParse } from '../core/safe.js';
 import { createShell, tb, sep, sel } from './shell.js';
 import { icon, h, esc, toast, pickColor, prompt, form, sheet as actionSheet, confirm, dialog, withLoading, isComposing, inTextField, onEnter } from '../core/ui.js';
 import { extOf, baseName } from '../core/io.js';
@@ -55,11 +56,11 @@ async function loadWorkbook(file, opts) {
   let xs = {};
   if (ext === 'csv' || ext === 'tsv') { /* plain text */ } else {
     const buf = await file.arrayBuffer();
-    wb = XLSX.read(buf, { type: 'array', cellFormula: true, cellStyles: true, cellNF: true });
+    wb = guardedParse(() => XLSX.read(buf, { type: 'array', cellFormula: true, cellStyles: true, cellNF: true }));
     try { xs = await readXlsxStyles(buf); } catch { xs = {}; } // fonts / borders / alignment, which SheetJS does not read
   }
   let meta = {};
-  if (wb.Sheets[META]) { try { meta = JSON.parse(wb.Sheets[META].A1?.v || '{}'); } catch { /* ignore */ } }
+  if (wb.Sheets[META]) { try { meta = cleanMeta(JSON.parse(wb.Sheets[META].A1?.v || '{}')); } catch { /* ignore */ } }
   const sheets = wb.SheetNames.filter(n => n !== META).map(name => {
     const ws = wb.Sheets[name]; const s = newSheet(name); const sx = xs[name] || {};
     for (const a in sx) if (!ws[a] && styleWorthKeeping(sx[a])) ws[a] = { t: 'z' }; // styled empty cells (borders, fills)
@@ -97,6 +98,7 @@ async function loadWorkbook(file, opts) {
         if (cs.font?.name && cs.font.name !== 'Calibri') st.ff = cs.font.name;
         const bd = cs.border; if (bd) for (const [side, k] of [['top', 'bt'], ['bottom', 'bb'], ['left', 'bl'], ['right', 'br']]) { const b = bd[side]; if (b?.style && BSTYLES.includes(b.style)) { st[k] = b.style; const rgb = b.color?.rgb; if (rgb && rgb.length >= 6) st.bcol = '#' + rgb.slice(-6); } }
       }
+      for (const p of ['ff', 'color', 'bg', 'bcol']) if (st[p]) st[p] = cssVal(st[p]);
       const ce = s.cells[key(a.r, a.c)] = { v, s: st };
       if (cell.c?.length) ce.n = cell.c.map(x => x.t).join('\n').trim();
       if (cell.l?.Target) ce.l = cell.l.Target;
@@ -113,6 +115,17 @@ async function loadWorkbook(file, opts) {
   return { sheets: sheets.length ? sheets : [newSheet('Sheet1')], active: 0 };
 }
 
+// The hidden settings sheet can come from anyone: numbers stay numbers, colours stay colours.
+function cleanMeta(meta) {
+  const num = (o) => { if (o && typeof o === 'object') for (const k of Object.keys(o)) o[k] = +o[k] || 0; return o; };
+  for (const m of Object.values(meta)) {
+    if (!m || typeof m !== 'object') continue;
+    if (m.tabColor) m.tabColor = cssVal(m.tabColor);
+    num(m.filter?.g); for (const k of ['r', 'r2', 'c1', 'c2']) if (m.filter && m.filter[k] != null) m.filter[k] = +m.filter[k] || 0;
+    for (const rule of [...(m.cf || []), ...(m.dv || [])]) { num(rule.g); if (rule.color) rule.color = cssVal(rule.color); for (const k of ['color', 'bg']) if (rule.fmt?.[k]) rule.fmt[k] = cssVal(rule.fmt[k]); }
+  }
+  return meta;
+}
 const styleWorthKeeping = (x) => !!(x.border && Object.keys(x.border).length) || (x.fill?.patternType === 'solid');
 /** Read cell styles straight from the xlsx XML: { sheetName: { A1: { font, fill, alignment, border } } } */
 async function readXlsxStyles(buf) {
@@ -2031,6 +2044,7 @@ export async function mount(container, ctx, opts) {
   function openLink() {
     const u = S.cells[key(cur.r, cur.c)]?.l; if (!u) return;
     if (u[0] === '#') { const m = /^#(?:'?([^'!]+)'?!)?\$?([A-Z]+)\$?(\d+)/i.exec(u); if (!m) return; const sh = m[1] ? wb.sheets.find(s => s.name === m[1]) : S; if (!sh) return; S = sh; renderAll(); select(+m[3] - 1, colIndex(m[2].toUpperCase())); return; }
+    if (!/^(https?|mailto|tel):/i.test(u)) return toast('This link cannot be opened');
     window.open(u, '_blank');
   }
   class Protected extends Error { constructor() { super('Sheet is protected'); this.protected = true; } }
@@ -2449,7 +2463,8 @@ export async function mount(container, ctx, opts) {
   function changed(mark = true) { if (mark) shell.markDirty(); }
 
   renderAll();
-  if (opts.file && extOf(opts.file.name) === 'xlsx') { shell.setDirty(false); if (!opts.id) ctx.persist(opts.file, 'xlsx'); }
+  if (opts.file && extOf(opts.file.name) === 'xlsx') { shell.setDirty(false); if (!opts.id) ctx.keep(); }
+  else if (opts.file) { shell.setDirty(false); if (!opts.id) ctx.keep(); }
   else shell.setDirty(true);
 
   return {

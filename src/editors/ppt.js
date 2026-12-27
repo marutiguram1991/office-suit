@@ -1,6 +1,7 @@
 // Presentation editor: slides with text boxes, shapes, images; themes, layouts, present mode; open/save .pptx, export PDF.
 import PptxGenJS from 'pptxgenjs';
 import JSZip from 'jszip';
+import { cleanSlideEl, dataImg, cssVal } from '../core/safe.js';
 import { createShell, tb, sep, sel } from './shell.js';
 import { icon, h, esc, toast, pickColor, prompt, sheet, dialog, confirm, withLoading, form, isComposing, inTextField } from '../core/ui.js';
 import { pickFiles, ACCEPT, extOf, baseName } from '../core/io.js';
@@ -313,6 +314,7 @@ async function importPptx(file) {
       });
     }
   } catch (e) { console.warn('deck meta', e); }
+  for (const sl of deck.slides) { sl.elements.forEach(cleanSlideEl); if (sl.bg) sl.bg = cssVal(sl.bg); if (sl.bgImg) sl.bgImg = dataImg(sl.bgImg); }
   return deck;
 }
 
@@ -1087,7 +1089,7 @@ export async function mount(container, ctx, opts) {
   document.addEventListener('keydown', onKey);
 
   renderAll(); requestAnimationFrame(fit);
-  if (opts.file && extOf(opts.file.name) === 'pptx') { shell.setDirty(false); if (!opts.id) ctx.persist(opts.file, 'pptx'); } else shell.setDirty(true);
+  if (opts.file && extOf(opts.file.name) === 'pptx') { shell.setDirty(false); if (!opts.id) ctx.keep(); } else shell.setDirty(true);
   return {
     save: (silent) => { commitText(); return shell.save(silent); }, isDirty: shell.isDirty,
     onBack: () => { if (editingId) { commitText(); return true; } if (selId) { selId = null; renderMain(); return true; } return false; },

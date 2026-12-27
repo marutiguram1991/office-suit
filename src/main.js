@@ -8,7 +8,7 @@ import { icon, h, esc, toast, sheet, confirm, prompt, closeTopOverlay, overlaySt
 import { SchemeTonalSpot, Hct, argbFromHex, hexFromArgb, MaterialDynamicColors as MDC } from '@material/material-color-utilities';
 import { morphOpen, morphClose, rowOut, flash, countUp, themeReveal, stretchOverscroll, scrollReveal, watchOverlays, karaoke } from './core/motion.js';
 import { listRecent, removeRecent, patchRecent, getBlob, getSettings, setSetting, clearRecent, newId, upsertRecent, putBlob, trashRecent, restoreTrash, purgeTrash, emptyTrash, autoPurgeTrash, listTrash, trashDaysLeft } from './core/store.js';
-import { pickFiles, ACCEPT, kindOf, KIND_LABEL, fmtDate, fmtSize, saveToDevice, shareFile, readUri, extOf, baseName, isNative, FileInfo, writeToPath } from './core/io.js';
+import { pickFiles, ACCEPT, kindOf, KIND_LABEL, fmtDate, fmtSize, saveToDevice, shareFile, readUri, extOf, baseName, isNative, FileInfo } from './core/io.js';
 import { TEMPLATES } from './templates.js';
 import { initUpdater, checkForUpdate, APP_VERSION, isPlayBuild, offerReadyUpdate } from './core/updater.js';
 let PLAY = false; isPlayBuild().then(v => { PLAY = v; });
@@ -26,6 +26,7 @@ import * as Phone from './core/devicefiles.js';
 import * as Cloud from './core/cloud.js';
 import { UPDATE_BASE } from './update-config.js';
 import JSZip from 'jszip';
+import { originalGuard } from './core/original.js';
 
 const app = document.getElementById('app');
 const state = { tab: 'home', homeTab: 'recent', filter: 'all', sort: 'recent', query: '', editor: null, selectMode: false, selected: new Set() };
@@ -106,36 +107,19 @@ export async function openEditor(kind, opts = {}) {
     devicePath: opts.devicePath || opts.file?.devicePath || null, // the original file on the phone, kept in sync
     cloud: opts.cloud || opts.file?.cloud || null, // Google Drive / OneDrive file, kept in sync
     setName(n) { ctx.name = n; },
-    async persist(blob, ext) {
-      // keep the canonical file in app storage so it appears in Recents
-      if (!/\.[a-z0-9]+$/i.test(ctx.name) || extOf(ctx.name) !== ext) ctx.name = baseName(ctx.name) + '.' + ext;
-      await putBlob(id, blob);
-      let where = 'app';
-      if (ctx.devicePath && isNative() && getSettings().saveOriginal !== false) {
-        // also write the changes into the phone's own copy; a converted format (.doc → .docx, .csv → .xlsx) goes next to it
-        let path = ctx.devicePath;
-        if (extOf(path) !== ext) path = path.replace(/\.[^./]+$/, '') + '.' + ext;
-        try { await writeToPath(blob, path); ctx.devicePath = path; where = 'phone'; }
-        catch (e) { console.warn('write back', e); if (!ctx.warned) { ctx.warned = true; toast('Could not update the file on your phone — saved inside OfficeMate'); } }
-      }
-      if (ctx.cloud) {
-        try { ctx.cloud = await Cloud.upload(ctx.cloud, blob, ext); where = 'cloud'; ctx.cloudWarned = false; }
-        catch (e) { console.warn('cloud sync', e); if (!ctx.cloudWarned) { ctx.cloudWarned = true; toast(e.message === 'NOT_SIGNED_IN' ? `Sign in to ${Cloud.PROVIDERS[ctx.cloud.p].short} again to sync (Files tab) — saved inside OfficeMate` : `Could not sync to ${Cloud.PROVIDERS[ctx.cloud.p].short} (${navigator.onLine ? e.message : 'offline'}) — saved inside OfficeMate`); } }
-      }
-      upsertRecent({ id, name: ctx.name, kind, size: blob.size, updated: Date.now(), devicePath: ctx.devicePath || undefined, cloud: ctx.cloud || undefined });
-      return where;
-    },
+    ...originalGuard(() => ctx, opts),
     async saveToCloud(blob, ext) {
       const ps = Object.keys(Cloud.PROVIDERS).filter(p => Cloud.account(p));
       if (!ps.length) { toast('Connect Google or OneDrive first: Files tab → Google Sheets / OneDrive'); return; }
       const p = ps.length === 1 ? ps[0] : await sheet('Save to', ps.map(x => ({ icon: 'cloud-upload', label: Cloud.PROVIDERS[x].name + (Cloud.account(x).email ? ' · ' + Cloud.account(x).email : ''), value: x })));
       if (!p) return;
       const nm = baseName(ctx.name) + '.' + ext;
-      ctx.cloud = await withLoading('Uploading…', () => Cloud.createIn(p, blob, nm, kind));
+      ctx.cloud = await withLoading('Uploading…', () => Cloud.createIn(p, blob, nm, kind)); ctx.ownCloud = true;
       await ctx.persist(blob, ext);
       toast(`Saved to ${Cloud.PROVIDERS[p].short} — changes now sync automatically`);
     },
     close: () => closeEditor(),
+    discard: () => { state.editor?.destroy?.(); state.editor = null; },
     openEditor,
   };
   state.edInfo = { kind, ctx };
@@ -152,18 +136,23 @@ export async function openEditor(kind, opts = {}) {
 
 async function closeEditor() {
   const ed = state.editor;
+  const ctx = state.edInfo?.ctx;
   if (ed?.isDirty?.() && getSettings().autosave) {
-    try { await withLoading('Saving…', () => ed.save(true)); } catch (e) { toast('Save failed: ' + e.message); return; }
+    await ctx?.askTarget(true);
+    try { await withLoading('Saving…', () => ed.save(true)); } catch (e) { toast('Save failed: ' + e.message); return false; }
   } else if (ed?.isDirty?.()) {
     const r = await dialog({ title: 'Save changes?', body: '<p>Your changes haven\'t been saved yet.</p>', buttons: [{ label: 'Discard', value: 'discard' }, { label: 'Cancel', value: null }, { label: 'Save', value: 'save', kind: 'primary' }] });
-    if (!r) return;
-    if (r === 'save') { try { await ed.save(); } catch (e) { toast('Save failed: ' + e.message); return; } }
+    if (!r) return false;
+    if (r === 'save') { await ctx?.askTarget(); try { await ed.save(); } catch (e) { toast('Save failed: ' + e.message); return false; } }
+  } else if (ctx?.unsent && await ctx.askTarget(true)) { // auto-saved inside the app only: write it where the user chose
+    try { await withLoading('Saving…', () => ed.save(true)); } catch (e) { toast('Save failed: ' + e.message); return false; }
   }
   ed?.destroy?.();
   state.editor = null;
   renderShell();
   if (state.edInfo) { morphClose(state.edInfo.kind, state.edInfo.ctx.id); state.edInfo = null; }
   setTimeout(() => offerReadyUpdate().catch(() => {}), 900);
+  return true;
 }
 
 export async function openFile(file) {
@@ -171,14 +160,14 @@ export async function openFile(file) {
   if (kind === 'unknown' && file.type?.startsWith('image/')) kind = 'image';
   if (kind === 'unknown') { toast('Unsupported file: ' + file.name); return; }
   const same = (file.devicePath && listRecent().find(r => r.devicePath === file.devicePath)) || (file.cloud && listRecent().find(r => r.cloud?.id === file.cloud.id));
-  return openEditor(kind, { file, name: file.name, id: same?.id, devicePath: file.devicePath, cloud: file.cloud });
+  return openEditor(kind, { file, name: file.name, id: same && !same.pending ? same.id : undefined, devicePath: file.devicePath, cloud: file.cloud });
 }
 
 async function openRecent(meta) {
   const blob = await getBlob(meta.id);
   if (!blob) { toast('File is no longer available'); removeRecent(meta.id); renderShell(); return; }
   const file = new File([blob], meta.name, { type: blob.type });
-  return openEditor(meta.kind, { file, id: meta.id, name: meta.name, devicePath: meta.devicePath, cloud: meta.cloud });
+  return openEditor(meta.kind, { file, id: meta.id, name: meta.name, devicePath: meta.devicePath, cloud: meta.cloud, meta });
 }
 
 /* ---------------- Shell (tabs) ---------------- */
@@ -849,7 +838,7 @@ async function fileMenu(f) {
       if (n) { patchRecent(f.id, { name: n.trim() + '.' + extOf(f.name) }); renderShell(); }
     } else if (r === 'copy') {
       const id = newId(); await putBlob(id, blob);
-      upsertRecent({ ...f, id, name: baseName(f.name) + ' (copy).' + extOf(f.name), updated: Date.now(), starred: false });
+      upsertRecent({ ...f, id, name: baseName(f.name) + ' (copy).' + extOf(f.name), updated: Date.now(), starred: false, devicePath: undefined, cloud: undefined, backup: undefined, pending: undefined });
       renderShell();
     } else if (r === 'star') { patchRecent(f.id, { starred: !f.starred }); renderShell(); }
     else if (r === 'del') {
@@ -1049,7 +1038,7 @@ async function handleIncoming(url) {
   if (!url || !/^(content|file):/.test(url)) return;
   try {
     const f = await withLoading('Opening…', () => readUri(url));
-    if (state.editor) { state.editor.destroy?.(); state.editor = null; }
+    if (state.editor && !(await closeEditor())) return; // save the open document first
     openFile(f);
   } catch (e) { toast('Could not open file: ' + e.message); }
 }

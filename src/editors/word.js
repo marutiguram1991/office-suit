@@ -1,5 +1,6 @@
 // Word processor: open .docx/.txt/.html/.md, rich editing, save .docx, export PDF/TXT/HTML.
 import mammoth from 'mammoth';
+import { cleanHtml as safeHtml, guardedParse } from '../core/safe.js';
 import { createShell, tb, sep, sel } from './shell.js';
 import { icon, h, esc, toast, pickColor, prompt, form, sheet, withLoading, dialog, isComposing } from '../core/ui.js';
 import { pickFiles, ACCEPT, extOf, baseName, blobToDataURL } from '../core/io.js';
@@ -93,7 +94,7 @@ function mdToHtml(md) {
 
 export async function mount(container, ctx, opts) {
   const settings = getSettings();
-  const html = await loadContent(opts.file, opts);
+  const html = safeHtml(await loadContent(opts.file, opts));
   const layout = { size: 'A4', orient: 'portrait', margin: 96, header: '', footer: '', pageNum: '', watermark: '', pageColor: '', columns: 1, ...(await loadLayout(opts.file)) };
   let pageView = settings.pageView && window.innerWidth >= 700;
   let readMode = false;
@@ -618,7 +619,7 @@ export async function mount(container, ctx, opts) {
       const d = new DOMParser().parseFromString(htmlData, 'text/html');
       d.querySelectorAll('script,style,meta,link,iframe,o\\:p').forEach(n => n.remove());
       d.querySelectorAll('*').forEach(n => { [...n.attributes].forEach(a => { if (/^on|^class$|^id$/i.test(a.name)) n.removeAttribute(a.name); }); });
-      exec('insertHTML', d.body.innerHTML);
+      exec('insertHTML', safeHtml(d.body.innerHTML));
     }
   });
   page.addEventListener('keydown', (e) => {
@@ -851,7 +852,7 @@ export async function mount(container, ctx, opts) {
   async function mmLoad() {
     const [f] = await pickFiles('.xlsx,.xls,.csv,.ods,text/csv,application/vnd.openxmlformats-officedocument.spreadsheetml.sheet'); if (!f) return;
     const XLSX = (await import('xlsx-js-style')).default;
-    const wbk = extOf(f.name) === 'csv' ? XLSX.read(await f.text(), { type: 'string' }) : XLSX.read(await f.arrayBuffer(), { type: 'array', cellDates: true });
+    const wbk = extOf(f.name) === 'csv' ? XLSX.read(await f.text(), { type: 'string' }) : await f.arrayBuffer().then(b => guardedParse(() => XLSX.read(b, { type: 'array', cellDates: true })));
     const rows = XLSX.utils.sheet_to_json(wbk.Sheets[wbk.SheetNames[0]], { header: 1, raw: false, defval: '' }).filter(r => r.some(v => String(v).trim()));
     if (rows.length < 2) return toast('The sheet needs a header row and at least one data row');
     mm = { name: f.name, fields: rows[0].map((v, i) => String(v).trim() || `Column ${i + 1}`), rows: rows.slice(1).map(r => r.map(v => String(v))) };
@@ -935,7 +936,8 @@ export async function mount(container, ctx, opts) {
   }
 
   applyLayout(); updateCount();
-  if (opts.file && extOf(opts.file.name) === 'docx') { shell.setDirty(false); shell.status('Opened'); if (!opts.id) ctx.persist(opts.file, 'docx'); }
+  if (opts.file && extOf(opts.file.name) === 'docx') { shell.setDirty(false); shell.status('Opened'); if (!opts.id) ctx.keep(); }
+  else if (opts.file) { shell.setDirty(false); if (!opts.id) ctx.keep(); } // only looking at a .txt must not create a .docx
   else shell.setDirty(true);
   setTimeout(() => { if (!opts.file) { page.focus(); } }, 100);
 

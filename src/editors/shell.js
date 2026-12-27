@@ -46,10 +46,12 @@ export function createShell(container, opts) {
     if (!opts.build) return;
     const { blob, ext } = await opts.build();
     const where = await ctx.persist(blob, ext);
+    const kept = where === 'app' && ctx.needsChoice(); // the original was left alone
     showName();
     const CL = { google: 'Google', microsoft: 'OneDrive' }[ctx.cloud?.p];
-    dirty = false; status(where === 'cloud' ? (silent ? 'Synced to ' : 'Saved to ') + CL : where === 'phone' ? (silent ? 'Auto-saved to phone' : 'Saved to phone') : silent ? 'Auto-saved' : 'Saved');
-    if (!silent) toast(where === 'cloud' ? `Saved — synced to ${CL}` : where === 'phone' ? 'Saved — the file on your phone is updated' : 'Saved in OfficeMate');
+    dirty = false; status(where === 'cloud' ? (silent ? 'Synced to ' : 'Saved to ') + CL : where === 'phone' ? (silent ? 'Auto-saved to phone' : 'Saved to phone') : kept ? 'Saved in OfficeMate only' : silent ? 'Auto-saved' : 'Saved');
+    if (kept) ctx.tellKept();
+    if (!silent && !kept) toast(where === 'cloud' ? `Saved — synced to ${CL}` : where === 'phone' ? 'Saved — the file on your phone is updated' : 'Saved in OfficeMate');
     return { blob, ext };
   }
   function markDirty() {
@@ -62,7 +64,7 @@ export function createShell(container, opts) {
   if (opts.build) bar.querySelector('[data-a=share]').onclick = async () => {
     try { const out = await withLoading('Preparing…', () => save(true)); await shareFile(out.blob, ctx.name); } catch (e) { toast('Failed: ' + (e.message || e)); }
   };
-  if (opts.build) bar.querySelector('[data-a=save]').onclick = () => withLoading('Saving…', () => save()).catch(e => toast('Save failed: ' + e.message));
+  if (opts.build) bar.querySelector('[data-a=save]').onclick = () => ctx.askTarget().then(() => withLoading('Saving…', () => save())).catch(e => toast('Save failed: ' + e.message));
 
   bar.querySelector('[data-a=more]').onclick = async () => {
     const items = [
@@ -70,13 +72,15 @@ export function createShell(container, opts) {
       opts.build && { icon: 'share-2', label: 'Share', value: 'share' },
       opts.build && ctx.saveToCloud && !ctx.cloud && { icon: 'cloud-upload', label: 'Save to Google / OneDrive…', value: 'cloud' },
       ...(opts.exports || []).map((e, i) => ({ icon: e.icon || 'file-output', label: e.label, value: 'x' + i })),
+      ctx.canRestore() && { icon: 'history', label: 'Restore original file', value: 'restore' },
       (opts.extraMenu || []).length ? '-' : null,
       ...(opts.extraMenu || []).map((e, i) => ({ icon: e.icon, label: e.label, value: 'm' + i })),
     ];
     const r = await sheet(baseName(ctx.name), items);
     if (!r) return;
     try {
-      if (r === 'device') {
+      if (r === 'restore') await ctx.restoreOriginal();
+      else if (r === 'device') {
         const out = await withLoading('Saving…', () => save(true));
         const s = await saveToDevice(out.blob, ctx.name); toast(`Saved to ${s.where}/${s.name}`);
       } else if (r === 'cloud') {
