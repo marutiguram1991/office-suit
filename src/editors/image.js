@@ -679,7 +679,7 @@ export async function mount(container, ctx, opts) {
   if (!opts.id) { shell.markDirty(); }
 
   return {
-    save: (silent) => shell.save(silent),
+    save: (...a) => shell.save(...a),
     isDirty: () => shell.isDirty(),
     onBack: () => { if (activeText) { activeText = null; over.innerHTML = ''; return true; } return false; },
     destroy() { shell.destroy(); ro.disconnect(); },

@@ -1,7 +1,7 @@
 // Protects the file a document was opened from (on the phone or in the cloud).
 // - A file with parts OfficeMate cannot keep is not replaced until the user says so.
 // - Before the first overwrite the untouched original is kept inside the app, so it can be restored.
-import { toast, dialog, confirm, esc, withLoading } from './ui.js';
+import { toast, dialog, confirm, esc, loading, withLoading } from './ui.js';
 import { writeToPath, pathExists, freePath, extOf, baseName, isNative } from './io.js';
 import { putBlob, getBlob, getSettings, getMeta, upsertRecent, backupId } from './store.js';
 import * as Cloud from './cloud.js';
@@ -26,14 +26,14 @@ export function originalGuard(get, opts) {
 
     /** True while saving would replace a file and lose parts of it, and the user has not decided. */
     needsChoice() {
-      const c = get();
+      const c = get(); if (c.patched) return false; // the last build kept every part of the file
       return !!c.lost.length && !c.choice && ((phoneOn(c) && !c.ownPhone) || (!!c.cloud && !c.ownCloud));
     },
     /** Asks where to save, only when needed. `leaving`: do not repeat a question already declined. */
     async askTarget(leaving = false) {
       const c = get(); await checked;
       if (!c.needsChoice() || (leaving && declined)) return false;
-      const r = await dialog({
+      loading(false); const r = await dialog({
         title: 'Keep the original file?',
         body: `<p>"${esc(c.name)}" has parts OfficeMate cannot save yet:</p><p><b>${esc(c.lost.join(', '))}</b></p><p>Replacing the original would remove them.</p>`,
         buttons: [{ label: 'Only in OfficeMate', value: null }, { label: 'Replace', value: 'overwrite' }, { label: 'Save a copy', value: 'copy', kind: 'primary' }],

@@ -942,7 +942,7 @@ export async function mount(container, ctx, opts) {
   setTimeout(() => { if (!opts.file) { page.focus(); } }, 100);
 
   return {
-    save: (silent) => shell.save(silent), isDirty: shell.isDirty,
+    save: (...a) => shell.save(...a), isDirty: shell.isDirty,
     onBack: () => { if (findHost.firstChild) { findHost.querySelector('[data-a=close]').click(); return true; } if (readMode && opts.file) { toggleRead(); return true; } return false; },
     destroy() { if (speaking) window.speechSynthesis?.cancel(); shell.destroy(); ro.disconnect(); resizeObs.disconnect(); document.removeEventListener('selectionchange', saveSel); },
   };

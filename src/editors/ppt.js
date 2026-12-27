@@ -1091,7 +1091,7 @@ export async function mount(container, ctx, opts) {
   renderAll(); requestAnimationFrame(fit);
   if (opts.file && extOf(opts.file.name) === 'pptx') { shell.setDirty(false); if (!opts.id) ctx.keep(); } else shell.setDirty(true);
   return {
-    save: (silent) => { commitText(); return shell.save(silent); }, isDirty: shell.isDirty,
+    save: (...a) => { commitText(); return shell.save(...a); }, isDirty: shell.isDirty,
     onBack: () => { if (editingId) { commitText(); return true; } if (selId) { selId = null; renderMain(); return true; } return false; },
     destroy() { shell.destroy(); ro.disconnect(); document.removeEventListener('keydown', onKey); },
   };

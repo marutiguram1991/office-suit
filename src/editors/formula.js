@@ -11,8 +11,9 @@ export function parseAddr(a) { const m = /^\$?([A-Z]{1,3})\$?(\d+)$/i.exec(a); r
 /* ---------- Tokenizer ---------- */
 function tokenize(src) {
   const t = []; let i = 0, brace = 0;
-  const refRe = /^(?:(?:'([^']+)'|([A-Za-z_][\w.]*))!)?(\$?[A-Za-z]{1,3}\$?\d+)(?::(\$?[A-Za-z]{1,3}\$?\d+))?/;
-  const colRangeRe = /^(?:(?:'([^']+)'|([A-Za-z_][\w.]*))!)?\$?([A-Za-z]{1,3}):\$?([A-Za-z]{1,3})(?![\w(])/;
+  const refRe = /^(?:(?:'((?:[^']|'')+)'|([\p{L}_][\p{L}\p{M}\p{N}_.]*))!)?(\$?[A-Za-z]{1,3}\$?\d+)(?::(\$?[A-Za-z]{1,3}\$?\d+))?(?![\p{L}\p{N}_])/u;
+  const colRangeRe = /^(?:(?:'((?:[^']|'')+)'|([\p{L}_][\p{L}\p{M}\p{N}_.]*))!)?\$?([A-Za-z]{1,3}):\$?([A-Za-z]{1,3})(?![\p{L}\p{N}_(])/u;
+  const sheetOf = (m) => (m[1] ? m[1].replace(/''/g, "'") : m[2]);
   while (i < src.length) {
     const ch = src[i];
     if (/\s/.test(ch)) { i++; continue; }
@@ -21,15 +22,15 @@ function tokenize(src) {
     let m = /^\d+(\.\d+)?([eE][+-]?\d+)?|^\.\d+/.exec(rest);
     if (m) { t.push({ k: 'num', v: parseFloat(m[0]) }); i += m[0].length; continue; }
     m = colRangeRe.exec(rest);
-    if (m) { t.push({ k: 'range', sheet: m[1] || m[2], a: { r: 0, c: colIndex(m[3]) }, b: { r: 1048575, c: colIndex(m[4]) }, whole: true }); i += m[0].length; continue; }
+    if (m) { t.push({ k: 'range', sheet: sheetOf(m), a: { r: 0, c: colIndex(m[3]) }, b: { r: 1048575, c: colIndex(m[4]) }, whole: true }); i += m[0].length; continue; }
     m = refRe.exec(rest);
     if (m && !/^[A-Za-z_][\w.]*\(/.test(rest.slice(0, m[0].length + 1).replace(/!.*/, '')) && !/^[\w.]*\(/.test(rest.slice(m[0].length))) {
-      const sheet = m[1] || m[2]; const a = parseAddr(m[3]);
+      const sheet = sheetOf(m); const a = parseAddr(m[3]);
       i += m[0].length;
       if (m[4]) t.push({ k: 'range', sheet, a, b: parseAddr(m[4]) }); else if (src[i] === '#') { t.push({ k: 'spill', sheet, a }); i++; } else t.push({ k: 'ref', sheet, a });
       continue;
     }
-    m = /^[A-Za-z_][\w.]*/.exec(rest);
+    m = /^[\p{L}_][\p{L}\p{M}\p{N}_.]*/u.exec(rest);
     if (m) {
       const w = m[0].toUpperCase(); i += m[0].length;
       if (src[i] === '(') t.push({ k: 'fn', v: w });
@@ -326,7 +327,7 @@ Object.assign(F, {
 
 /* ---------- v2.1.0 extended functions ---------- */
 const pairNums = (ys, xs) => {
-  const Y = flat([ys]), X = flat([xs]);
+  const Y = flatAll([ys]), X = flatAll([xs]);
   const out = [];
   for (let i = 0; i < Math.min(Y.length, X.length); i++) {
     if (typeof Y[i] === 'number' && typeof X[i] === 'number') out.push([Y[i], X[i]]);
@@ -436,7 +437,7 @@ Object.assign(F, {
   REGEXEXTRACT: ([t, pat]) => { try { const m = new RegExp(str(pat)).exec(str(t)); if (!m) throw new FErr(ERR.NA); return m[1] !== undefined ? m[1] : m[0]; } catch (e) { if (e instanceof FErr) throw e; throw new FErr(ERR.VALUE); } },
   REGEXREPLACE: ([t, pat, rep]) => { try { return str(t).replace(new RegExp(str(pat), 'g'), str(rep)); } catch { throw new FErr(ERR.VALUE); } },
   ARRAYTOTEXT: ([a, fmt]) => {
-    const arr = flat([a]).map(x => typeof x === 'string' && fmt ? `"${x}"` : String(x ?? ''));
+    const arr = flatAll([a]).map(x => typeof x === 'string' && fmt ? `"${x}"` : String(x ?? ''));
     return fmt ? `{${arr.join(',')}}` : arr.join(', ');
   },
   VALUETOTEXT: ([v, fmt]) => (fmt && typeof v === 'string' ? `"${v}"` : str(v)),
@@ -557,7 +558,7 @@ export function evaluate(ast, ctx) {
     case 'num': case 'str': case 'bool': return ast.v;
     case 'empty': return '';
     case 'array': return arr(ast.rows.map(r => r.map(a => scalar(evaluate(a, ctx)))));
-    case 'name': if (ctx.names && ast.v in ctx.names) return ctx.names[ast.v]; throw new FErr(ERR.NAME);
+    case 'name': if (ctx.names && ast.v in ctx.names) return ctx.names[ast.v]; { const d = ctx.defined?.(ast.v); if (d !== undefined) return d; } throw new FErr(ERR.NAME);
     case 'ref': return ctx.cell(ast.sheet, ast.a.r, ast.a.c);
     case 'range': return new Range(ctx.range(ast.sheet, ast.a, ast.b, ast.whole));
     case 'spill': { if (!ctx.spillRows) throw new FErr(ERR.REF); return arr(ctx.spillRows(ast.sheet, ast.a)); }
@@ -587,7 +588,11 @@ export function evaluate(ast, ctx) {
 
 /* ---------- Reference shifting (copy/fill, insert/delete rows & cols) ---------- */
 function mapOutsideStrings(f, fn) { return f.split(/("(?:[^"]|"")*")/).map((p, i) => (i % 2 ? p : fn(p))).join(''); }
-const REF_RE = /(^|[^A-Za-z0-9_$.'!])((?:'[^']+'|[A-Za-z_][\w.]*)!)?(\$?)([A-Za-z]{1,3})(\$?)(\d+)(?![\w(])/g;
+const SHEET = "(?:'(?:[^']|'')+'|[\\p{L}_][\\p{L}\\p{M}\\p{N}_.]*)!", BEFORE = "(^|[^\\p{L}\\p{M}\\p{N}_$.'!:\\]])", AFTER = '(?![\\p{L}\\p{N}_([])';
+const re = (body) => new RegExp(BEFORE + `(${SHEET})?` + body + AFTER, 'gu');
+const REF_RE = new RegExp("(^|[^\\p{L}\\p{M}\\p{N}_$.'!\\]])" + `(${SHEET})?` + '(\\$?)([A-Za-z]{1,3})(\\$?)(\\d+)' + AFTER, 'gu');
+const AREA_RE = re('(\\$?)([A-Za-z]{1,3})(\\$?)(\\d+)(?::(\\$?)([A-Za-z]{1,3})(\\$?)(\\d+))?');
+const COLS_RE = re('(\\$?)([A-Za-z]{1,3}):(\\$?)([A-Za-z]{1,3})'), ROWS_RE = re('(\\$?)(\\d+):(\\$?)(\\d+)');
 export function shiftFormula(f, dr, dc) {
   return mapOutsideStrings(f, (s) => s.replace(REF_RE, (m, pre, sh = '', ac, col, ar, row) => {
     let c = colIndex(col), r = +row - 1;
@@ -596,17 +601,34 @@ export function shiftFormula(f, dr, dc) {
     return pre + sh + ac + colName(c) + ar + (r + 1);
   }));
 }
+/** Where a span lands after inserting (n>0) / deleting (n<0) lines at `at`; null when all of it is deleted. */
+export function adjustSpan(lo, hi, at, n) {
+  if (n > 0) return lo >= at ? [lo + n, hi + n] : hi >= at ? [lo, hi + n] : [lo, hi];
+  const d = -n, end = at + d - 1;
+  const nl = lo < at ? lo : lo > end ? lo - d : at, nh = hi > end ? hi - d : hi < at ? hi : at - 1;
+  return nh < nl ? null : [nl, nh];
+}
+const unquote = (sh) => sh.replace(/!$/, '').replace(/^'|'$/g, '').replace(/''/g, "'");
+export const quoteSheet = (n) => (/^[A-Za-z_][A-Za-z0-9_.]*$/.test(n) && !/^[A-Za-z]{1,3}\d+$|^R\d*C\d*$/i.test(n) ? n : `'${n.replace(/'/g, "''")}'`);
 /** Adjust refs after inserting (delta>0) / deleting (delta<0) rows or cols at index `at` on sheet `sheetName`. */
 export function adjustRefs(f, axis, at, delta, onSheet = true, sheetName = '') {
-  return mapOutsideStrings(f, (s) => s.replace(REF_RE, (m, pre, sh = '', ac, col, ar, row) => {
-    const target = sh ? sh.replace(/!$/, '').replace(/^'|'$/g, '') : null;
-    if ((target && target !== sheetName) || (!target && !onSheet)) return m;
-    let c = colIndex(col), r = +row - 1;
-    if (axis === 'r') { if (delta < 0 && r >= at && r < at - delta) return pre + '#REF!'; if (r >= at) r += delta; }
-    else { if (delta < 0 && c >= at && c < at - delta) return pre + '#REF!'; if (c >= at) c += delta; }
-    return pre + sh + ac + colName(c) + ar + (r + 1);
-  }));
+  const here = (sh) => (sh ? unquote(sh).toLowerCase() === sheetName.toLowerCase() : onSheet);
+  return mapOutsideStrings(f, (s) => {
+    s = s.replace(AREA_RE, (m, pre, sh = '', ac, col, ar, row, ac2, col2, ar2, row2) => {
+      if (!here(sh)) return m;
+      let c = [colIndex(col), colIndex(col2 || col)], r = [row - 1, (row2 || row) - 1];
+      if (axis === 'r') r = adjustSpan(Math.min(...r), Math.max(...r), at, delta); else c = adjustSpan(Math.min(...c), Math.max(...c), at, delta);
+      if (!r || !c) return pre + '#REF!';
+      return pre + sh + ac + colName(c[0]) + ar + (r[0] + 1) + (row2 ? ':' + ac2 + colName(c[1]) + ar2 + (r[1] + 1) : '');
+    });
+    return axis === 'r'
+      ? s.replace(ROWS_RE, (m, pre, sh = '', a, x, b, y) => { if (!here(sh)) return m; const z = adjustSpan(x - 1, y - 1, at, delta); return pre + (z ? `${sh}${a}${z[0] + 1}:${b}${z[1] + 1}` : '#REF!'); })
+      : s.replace(COLS_RE, (m, pre, sh = '', a, x, b, y) => { if (!here(sh)) return m; const z = adjustSpan(colIndex(x), colIndex(y), at, delta); return pre + (z ? `${sh}${a}${colName(z[0])}:${b}${colName(z[1])}` : '#REF!'); });
+  });
 }
+const SHEET_RE = new RegExp(BEFORE + `(${SHEET})`, 'gu');
+/** Point refs at a sheet's new name. */
+export const renameRefs = (f, from, to) => mapOutsideStrings(f, (s) => s.replace(SHEET_RE, (m, pre, sh) => (unquote(sh).toLowerCase() === from.toLowerCase() ? pre + quoteSheet(to) + '!' : m)));
 
 /* ---------- Display formatting ---------- */
 export function formatValue(v, fmt = 'general', dec) {

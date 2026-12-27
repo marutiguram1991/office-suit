@@ -6,7 +6,7 @@ import { extOf } from './io.js';
 /** → list of readable names, [] when nothing known would be lost. */
 export async function lostParts(file) {
   const ext = extOf(file?.name);
-  const check = { xlsx, docx, pptx }[ext];
+  const check = { xlsx, xlsm: xlsx, docx, pptx }[ext];
   if (!check) return []; // other formats are saved as a new file, PDFs and pictures keep their content
   try {
     const zip = await JSZip.loadAsync(await file.arrayBuffer());
@@ -23,19 +23,18 @@ export async function lostParts(file) {
 
 async function xlsx({ has, text, add }) {
   const book = await text(/^xl\/workbook\.xml$/), sheets = await text(/^xl\/worksheets\/[^/]+\.xml$/);
-  const draw = await text(/^xl\/drawings\/[^/]+\.xml$/), styles = await text(/^xl\/styles\.xml$/);
+  const draw = await text(/^xl\/drawings\/[^/]+\.xml$/);
   const own = META_RE.test(book); // these settings then travel in our hidden sheet
   add('charts', has(/^xl\/(charts\/chart|chartsheets\/)/));
   add('pictures and shapes', /<(\w+:)?(pic|sp|cxnSp)[\s>]/.test(draw));
+  add('macros', has(/vbaProject\.bin$/));
   add('pivot tables', has(/^xl\/pivotTables\//));
   add('tables', has(/^xl\/tables\//));
   add('links to other workbooks', has(/^xl\/externalLinks\//));
   add('named ranges', [...book.matchAll(/<definedName\b[^>]*\bname="([^"]+)"/g)].some(m => !/^_xlnm\./.test(m[1])));
   add('hidden sheets', [...book.matchAll(/<sheet\b[^>]*>/g)].some(m => /state="(hidden|veryHidden)"/.test(m[0]) && !META_RE.test(m[0])));
-  add('frozen rows or columns', /<pane\b[^>]*state="frozen/.test(sheets));
   add('sparklines', /sparkline/i.test(sheets));
   add('grouped rows or columns', /outlineLevel="[1-9]/.test(sheets));
-  add('theme colours', /<fgColor[^>]*\btheme=/.test(styles) || /<color[^>]*\btheme="(?!1")/.test(styles.split('</fonts>')[0]));
   add('mixed formatting inside a cell', /<r>\s*<rPr>/.test(await text(/^xl\/sharedStrings\.xml$/)));
   if (own) return;
   add('conditional formatting', /<(\w+:)?conditionalFormatting\b/.test(sheets));

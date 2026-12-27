@@ -146,12 +146,11 @@ async function closeEditor() {
   const ed = state.editor;
   const ctx = state.edInfo?.ctx;
   if (ed?.isDirty?.() && getSettings().autosave) {
-    await ctx?.askTarget(true);
-    try { await withLoading('Saving…', () => ed.save(true)); } catch (e) { toast('Save failed: ' + e.message); return false; }
+    try { await withLoading('Saving…', () => ed.save(true, 'leaving')); } catch (e) { toast('Save failed: ' + e.message); return false; }
   } else if (ed?.isDirty?.()) {
     const r = await dialog({ title: 'Save changes?', body: '<p>Your changes haven\'t been saved yet.</p>', buttons: [{ label: 'Discard', value: 'discard' }, { label: 'Cancel', value: null }, { label: 'Save', value: 'save', kind: 'primary' }] });
     if (!r) return false;
-    if (r === 'save') { await ctx?.askTarget(); try { await ed.save(); } catch (e) { toast('Save failed: ' + e.message); return false; } }
+    if (r === 'save') { try { await ed.save(); } catch (e) { toast('Save failed: ' + e.message); return false; } }
   } else if (ctx?.unsent && await ctx.askTarget(true)) { // auto-saved inside the app only: write it where the user chose
     try { await withLoading('Saving…', () => ed.save(true)); } catch (e) { toast('Save failed: ' + e.message); return false; }
   }

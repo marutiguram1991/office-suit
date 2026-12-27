@@ -43,9 +43,10 @@ export function createShell(container, opts) {
     bar.querySelector('[data-a=redo]').onclick = opts.redo;
   }
 
-  async function save(silent = false) {
+  async function save(silent = false, ask = !silent) {
     if (!opts.build) return;
-    const { blob, ext } = await opts.build();
+    const { blob, ext } = await opts.build(); // the editor also sets ctx.patched: true when nothing of the original is lost
+    if (ask) await ctx.askTarget(ask === 'leaving');
     const where = await ctx.persist(blob, ext);
     const kept = where === 'app' && ctx.needsChoice(); // the original was left alone
     showName();
@@ -65,7 +66,7 @@ export function createShell(container, opts) {
   if (opts.build) bar.querySelector('[data-a=share]').onclick = async () => {
     try { const out = await withLoading('Preparing…', () => save(true)); await shareFile(out.blob, ctx.name); } catch (e) { toast('Failed: ' + (e.message || e)); }
   };
-  if (opts.build) bar.querySelector('[data-a=save]').onclick = () => ctx.askTarget().then(() => withLoading('Saving…', () => save())).catch(e => toast('Save failed: ' + e.message));
+  if (opts.build) bar.querySelector('[data-a=save]').onclick = () => withLoading('Saving…', () => save()).catch(e => toast('Save failed: ' + e.message));
 
   bar.querySelector('[data-a=more]').onclick = async () => {
     const items = [

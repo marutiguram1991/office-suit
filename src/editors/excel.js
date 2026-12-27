@@ -1,10 +1,12 @@
 // Spreadsheet editor: open .xlsx/.xls/.csv/.ods, formulas, formatting, sheets, sort, charts; save .xlsx/.csv/.pdf.
 import XLSX from 'xlsx-js-style';
+import { readXlsx } from './xlsx-read.js';
+import { shiftLines, renameSheet } from './xlsx-shift.js';
 import { cssVal, guardedParse } from '../core/safe.js';
 import { createShell, tb, sep, sel } from './shell.js';
 import { icon, h, esc, toast, pickColor, prompt, form, sheet as actionSheet, confirm, dialog, withLoading, isComposing, inTextField, onEnter } from '../core/ui.js';
 import { extOf, baseName } from '../core/io.js';
-import { parse, evaluate, FErr, ERR, isErr, Range, colName, colIndex, addr, parseAddr, formatValue, shiftFormula, adjustRefs, FUNCTION_NAMES, toSerial } from './formula.js';
+import { parse, evaluate, FErr, ERR, isErr, Range, colName, colIndex, addr, parseAddr, formatValue, shiftFormula, adjustRefs, renameRefs, FUNCTION_NAMES, toSerial } from './formula.js';
 import { elementToPdf } from './pdf-export.js';
 import { FN, CATEGORIES, POPULAR } from './fninfo.js';
 import { numberToWords } from '../core/words.js';
@@ -53,16 +55,17 @@ async function loadWorkbook(file, opts) {
   const ext = extOf(file.name);
   let wb;
   if (ext === 'csv' || ext === 'tsv') wb = XLSX.read(await file.text(), { type: 'string', raw: false, FS: ext === 'tsv' ? '\t' : undefined });
-  let xs = {};
+  let xs = { styles: {}, xf: {}, extra: null, names: {} }, buf = null;
   if (ext === 'csv' || ext === 'tsv') { /* plain text */ } else {
-    const buf = await file.arrayBuffer();
-    wb = guardedParse(() => XLSX.read(buf, { type: 'array', cellFormula: true, cellStyles: true, cellNF: true }));
-    try { xs = await readXlsxStyles(buf); } catch { xs = {}; } // fonts / borders / alignment, which SheetJS does not read
+    buf = await file.arrayBuffer();
+    wb = guardedParse(() => XLSX.read(buf, { type: 'array', cellFormula: true, cellStyles: true, cellNF: true, xlfn: true }));
+    try { xs = await readXlsx(buf); } catch (e) { console.warn('xlsx styles', e); } // fonts / borders / alignment, which SheetJS does not read
   }
   let meta = {};
   if (wb.Sheets[META]) { try { meta = cleanMeta(JSON.parse(wb.Sheets[META].A1?.v || '{}')); } catch { /* ignore */ } }
-  const sheets = wb.SheetNames.filter(n => n !== META).map(name => {
-    const ws = wb.Sheets[name]; const s = newSheet(name); const sx = xs[name] || {};
+  const styleOf = {}, raw = {}; // what each style index of the file means here; each formula as the file has it
+  const sheets = wb.SheetNames.filter(n => n !== META && (!xs.extra || xs.extra[n])).map(name => { // chart sheets have no cells to show
+    const ws = wb.Sheets[name]; const s = newSheet(name); const sx = xs.styles[name] || {}, xi = xs.xf[name] || {}, fx = raw[name] = {};
     for (const a in sx) if (!ws[a] && styleWorthKeeping(sx[a])) ws[a] = { t: 'z' }; // styled empty cells (borders, fills)
     const range = ws['!ref'] ? XLSX.utils.decode_range(ws['!ref']) : { e: { r: 0, c: 0 } };
     for (const k in ws) {
@@ -99,7 +102,9 @@ async function loadWorkbook(file, opts) {
         const bd = cs.border; if (bd) for (const [side, k] of [['top', 'bt'], ['bottom', 'bb'], ['left', 'bl'], ['right', 'br']]) { const b = bd[side]; if (b?.style && BSTYLES.includes(b.style)) { st[k] = b.style; const rgb = b.color?.rgb; if (rgb && rgb.length >= 6) st.bcol = '#' + rgb.slice(-6); } }
       }
       for (const p of ['ff', 'color', 'bg', 'bcol']) if (st[p]) st[p] = cssVal(st[p]);
+      if (xi[k]) { styleOf[xi[k]] ??= JSON.stringify(st); st._x = xi[k]; }
       const ce = s.cells[key(a.r, a.c)] = { v, s: st };
+      if (cell.f) { fx[key(a.r, a.c)] = cell.f; if (cell.t !== 'e' && cell.v !== undefined) { ce.cf = v; ce.cv = cell.t === 'd' ? toSerial(cell.v) : cell.v; } } // the file's own result, for functions unknown here
       if (cell.c?.length) ce.n = cell.c.map(x => x.t).join('\n').trim();
       if (cell.l?.Target) ce.l = cell.l.Target;
     }
@@ -109,10 +114,17 @@ async function loadWorkbook(file, opts) {
     (ws['!cols'] || []).forEach((c, i) => { if (c?.hidden) s.hidC[i] = 1; });
     s.merges = (ws['!merges'] || []).map(m => ({ r1: m.s.r, c1: m.s.c, r2: m.e.r, c2: m.e.c }));
     if (meta[name]) { s.cf = meta[name].cf || []; s.dv = meta[name].dv || []; s.print = meta[name].print || {}; s.filter = meta[name].filter || null; if (meta[name].tabColor) s.tabColor = meta[name].tabColor; if (meta[name].protect) s.protect = meta[name].protect; }
-    if (ws['!freeze'] && !meta[name]?.nofreeze) { /* handled by SheetJS-less readers */ }
+    const ex = xs.extra?.[name]; if (ex) { s.dv = ex.dv; s.freezeR = ex.freezeR || false; s.freezeC = ex.freezeC || false; if (ex.tabColor) s.tabColor = cssVal(ex.tabColor); }
     return s;
   });
-  return { sheets: sheets.length ? sheets : [newSheet('Sheet1')], active: 0 };
+  if (!sheets.length) return { sheets: [newSheet('Sheet1')], active: 0 };
+  let src = null;
+  if ((ext === 'xlsx' || ext === 'xlsm') && xs.extra) { // edits can be saved into this very file, see xlsx-patch.js
+    sheets.forEach((s, i) => { fixSheet(s); s.sid = i; });
+    const base = JSON.parse(JSON.stringify(sheets)); base.forEach(b => { for (const k in raw[b.name]) if (b.cells[k]) b.cells[k].f = raw[b.name][k]; });
+    src = { buf, base, styles: styleOf, macro: ext === 'xlsm' };
+  }
+  return { sheets, active: 0, src, names: xs.names };
 }
 
 // The hidden settings sheet can come from anyone: numbers stay numbers, colours stay colours.
@@ -127,60 +139,9 @@ function cleanMeta(meta) {
   return meta;
 }
 const styleWorthKeeping = (x) => !!(x.border && Object.keys(x.border).length) || (x.fill?.patternType === 'solid');
-/** Read cell styles straight from the xlsx XML: { sheetName: { A1: { font, fill, alignment, border } } } */
-async function readXlsxStyles(buf) {
-  const { default: JSZip } = await import('jszip');
-  const zip = await JSZip.loadAsync(buf);
-  const P = (x) => new DOMParser().parseFromString(x, 'application/xml');
-  const txt = async (n) => { const f = zip.file(n); return f ? f.async('string') : null; };
-  const stylesXml = await txt('xl/styles.xml'); if (!stylesXml) return {};
-  const sd = P(stylesXml);
-  const kids = (el, tag) => el ? Array.from(el.children).filter(e => e.localName === tag) : [];
-  const one = (el, tag) => kids(el, tag)[0];
-  const top = (tag) => Array.from(sd.documentElement.children).find(e => e.localName === tag);
-  const rgbOf = (el) => { const v = el?.getAttribute('rgb'); return v ? { rgb: v } : undefined; };
-  const fonts = kids(top('fonts'), 'font').map(f => {
-    const o = {}; const flag = (t) => { const e = one(f, t); return e && e.getAttribute('val') !== '0' && e.getAttribute('val') !== 'false'; };
-    if (flag('b')) o.bold = true; if (flag('i')) o.italic = true; if (flag('strike')) o.strike = true;
-    const u = one(f, 'u'); if (u && u.getAttribute('val') !== 'none') o.underline = true;
-    const sz = one(f, 'sz'); if (sz) o.sz = +sz.getAttribute('val');
-    const nm = one(f, 'name'); if (nm) o.name = nm.getAttribute('val');
-    const c = rgbOf(one(f, 'color')); if (c) o.color = c;
-    return o;
-  });
-  const fills = kids(top('fills'), 'fill').map(f => { const pf = one(f, 'patternFill'); if (!pf) return null; return { patternType: pf.getAttribute('patternType') || 'none', fgColor: rgbOf(one(pf, 'fgColor')) }; });
-  const borders = kids(top('borders'), 'border').map(b => {
-    const o = {}; for (const side of ['left', 'right', 'top', 'bottom']) { const e = one(b, side); const st = e?.getAttribute('style'); if (st) o[side] = { style: st, color: rgbOf(one(e, 'color')) }; }
-    return o;
-  });
-  const xfs = kids(top('cellXfs'), 'xf').map(x => {
-    const o = {};
-    const fo = fonts[+x.getAttribute('fontId') || 0]; if (fo && Object.keys(fo).length) o.font = fo;
-    const fi = fills[+x.getAttribute('fillId') || 0]; if (fi && fi.patternType === 'solid') o.fill = fi;
-    const bo = borders[+x.getAttribute('borderId') || 0]; if (bo && Object.keys(bo).length) o.border = bo;
-    const al = one(x, 'alignment'); if (al) o.alignment = { horizontal: al.getAttribute('horizontal') || undefined, vertical: al.getAttribute('vertical') || undefined, wrapText: al.getAttribute('wrapText') === '1' || al.getAttribute('wrapText') === 'true' };
-    return o;
-  });
-  // sheet name -> worksheet file
-  const wbd = P(await txt('xl/workbook.xml')), rels = P(await txt('xl/_rels/workbook.xml.rels') || '<Relationships/>');
-  const target = {}; Array.from(rels.documentElement.children).forEach(r => { target[r.getAttribute('Id')] = r.getAttribute('Target'); });
-  const out = {};
-  for (const sh of Array.from(wbd.getElementsByTagNameNS('*', 'sheet'))) {
-    const rid = sh.getAttribute('r:id') || sh.getAttributeNS('http://schemas.openxmlformats.org/officeDocument/2006/relationships', 'id');
-    let t = target[rid]; if (!t) continue; t = t.replace(/^\/?xl\//, '').replace(/^\//, '');
-    const xml = await txt('xl/' + t); if (!xml) continue;
-    const m = {}; const re = /<c\b[^>]*?\br="([A-Z]+\d+)"[^>]*?\bs="(\d+)"/g; let a;
-    while ((a = re.exec(xml))) { const st = xfs[+a[2]]; if (st && Object.keys(st).length) m[a[1]] = st; }
-    // also catch s="" before r=""
-    const re2 = /<c\b[^>]*?\bs="(\d+)"[^>]*?\br="([A-Z]+\d+)"/g; while ((a = re2.exec(xml))) { const st = xfs[+a[1]]; if (st && Object.keys(st).length && !m[a[2]]) m[a[2]] = st; }
-    out[sh.getAttribute('name')] = m;
-  }
-  return out;
-}
-
 export async function mount(container, ctx, opts) {
   const wb = await loadWorkbook(opts.file, opts);
-  wb.sheets.forEach(fixSheet);
+  wb.sheets.forEach(fixSheet); wb.ops = []; wb.names ||= {};
   let S = wb.sheets[wb.active];
   let cur = { r: 0, c: 0 }, anchor = { r: 0, c: 0 }, rangeMode = false;
   let editing = null; // { input, r, c }
@@ -205,11 +166,12 @@ export async function mount(container, ctx, opts) {
       .map(k => k.split(',').map(Number)).sort((a, b) => a[0] - b[0] || a[1] - b[1]);
     for (const [r, c] of ks) valueOf(sh, r, c);
   }
-  const sheetByName = (n) => (n ? wb.sheets.find(s => s.name.toLowerCase() === n.toLowerCase()) : S);
   function rawOf(sh, r, c) { const cl = sh.cells[key(r, c)]; return cl ? cl.v : ''; }
-  function makeCtx(r, c, stack = new Set()) {
+  function makeCtx(r, c, stack = new Set(), own = S) { // own: the sheet the formula is on
+    const sheetByName = (n) => (n ? wb.sheets.find(s => s.name.toLowerCase() === n.toLowerCase()) : own);
     return {
       self: { r, c },
+      defined: (n) => { const t = wb.names[n]; if (!t || stack.has('=' + n)) return undefined; const st = new Set(stack).add('=' + n); return evaluate(parse(t), makeCtx(r, c, st, own)); },
       spillRows: (sn, a) => { const t = sheetByName(sn); if (!t) throw new FErr(ERR.REF); const x = valueOf(t, a.r, a.c, stack); if (isErr(x)) throw x; const g = arrays.get(t.name + '!' + a.r + ',' + a.c); return g ? g.rows : [[x]]; },
       cell: (sn, rr, cc) => { const t = sheetByName(sn); if (!t) throw new FErr(ERR.REF); const x = valueOf(t, rr, cc, stack); if (isErr(x)) throw x; return x; },
       range: (sn, a, b, whole) => {
@@ -239,7 +201,7 @@ export async function mount(container, ctx, opts) {
       stack.add(ck);
       try {
         const ast = parse(raw.slice(1));
-        v = evaluate(ast, makeCtx(r, c, stack));
+        v = evaluate(ast, makeCtx(r, c, stack, sh));
         if (v instanceof Range) {
           const rows = v.rows, hh = rows.length, ww = rows[0]?.length || 0;
           if (hh === 1 && ww === 1) v = rows[0][0];
@@ -262,6 +224,7 @@ export async function mount(container, ctx, opts) {
         }
         if (v === undefined || v === null) v = 0;
       } catch (e) { v = e instanceof FErr ? e : new FErr(ERR.VALUE); if (!(e instanceof FErr)) console.warn(e); }
+      if (isErr(v) && v.code === ERR.NAME) { const cl = sh.cells[key(r, c)]; if (cl.cf === raw) v = cl.cv; } // a function OfficeMate does not know: show the file's result
       stack.delete(ck);
     }
     cache.set(ck, v);
@@ -281,10 +244,11 @@ export async function mount(container, ctx, opts) {
 
   /* ---------- undo ---------- */
   let unguard = false;
-  function snapshot() { if (S.protect && !unguard) { toast('Sheet is protected — unprotect it in the Review tab'); throw new Protected(); } undoStack.push(JSON.stringify({ sheets: wb.sheets, active: wb.sheets.indexOf(S) })); if (undoStack.length > 60) undoStack.shift(); redoStack.length = 0; }
-  function restoreSnap(js) { const o = JSON.parse(js); wb.sheets = o.sheets; S = wb.sheets[o.active] || wb.sheets[0]; renderAll(); changed(false); }
-  const undo = () => { if (!undoStack.length) return toast('Nothing to undo'); redoStack.push(JSON.stringify({ sheets: wb.sheets, active: wb.sheets.indexOf(S) })); restoreSnap(undoStack.pop()); };
-  const redo = () => { if (!redoStack.length) return; undoStack.push(JSON.stringify({ sheets: wb.sheets, active: wb.sheets.indexOf(S) })); restoreSnap(redoStack.pop()); };
+  const snap = () => JSON.stringify({ sheets: wb.sheets, active: wb.sheets.indexOf(S), ops: wb.ops, names: wb.names });
+  function snapshot() { if (S.protect && !unguard) { toast('Sheet is protected — unprotect it in the Review tab'); throw new Protected(); } undoStack.push(snap()); if (undoStack.length > 60) undoStack.shift(); redoStack.length = 0; }
+  function restoreSnap(js) { const o = JSON.parse(js); wb.sheets = o.sheets; wb.ops = o.ops; wb.names = o.names; S = wb.sheets[o.active] || wb.sheets[0]; renderAll(); changed(false); }
+  const undo = () => { if (!undoStack.length) return toast('Nothing to undo'); redoStack.push(snap()); restoreSnap(undoStack.pop()); };
+  const redo = () => { if (!redoStack.length) return; undoStack.push(snap()); restoreSnap(redoStack.pop()); };
 
   /* ---------- UI ---------- */
   const mergeAt = (r, c) => S.merges.find(m => r >= m.r1 && r <= m.r2 && c >= m.c1 && c <= m.c2);
@@ -304,7 +268,7 @@ export async function mount(container, ctx, opts) {
 
   const shell = createShell(container, {
     kind: 'excel', ctx, undo, redo,
-    build: async () => ({ blob: await buildXlsx(), ext: 'xlsx' }),
+    build: buildFile,
     exports: [
       { label: 'Export sheet as CSV', icon: 'file-spreadsheet', run: () => shell.exportFile(new Blob(['﻿' + toCSV()], { type: 'text/csv' }), baseName(ctx.name) + (wb.sheets.length > 1 ? ' - ' + S.name : '') + '.csv') },
       { label: 'Print / Save as PDF…', icon: 'printer', run: printSetup },
@@ -583,8 +547,8 @@ export async function mount(container, ctx, opts) {
     if (r === 'color') return tabColor(i);
     if (r === 'prot') { const k = S; S = s; await protectSheet(); S = k; return; }
     unguard = true; snapshot(); unguard = false;
-    if (r === 'ren') { const n = await prompt('Rename sheet', s.name); if (n && n.trim() && !wb.sheets.some(x => x !== s && x.name === n.trim())) s.name = n.trim().slice(0, 31); }
-    else if (r === 'dup') { const c = JSON.parse(JSON.stringify(s)); c.name = s.name + ' (2)'; wb.sheets.splice(i + 1, 0, c); S = c; }
+    if (r === 'ren') { const n = await prompt('Rename sheet', s.name); if (n && n.trim() && !wb.sheets.some(x => x !== s && x.name.toLowerCase() === n.trim().toLowerCase())) { const to = n.trim().replace(/[\\/?*[\]:]/g, ' ').slice(0, 31), from = s.name; renameSheet(wb.sheets, s, to); for (const k in wb.names) wb.names[k] = renameRefs(wb.names[k], from, to); } }
+    else if (r === 'dup') { const c = JSON.parse(JSON.stringify(s)); delete c.sid; let k = 2; const nm = () => `${s.name.slice(0, 26)} (${k})`; while (wb.sheets.some(x => x.name === nm())) k++; c.name = nm(); wb.sheets.splice(i + 1, 0, c); S = c; }
     else if (r === 'l' && i > 0) { wb.sheets.splice(i - 1, 0, wb.sheets.splice(i, 1)[0]); }
     else if (r === 'r' && i < wb.sheets.length - 1) { wb.sheets.splice(i + 1, 0, wb.sheets.splice(i, 1)[0]); }
     else if (r === 'del') { if (wb.sheets.length === 1) return toast('A workbook needs at least one sheet'); if (!(await confirm('Delete sheet?', `Delete "${s.name}"?`, 'Delete', true))) return; wb.sheets.splice(i, 1); S = wb.sheets[Math.max(0, i - 1)]; }
@@ -939,6 +903,7 @@ export async function mount(container, ctx, opts) {
   }
   function validateInput(r, c, raw) {
     const rule = dvAt(r, c); if (!rule || raw === '' || String(raw).startsWith('=')) return true;
+    if (rule.soft) return true;
     let ok = true; const v = parseInput(raw);
     if (rule.type === 'list') ok = dvItems(rule).some(x => x.toLowerCase() === String(raw).trim().toLowerCase());
     else if (rule.type === 'whole' || rule.type === 'decimal') ok = typeof v === 'number' && (rule.type === 'decimal' || Number.isInteger(v)) && (rule.min === '' || rule.min == null || v >= +rule.min) && (rule.max === '' || rule.max == null || v <= +rule.max);
@@ -974,23 +939,6 @@ export async function mount(container, ctx, opts) {
     snapshot(); S.dv = S.dv.filter(x => !(x.g.r1 >= g.r1 && x.g.r2 <= g.r2 && x.g.c1 >= g.c1 && x.g.c2 <= g.c2));
     S.dv.push({ g: { ...g }, type: r, ...o }); refresh(); changed();
     if (r === 'list') toast('Tap a cell twice to pick from the list');
-  }
-
-  /* ---------- ranges that move with inserted / deleted rows & columns ---------- */
-  function adjustSpan(lo, hi, at, n) {
-    if (n > 0) return lo >= at ? [lo + n, hi + n] : hi >= at ? [lo, hi + n] : [lo, hi];
-    const d = -n, end = at + d - 1;
-    const nl = lo < at ? lo : lo > end ? lo - d : at, nh = hi > end ? hi - d : hi < at ? hi : at - 1;
-    return nh < nl ? null : [nl, nh];
-  }
-  function shiftRanges(axis, at, n) {
-    const fix = (g) => { const [a, b] = axis === 'r' ? ['r1', 'r2'] : ['c1', 'c2']; const x = adjustSpan(g[a], g[b], at, n); if (!x) return null; return { ...g, [a]: x[0], [b]: x[1] }; };
-    S.merges = S.merges.map(fix).filter(m => m && (m.r2 > m.r1 || m.c2 > m.c1));
-    S.cf = S.cf.map(rule => { const g = fix(rule.g); return g ? { ...rule, g } : null; }).filter(Boolean);
-    S.dv = S.dv.map(rule => { const g = fix(rule.g); return g ? { ...rule, g } : null; }).filter(Boolean);
-    const remap = (obj) => { const out = {}; for (const k in obj) { const x = adjustSpan(+k, +k, at, n); if (x) out[x[0]] = obj[k]; } return out; };
-    if (axis === 'r') { S.hidR = remap(S.hidR); S.rowH = remap(S.rowH); } else S.hidC = remap(S.hidC);
-    if (S.filter) { const f = fix({ r1: S.filter.r, r2: S.filter.r2 ?? S.filter.r, c1: S.filter.c1, c2: S.filter.c2 }); if (!f) S.filter = null; else { const cols = {}; if (axis === 'c') { for (const k in S.filter.cols) { const x = adjustSpan(+k, +k, at, n); if (x) cols[x[0]] = S.filter.cols[k]; } } else Object.assign(cols, S.filter.cols); S.filter = { r: f.r1, r2: f.r2, c1: f.c1, c2: f.c2, cols }; } }
   }
 
   /* ---------- borders ---------- */
@@ -1482,7 +1430,8 @@ export async function mount(container, ctx, opts) {
         let v = cl.v;
         if (valuesOnly) v = clipVal(i, j);
         else if (typeof v === 'string' && v[0] === '=' && !clip.cut) v = shiftFormula(v, dr, dc);
-        S.cells[k] = { v, s: { ...(cl.s || {}) }, ...(cl.n ? { n: cl.n } : {}), ...(cl.l ? { l: cl.l } : {}) };
+        const st = { ...(cl.s || {}) }; if (!clipHere()) delete st._x; // style numbers belong to their own file
+        S.cells[k] = { v, s: st, ...(cl.n ? { n: cl.n } : {}), ...(cl.l ? { l: cl.l } : {}) };
       }));
       if (clip.cut && !clipHere()) clip = { ...clip, cut: false }; // moved from another file: that file is already closed, keep it as a copy
       else if (clip.cut) { clip.cells.forEach((row, i) => row.forEach((_, j) => { const rr = clip.r + i, cc = clip.c + j; if (clip.sheet !== S || rr < cur.r || rr >= cur.r + clip.cells.length || cc < cur.c || cc >= cur.c + row.length) delete clip.sheet.cells[key(rr, cc)]; })); clip = null; }
@@ -1493,36 +1442,16 @@ export async function mount(container, ctx, opts) {
     }
     refresh(); changed();
   }
-  function insertRows(at, n) {
+  function insertLines(axis, at, n) {
     if (n === 0) return; snapshot();
-    const out = {};
-    for (const k in S.cells) {
-      const [r, c] = k.split(',').map(Number);
-      if (n < 0 && r >= at && r < at - n) continue;
-      out[key(r >= at ? r + n : r, c)] = S.cells[k];
-    }
-    S.cells = out;
-    wb.sheets.forEach(sh => { for (const k in sh.cells) { const cl = sh.cells[k]; if (typeof cl.v === 'string' && cl.v[0] === '=') cl.v = adjustRefs(cl.v, 'r', at, n, sh === S, S.name); } });
-    S.rows = Math.max(MIN_ROWS, S.rows + n);
-    shiftRanges('r', at, n);
-    if (n < 0) { cur.r = anchor.r = Math.max(0, at - 1 < 0 ? 0 : Math.min(at, S.rows - 1)); }
+    shiftLines(wb.sheets, S, axis, at, n);
+    for (const k in wb.names) wb.names[k] = adjustRefs(wb.names[k], axis, at, n, false, S.name);
+    if (S.sid != null) wb.ops.push({ sid: S.sid, axis, at, n }); // replayed on the original file when saving
+    if (axis === 'r') { S.rows = Math.max(MIN_ROWS, S.rows + n); if (n < 0) cur.r = anchor.r = Math.max(0, Math.min(at, S.rows - 1)); }
+    else S.cols = Math.max(MIN_COLS, S.cols + n);
     renderAll(); changed();
   }
-  function insertCols(at, n) {
-    if (n === 0) return; snapshot();
-    const out = {}; const w = {};
-    for (const k in S.cells) {
-      const [r, c] = k.split(',').map(Number);
-      if (n < 0 && c >= at && c < at - n) continue;
-      out[key(r, c >= at ? c + n : c)] = S.cells[k];
-    }
-    for (const c in S.colW) { const ci = +c; if (n < 0 && ci >= at && ci < at - n) continue; w[ci >= at ? ci + n : ci] = S.colW[c]; }
-    S.cells = out; S.colW = w;
-    wb.sheets.forEach(sh => { for (const k in sh.cells) { const cl = sh.cells[k]; if (typeof cl.v === 'string' && cl.v[0] === '=') cl.v = adjustRefs(cl.v, 'c', at, n, sh === S, S.name); } });
-    S.cols = Math.max(MIN_COLS, S.cols + n);
-    shiftRanges('c', at, n);
-    renderAll(); changed();
-  }
+  const insertRows = (at, n) => insertLines('r', at, n), insertCols = (at, n) => insertLines('c', at, n);
   async function sortSel(dir) {
     let g = selRange();
     if (g.r1 === g.r2 && g.c1 === g.c2) { // sort the whole data region by this column
@@ -1766,12 +1695,44 @@ export async function mount(container, ctx, opts) {
     else { o.t = 's'; o.v = String(v ?? ''); }
     return o;
   }
-  const NEWFN = { FILTER: '_xlfn._xlws.FILTER', SORT: '_xlfn._xlws.SORT', SORTBY: '_xlfn.SORTBY', UNIQUE: '_xlfn.UNIQUE', SEQUENCE: '_xlfn.SEQUENCE', RANDARRAY: '_xlfn.RANDARRAY', XLOOKUP: '_xlfn.XLOOKUP', XMATCH: '_xlfn.XMATCH', IFS: '_xlfn.IFS', MAXIFS: '_xlfn.MAXIFS', MINIFS: '_xlfn.MINIFS', SWITCH: '_xlfn.SWITCH', CONCAT: '_xlfn.CONCAT', TEXTJOIN: '_xlfn.TEXTJOIN', LET: '_xlfn.LET', IFNA: '_xlfn.IFNA', DAYS: '_xlfn.DAYS', XOR: '_xlfn.XOR', VSTACK: '_xlfn.VSTACK', HSTACK: '_xlfn.HSTACK', TAKE: '_xlfn.TAKE', DROP: '_xlfn.DROP', CHOOSECOLS: '_xlfn.CHOOSECOLS', CHOOSEROWS: '_xlfn.CHOOSEROWS', TEXTSPLIT: '_xlfn.TEXTSPLIT', TEXTBEFORE: '_xlfn.TEXTBEFORE', TEXTAFTER: '_xlfn.TEXTAFTER', UNICHAR: '_xlfn.UNICHAR', UNICODE: '_xlfn.UNICODE', 'STDEV.S': '_xlfn.STDEV.S', 'STDEV.P': '_xlfn.STDEV.P', 'VAR.S': '_xlfn.VAR.S', 'VAR.P': '_xlfn.VAR.P', 'PERCENTILE.INC': '_xlfn.PERCENTILE.INC', 'QUARTILE.INC': '_xlfn.QUARTILE.INC', 'MODE.SNGL': '_xlfn.MODE.SNGL', 'RANK.EQ': '_xlfn.RANK.EQ', 'CEILING.MATH': '_xlfn.CEILING.MATH', 'FLOOR.MATH': '_xlfn.FLOOR.MATH', TRANSPOSE: 'TRANSPOSE' };
+  const NEWFN = { FILTER: '_xlfn._xlws.FILTER', SORT: '_xlfn._xlws.SORT', SORTBY: '_xlfn.SORTBY', UNIQUE: '_xlfn.UNIQUE', SEQUENCE: '_xlfn.SEQUENCE', RANDARRAY: '_xlfn.RANDARRAY', XLOOKUP: '_xlfn.XLOOKUP', XMATCH: '_xlfn.XMATCH', IFS: '_xlfn.IFS', MAXIFS: '_xlfn.MAXIFS', MINIFS: '_xlfn.MINIFS', SWITCH: '_xlfn.SWITCH', CONCAT: '_xlfn.CONCAT', TEXTJOIN: '_xlfn.TEXTJOIN', LET: '_xlfn.LET', IFNA: '_xlfn.IFNA', DAYS: '_xlfn.DAYS', XOR: '_xlfn.XOR', VSTACK: '_xlfn.VSTACK', HSTACK: '_xlfn.HSTACK', TAKE: '_xlfn.TAKE', DROP: '_xlfn.DROP', CHOOSECOLS: '_xlfn.CHOOSECOLS', CHOOSEROWS: '_xlfn.CHOOSEROWS', TEXTSPLIT: '_xlfn.TEXTSPLIT', TEXTBEFORE: '_xlfn.TEXTBEFORE', TEXTAFTER: '_xlfn.TEXTAFTER', UNICHAR: '_xlfn.UNICHAR', UNICODE: '_xlfn.UNICODE', 'STDEV.S': '_xlfn.STDEV.S', 'STDEV.P': '_xlfn.STDEV.P', 'VAR.S': '_xlfn.VAR.S', 'VAR.P': '_xlfn.VAR.P', 'PERCENTILE.INC': '_xlfn.PERCENTILE.INC', 'QUARTILE.INC': '_xlfn.QUARTILE.INC', 'MODE.SNGL': '_xlfn.MODE.SNGL', 'RANK.EQ': '_xlfn.RANK.EQ', 'CEILING.MATH': '_xlfn.CEILING.MATH', 'FLOOR.MATH': '_xlfn.FLOOR.MATH', 'FORECAST.LINEAR': '_xlfn.FORECAST.LINEAR', TOCOL: '_xlfn.TOCOL', TOROW: '_xlfn.TOROW', WRAPCOLS: '_xlfn.WRAPCOLS', WRAPROWS: '_xlfn.WRAPROWS', 'PERCENTRANK.INC': '_xlfn.PERCENTRANK.INC', BITAND: '_xlfn.BITAND', BITOR: '_xlfn.BITOR', BITXOR: '_xlfn.BITXOR', ARABIC: '_xlfn.ARABIC', BASE: '_xlfn.BASE', DECIMAL: '_xlfn.DECIMAL', NUMBERVALUE: '_xlfn.NUMBERVALUE', ISOWEEKNUM: '_xlfn.ISOWEEKNUM', VALUETOTEXT: '_xlfn.VALUETOTEXT', ARRAYTOTEXT: '_xlfn.ARRAYTOTEXT', REGEXEXTRACT: '_xlfn.REGEXEXTRACT', REGEXREPLACE: '_xlfn.REGEXREPLACE', TRANSPOSE: 'TRANSPOSE' };
   const xlfn = (f) => f.split(/("(?:[^"]|"")*")/).map((p, i) => (i % 2 ? p : p.replace(/([A-Za-z][A-Za-z0-9.]*)\(/g, (m, n) => (NEWFN[n.toUpperCase()] || n) + '(').replace(/((?:'[^']+'|[A-Za-z0-9_.]+)!)?(\$?[A-Za-z]{1,3}\$?\d+)#/g, '_xlfn.ANCHORARRAY($1$2)'))).join('');
   const Z = { num2: '#,##0.00', int: '#,##0', inr: '"₹"#,##0.00', usd: '"$"#,##0.00', eur: '"€"#,##0.00', gbp: '"£"#,##0.00', acct: '_("₹"* #,##0.00_);_("₹"* (#,##0.00);_("₹"* "-"??_);_(@_)', frac: '# ?/?', text: '@', percent: '0%', date: 'dd/mm/yyyy', ldate: 'dddd, d mmmm yyyy', dtime: 'dd/mm/yyyy hh:mm', time: 'hh:mm', sci: '0.00E+00' };
+  /** Excel's number format code for a cell style, null for General. */
+  const numFmt = (s) => (s.fmt === 'custom' && s.nf ? s.nf : s.fmt && Z[s.fmt] ? (s.dec != null && /0\.00/.test(Z[s.fmt]) ? Z[s.fmt].replace('0.00', '0' + (s.dec ? '.' + '0'.repeat(s.dec) : '')) : Z[s.fmt]) : null);
   const xmlEsc = (t) => String(t).replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;');
   const argb = (c) => 'FF' + String(c || '#000000').replace('#', '').toUpperCase();
   const PAPER = { Letter: 1, Legal: 5, A3: 8, A4: 9, A5: 11 };
+  /** One conditional rule / input rule as Excel writes it. dxf: index of its look, or -1. */
+  function cfXml(rule, dxf, prio) {
+    const ref = gStr(rule.g), tl = addr(rule.g.r1, rule.g.c1);
+    const d = dxf >= 0 ? ` dxfId="${dxf}"` : '';
+    const num = (v) => (asNum(v) != null ? asNum(v) : `"${xmlEsc(String(v ?? '').replace(/"/g, '""'))}"`);
+    const cellIs = { gt: 'greaterThan', lt: 'lessThan', ge: 'greaterThanOrEqual', le: 'lessThanOrEqual', eq: 'equal', ne: 'notEqual', between: 'between' }[rule.type];
+    let body = '';
+    if (cellIs) body = `<cfRule type="cellIs"${d} priority="${prio}" operator="${cellIs}"><formula>${num(rule.a)}</formula>${rule.type === 'between' ? `<formula>${num(rule.b)}</formula>` : ''}</cfRule>`;
+    else if (rule.type === 'text') body = `<cfRule type="containsText"${d} priority="${prio}" operator="containsText" text="${xmlEsc(rule.a)}"><formula>NOT(ISERROR(SEARCH("${xmlEsc(String(rule.a).replace(/"/g, '""'))}",${tl})))</formula></cfRule>`;
+    else if (rule.type === 'dup' || rule.type === 'uniq') body = `<cfRule type="${rule.type === 'dup' ? 'duplicateValues' : 'uniqueValues'}"${d} priority="${prio}"/>`;
+    else if (rule.type === 'blank' || rule.type === 'notblank') body = `<cfRule type="${rule.type === 'blank' ? 'containsBlanks' : 'notContainsBlanks'}"${d} priority="${prio}"><formula>${rule.type === 'blank' ? '' : 'NOT('}LEN(TRIM(${tl}))=0${rule.type === 'blank' ? '' : ')'}</formula></cfRule>`;
+    else if (rule.type === 'top' || rule.type === 'bottom') body = `<cfRule type="top10"${d} priority="${prio}" rank="${Math.max(1, +rule.a || 10)}"${rule.type === 'bottom' ? ' bottom="1"' : ''}/>`;
+    else if (rule.type === 'above' || rule.type === 'below') body = `<cfRule type="aboveAverage"${d} priority="${prio}"${rule.type === 'below' ? ' aboveAverage="0"' : ''}/>`;
+    else if (rule.type === 'formula') body = `<cfRule type="expression"${d} priority="${prio}"><formula>${xmlEsc(xlfn(String(rule.a).replace(/^=/, '')))}</formula></cfRule>`;
+    else if (rule.type === 'scale') { const cols = SCALES[rule.a] || SCALES.gyr; body = `<cfRule type="colorScale" priority="${prio}"><colorScale><cfvo type="min"/>${cols.length === 3 ? '<cfvo type="percentile" val="50"/>' : ''}<cfvo type="max"/>${cols.map(c => `<color rgb="${argb(c)}"/>`).join('')}</colorScale></cfRule>`; }
+    else if (rule.type === 'bar') body = `<cfRule type="dataBar" priority="${prio}"><dataBar><cfvo type="min"/><cfvo type="max"/><color rgb="${argb(rule.color || '#638EC6')}"/></dataBar></cfRule>`;
+    return body && `<conditionalFormatting sqref="${ref}">${body}</conditionalFormatting>`;
+  }
+  function dvXml(rule) {
+    const ref = gStr(rule.g), err = rule.msg ? ` errorTitle="Value not allowed" error="${xmlEsc(rule.msg)}"` : '';
+    if (rule.type === 'list') {
+      const src = String(rule.list || '').trim();
+      const f1 = src.startsWith('=') ? xmlEsc(src.slice(1)) : `"${xmlEsc(dvItems(rule).join(','))}"`;
+      return `<dataValidation type="list" allowBlank="1" showInputMessage="1" showErrorMessage="1"${err} sqref="${ref}"><formula1>${f1}</formula1></dataValidation>`;
+    } else {
+      const t = rule.type === 'length' ? 'textLength' : rule.type, has1 = rule.min !== '' && rule.min != null, has2 = rule.max !== '' && rule.max != null;
+      const op = has1 && has2 ? 'between' : has1 ? 'greaterThanOrEqual' : has2 ? 'lessThanOrEqual' : null; if (!op) return '';
+      return `<dataValidation type="${t}" operator="${op}" allowBlank="1" showErrorMessage="1"${err} sqref="${ref}"><formula1>${has1 ? +rule.min : +rule.max}</formula1>${op === 'between' ? `<formula2>${+rule.max}</formula2>` : ''}</dataValidation>`;
+    }
+  }
   // Write the parts SheetJS cannot: conditional formatting, data validation and page setup, so Excel shows them too.
   async function injectXml(buf) {
     const need = wb.sheets.some(sh => sh.cf.length || sh.dv.length || Object.keys(sh.print).length || sh.freezeR || sh.freezeC || sh.tabColor);
@@ -1784,37 +1745,8 @@ export async function mount(container, ctx, opts) {
       const sh = wb.sheets[i]; const path = `xl/worksheets/sheet${i + 1}.xml`; const f = zip.file(path); if (!f) continue;
       let x = await f.async('string');
       let cf = '', prio = 1;
-      for (const rule of sh.cf) {
-        const ref = gStr(rule.g), tl = addr(rule.g.r1, rule.g.c1);
-        let dxf = -1; if (rule.fmt) { dxf = dxfs.length; dxfs.push(rule.fmt); }
-        const d = dxf >= 0 ? ` dxfId="${dxf}"` : '';
-        const num = (v) => (asNum(v) != null ? asNum(v) : `"${xmlEsc(String(v ?? '').replace(/"/g, '""'))}"`);
-        const cellIs = { gt: 'greaterThan', lt: 'lessThan', ge: 'greaterThanOrEqual', le: 'lessThanOrEqual', eq: 'equal', ne: 'notEqual', between: 'between' }[rule.type];
-        let body = '';
-        if (cellIs) body = `<cfRule type="cellIs"${d} priority="${prio}" operator="${cellIs}"><formula>${num(rule.a)}</formula>${rule.type === 'between' ? `<formula>${num(rule.b)}</formula>` : ''}</cfRule>`;
-        else if (rule.type === 'text') body = `<cfRule type="containsText"${d} priority="${prio}" operator="containsText" text="${xmlEsc(rule.a)}"><formula>NOT(ISERROR(SEARCH("${xmlEsc(String(rule.a).replace(/"/g, '""'))}",${tl})))</formula></cfRule>`;
-        else if (rule.type === 'dup' || rule.type === 'uniq') body = `<cfRule type="${rule.type === 'dup' ? 'duplicateValues' : 'uniqueValues'}"${d} priority="${prio}"/>`;
-        else if (rule.type === 'blank' || rule.type === 'notblank') body = `<cfRule type="${rule.type === 'blank' ? 'containsBlanks' : 'notContainsBlanks'}"${d} priority="${prio}"><formula>${rule.type === 'blank' ? '' : 'NOT('}LEN(TRIM(${tl}))=0${rule.type === 'blank' ? '' : ')'}</formula></cfRule>`;
-        else if (rule.type === 'top' || rule.type === 'bottom') body = `<cfRule type="top10"${d} priority="${prio}" rank="${Math.max(1, +rule.a || 10)}"${rule.type === 'bottom' ? ' bottom="1"' : ''}/>`;
-        else if (rule.type === 'above' || rule.type === 'below') body = `<cfRule type="aboveAverage"${d} priority="${prio}"${rule.type === 'below' ? ' aboveAverage="0"' : ''}/>`;
-        else if (rule.type === 'formula') body = `<cfRule type="expression"${d} priority="${prio}"><formula>${xmlEsc(xlfn(String(rule.a).replace(/^=/, '')))}</formula></cfRule>`;
-        else if (rule.type === 'scale') { const cols = SCALES[rule.a] || SCALES.gyr; body = `<cfRule type="colorScale" priority="${prio}"><colorScale><cfvo type="min"/>${cols.length === 3 ? '<cfvo type="percentile" val="50"/>' : ''}<cfvo type="max"/>${cols.map(c => `<color rgb="${argb(c)}"/>`).join('')}</colorScale></cfRule>`; }
-        else if (rule.type === 'bar') body = `<cfRule type="dataBar" priority="${prio}"><dataBar><cfvo type="min"/><cfvo type="max"/><color rgb="${argb(rule.color || '#638EC6')}"/></dataBar></cfRule>`;
-        if (body) { cf += `<conditionalFormatting sqref="${ref}">${body}</conditionalFormatting>`; prio++; }
-      }
-      let dv = '';
-      for (const rule of sh.dv) {
-        const ref = gStr(rule.g), err = rule.msg ? ` errorTitle="Value not allowed" error="${xmlEsc(rule.msg)}"` : '';
-        if (rule.type === 'list') {
-          const src = String(rule.list || '').trim();
-          const f1 = src.startsWith('=') ? xmlEsc(src.slice(1)) : `"${xmlEsc(dvItems(rule).join(','))}"`;
-          dv += `<dataValidation type="list" allowBlank="1" showInputMessage="1" showErrorMessage="1"${err} sqref="${ref}"><formula1>${f1}</formula1></dataValidation>`;
-        } else {
-          const t = rule.type === 'length' ? 'textLength' : rule.type, has1 = rule.min !== '' && rule.min != null, has2 = rule.max !== '' && rule.max != null;
-          const op = has1 && has2 ? 'between' : has1 ? 'greaterThanOrEqual' : has2 ? 'lessThanOrEqual' : null; if (!op) continue;
-          dv += `<dataValidation type="${t}" operator="${op}" allowBlank="1" showErrorMessage="1"${err} sqref="${ref}"><formula1>${has1 ? +rule.min : +rule.max}</formula1>${op === 'between' ? `<formula2>${+rule.max}</formula2>` : ''}</dataValidation>`;
-        }
-      }
+      for (const rule of sh.cf) { if (rule.fmt) dxfs.push(rule.fmt); const x1 = cfXml(rule, rule.fmt ? dxfs.length - 1 : -1, prio); if (x1) { cf += x1; prio++; } }
+      let dv = sh.dv.map(dvXml).join('');
       if (dv) dv = `<dataValidations count="${(dv.match(/<dataValidation /g) || []).length}">${dv}</dataValidations>`;
       const later = ['<hyperlinks', '<printOptions', '<pageMargins', '<pageSetup', '<headerFooter', '<rowBreaks', '<colBreaks', '<drawing', '<legacyDrawing', '<tableParts', '<extLst', '</worksheet>'];
       const insertBefore = (str, add) => { let at = -1; for (const t of later) { const k = str.indexOf(t); if (k >= 0 && (at < 0 || k < at)) at = k; } return str.slice(0, at) + add + str.slice(at); };
@@ -1848,6 +1780,34 @@ export async function mount(container, ctx, opts) {
     }
     return zip.generateAsync({ type: 'uint8array', compression: 'DEFLATE' });
   }
+  // App-only settings (rules, print setup, filters), kept in a hidden sheet so they come back when reopened here.
+  function appMeta() {
+    const meta = {}; for (const sh of wb.sheets) if (sh.cf.length || sh.dv.length || Object.keys(sh.print).length || sh.filter || sh.tabColor || sh.protect) meta[sh.name] = { cf: sh.cf.map(({ _st, ...x }) => x), dv: sh.dv, print: sh.print, filter: sh.filter || null, ...(sh.tabColor ? { tabColor: sh.tabColor } : {}), ...(sh.protect ? { protect: sh.protect } : {}) };
+    return meta;
+  }
+  /** Save into the opened file itself, so charts, pictures and everything else unknown here stay. null: not possible. */
+  async function patchOriginal() {
+    if (!wb.src) return null;
+    try {
+      const { patchXlsx } = await import('./xlsx-patch.js');
+      const meta = appMeta(), had = wb.src.base.some(b => Object.keys(b.print).length || b.cf.length || b.filter || b.protect);
+      for (const n in meta) { const m = meta[n]; if (!m.cf.length && !Object.keys(m.print).length && !m.filter && !m.protect) delete meta[n]; } // dropdowns and tab colours are read from the sheet itself
+      const plain = (v) => (isErr(v) ? { err: v.code } : v ?? '');
+      const bytes = await patchXlsx(wb.src, {
+        sheets: wb.sheets, ops: wb.ops, xlfn, numFmt, cfXml, dvXml, meta: Object.keys(meta).length || had ? meta : null,
+        result: (sh, r, c) => plain(valueOf(sh, r, c)), unsure: (sh, r, c) => valueOf(sh, r, c)?.code === ERR.NAME,
+        arrays: (sh) => { ensureSpills(sh); return [...arrays].filter(([k]) => k.startsWith(sh.name + '!')).map(([, g]) => ({ ...g, rows: g.rows.map(row => row.map(plain)) })); },
+        hiddenRows: (sh) => (sh.filter ? new Set(computeFilterFor(sh)) : new Set()), paper: (p) => PAPER[p] || 9, hash: pwHash,
+      });
+      return new Blob([bytes], { type: wb.src.macro ? 'application/vnd.ms-excel.sheet.macroEnabled.12' : 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet' });
+    } catch (e) { console.warn('xlsx patch', e); return null; }
+  }
+  const pwHash = (pw) => { let h = 0; for (let i = pw.length - 1; i >= 0; i--) h = (((h >> 14) & 1) | ((h << 1) & 0x7fff)) ^ pw.charCodeAt(i); return (((((h >> 14) & 1) | ((h << 1) & 0x7fff)) ^ pw.length ^ 0xCE4B) >>> 0).toString(16).toUpperCase().padStart(4, '0'); };
+  async function buildFile() {
+    commitEdit(); resetCalc();
+    const kept = await patchOriginal(); ctx.patched = !!kept;
+    return kept ? { blob: kept, ext: wb.src.macro ? 'xlsm' : 'xlsx' } : { blob: await buildXlsx(), ext: 'xlsx' };
+  }
   async function buildXlsx() {
     commitEdit(); resetCalc();
     const book = XLSX.utils.book_new();
@@ -1857,9 +1817,7 @@ export async function mount(container, ctx, opts) {
         const [r, c] = k.split(',').map(Number); const cl = sh.cells[k];
         if ((cl.v === '' || cl.v == null) && !Object.keys(cl.s || {}).length && !cl.n && !cl.l) continue;
         const o = cl.v === '' ? { t: 's', v: '' } : cellTypeVal(sh, r, c);
-        const s = cl.s || {};
-        if (s.fmt === 'custom' && s.nf) o.z = s.nf;
-        else if (s.fmt && Z[s.fmt]) o.z = s.dec != null && /0\.00/.test(Z[s.fmt]) ? Z[s.fmt].replace('0.00', '0' + (s.dec ? '.' + '0'.repeat(s.dec) : '')) : Z[s.fmt];
+        const s = cl.s || {}, nf = numFmt(s); if (nf) o.z = nf;
         if (cl.v && typeof cl.v === 'object' && 'date' in cl.v) o.z = o.z || Z.date;
         const st = {};
         if (s.b || s.i || s.u || s.st || s.ff || s.color || s.fs) st.font = { bold: !!s.b, italic: !!s.i, underline: !!s.u, strike: !!s.st, sz: s.fs || 11, ...(s.ff ? { name: s.ff } : {}), ...(s.color ? { color: { rgb: s.color.replace('#', '').toUpperCase() } } : {}) };
@@ -1892,8 +1850,7 @@ export async function mount(container, ctx, opts) {
       if (sh.freezeR || sh.freezeC) ws['!freeze'] = { xSplit: sh.freezeC === true ? 1 : +sh.freezeC || 0, ySplit: sh.freezeR === true ? 1 : +sh.freezeR || 0 };
       XLSX.utils.book_append_sheet(book, ws, sh.name.slice(0, 31));
     }
-    // App-only settings (rules, dropdowns, print setup) kept in a hidden sheet so they come back when reopened here.
-    const meta = {}; for (const sh of wb.sheets) if (sh.cf.length || sh.dv.length || Object.keys(sh.print).length || sh.filter || sh.tabColor || sh.protect) meta[sh.name] = { cf: sh.cf.map(({ _st, ...x }) => x), dv: sh.dv, print: sh.print, filter: sh.filter || null, ...(sh.tabColor ? { tabColor: sh.tabColor } : {}), ...(sh.protect ? { protect: sh.protect } : {}) };
+    const meta = appMeta();
     if (Object.keys(meta).length) {
       XLSX.utils.book_append_sheet(book, { A1: { t: 's', v: JSON.stringify(meta) }, '!ref': 'A1' }, META);
       book.Workbook = { Sheets: book.SheetNames.map(n => ({ Hidden: n === META ? 2 : 0 })) };
@@ -2468,7 +2425,7 @@ export async function mount(container, ctx, opts) {
   else shell.setDirty(true);
 
   return {
-    save: (silent) => { commitEdit(); return shell.save(silent); }, isDirty: shell.isDirty,
+    save: (...a) => { commitEdit(); return shell.save(...a); }, isDirty: shell.isDirty,
     onBack: () => { if (editing) { cancelEdit(); return true; } if (rangeMode) { toggleRange(); return true; } return false; },
     destroy() { window.removeEventListener('error', swallow); window.removeEventListener('unhandledrejection', swallow); shell.destroy(); document.removeEventListener('keydown', onKey); document.removeEventListener('selectionchange', onSel); document.removeEventListener('pointerdown', onDocDown, true); boxRO.disconnect(); },
   };
