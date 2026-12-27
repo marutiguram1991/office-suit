@@ -1087,8 +1087,9 @@ autoPurgeTrash().catch(() => {});
 
 /* ---------------- What's new (shown once after an update) ---------------- */
 const WHATS_NEW = {
-  version: '2.19.0',
+  version: '2.19.1',
   items: [
+    ['bug', 'Bug fixes', 'Fixed Glass, Material and Modern styles where switching tabs could zoom the app out and push the bottom bar so it could not be tapped. Passport photo now asks for a photo instead of failing.'],
     ['sparkles', 'Smoother Clay transitions', 'Switching tabs in Clay style now cross-fades: the old screen melts away while the new one springs in, with no blank flash.'],
     ['list-tree', 'Word: Navigation & AutoCorrect', 'Jump to any heading from Review → Navigate. AutoCorrect fixes (c) → ©, -> → →, teh → the and capitals after a full stop as you type.'],
     ['zap', 'Excel: Quick analysis', 'Select numbers and tap Quick analysis for totals, average, % of total, running total, rank or a chart in one tap.'],

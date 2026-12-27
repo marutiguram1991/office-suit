@@ -1258,3 +1258,6 @@
 @keyframes navFlash { 0%, 40% { background: color-mix(in srgb, #FACC15 45%, transparent); } 100% { background: transparent; } }
 .img-stage[data-mode=bg] .img-live { pointer-events: auto; cursor: crosshair; touch-action: none; }
 .img-wrap { background: repeating-conic-gradient(#e9ebef 0 25%, #fff 0 50%) 0 0 / 18px 18px; }
+/* v2.19.1: never let a sliding screen widen the page (it zoomed the app out and pushed the nav bar off in Glass/Material/Modern) */
+html, body { overflow-x: clip; max-width: 100vw; }
+#app { overflow-x: clip; }

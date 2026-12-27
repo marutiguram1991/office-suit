@@ -148,6 +148,7 @@ async function passport() {
     requestAnimationFrame(() => { fit(); const W = stage.clientWidth, H = stage.clientHeight, s = base(); ox = (W - img.width * s) / 2; oy = (H - img.height * s) / 2; place(); });
   };
   body.querySelector('[data-a=go]').onclick = async () => {
+    if (!img) return toast('Choose a photo first');
     const [, mw, mh] = dims(), [sname, sw, sh] = SHEETS[body.querySelector('[data-k=sheet]').value], border = body.querySelector('[data-k=border]').value === '1';
     const DPI = 300, mm = (v) => Math.round(v / 25.4 * DPI);
     // the crop shown in the frame → a 300-dpi photo

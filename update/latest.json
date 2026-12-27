@@ -1,8 +1,8 @@
 {
-  "version": "2.19.0",
-  "dir": "v2.19.0",
-  "notes": "Smoother Clay transitions; Word Navigation pane and AutoCorrect; Excel Quick analysis; Photo Erase background",
-  "date": "2026-12-26T02:15:43.623Z",
+  "version": "2.19.1",
+  "dir": "v2.19.1",
+  "notes": "Bug fixes: Glass/Material/Modern tab switch no longer zooms the app or blocks the bottom bar; passport photo guard",
+  "date": "2026-12-27T05:22:45.616Z",
   "apk": {
     "version": "2.12.1",
     "url": "https://github.com/Marutiguram1991/office-suit/raw/main/apk/OfficeMate.apk"
