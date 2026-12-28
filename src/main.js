@@ -1284,12 +1284,10 @@ autoPurgeTrash().catch(() => {});
 
 /* ---------------- What's new (shown once after an update) ---------------- */
 const WHATS_NEW = {
-  version: '2.22.0',
+  version: '2.22.1',
   items: [
-    ['gauge', 'Big files scroll smoothly', 'Large sheets, long PDFs and long file lists no longer stutter. In a PDF the pages follow your fingers when you zoom, and two quick taps zoom in and out.'],
-    ['images', 'Pictures of your recent files', 'Home shows the first page of the files you opened last. Private files and PDFs with a password are never shown.'],
-    ['shield-check', 'Edits keep the whole file', 'Charts, headers, comments and other parts of Word, Excel and PowerPoint files stay in place when you save. Old .doc files open too.'],
-    ['languages', 'Marathi app and Photo to text', 'Choose मराठी under Me → Language. Apps → Photo to text reads Marathi, Hindi and English from a picture, on your phone.'],
+    ['history', 'Excel AutoComplete', 'While you type in a cell, words already typed in that column appear above the keyboard. Tap one to fill it and move to the next row.'],
+    ['keyboard', 'Typing stays visible', 'The keyboard no longer covers what you type: Excel’s formula bar, dialogs and the Word cursor now stay above it.'],
   ],
 };
 (function whatsNew() {

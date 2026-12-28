@@ -915,7 +915,7 @@ export async function mount(container, ctx, opts) {
     if (typed) list = list.filter(e => e.t.toLowerCase().startsWith(typed) && e.t.toLowerCase() !== typed);
     if (!list.length) return '';
     list.sort((a, b) => typed ? (b.n - a.n) || (a.d - b.d) : (a.d - b.d)).splice(8);
-    return `<span class="ac-ic" title="Typed before in this column">${icon('history', 'sm')}</span>` + list.map(e => `<button class="chip ac-chip" data-ac="${esc(e.t)}">${typed ? `<b>${esc(e.t.slice(0, typed.length))}</b>${esc(e.t.slice(typed.length))}` : esc(e.t)}</button>`).join('');
+    return `<span class="ac-ic" title="Typed before in this column">${icon('history', 'sm')}</span>` + list.map(e => `<button class="chip ac-chip no-tr" data-ac="${esc(e.t)}">${typed ? `<b>${esc(e.t.slice(0, typed.length))}</b>${esc(e.t.slice(typed.length))}` : esc(e.t)}</button>`).join('');
   }
   const onSel = () => { if (activeInput()) updateAcc(); };
   document.addEventListener('selectionchange', onSel);

@@ -218,6 +218,8 @@ if (typeof window !== 'undefined' && window.visualViewport) {
       if (!r) return; const limit = window.innerHeight - guess - 12;
       if (r.bottom > limit) { let sc = a.parentElement; while (sc && !(sc.scrollHeight > sc.clientHeight + 4 && /(auto|scroll)/.test(getComputedStyle(sc).overflowY))) sc = sc.parentElement; if (sc) sc.scrollTop += r.bottom - limit + 24; }
     };
+    // Back closes the keyboard without leaving the field: a tap where the keyboard was gives the space back
+    document.addEventListener('pointerdown', (e) => { if (guess && e.clientY > window.innerHeight - guess) { guess = 0; set(0); document.activeElement?.blur?.(); } }, true);
     let caretT = 0; document.addEventListener('selectionchange', () => { if (guess) { clearTimeout(caretT); caretT = setTimeout(keepCaretVisible, 60); } });
     window.addEventListener('om-kb', () => setTimeout(keepCaretVisible, 80));
   }

@@ -1853,4 +1853,9 @@ export default {
   'Number as formatted text, e.g. "0.00" or "dd/mm/yyyy"': 'संख्या ठरवलेल्या स्वरूपात, उदा. "0.00" किंवा "dd/mm/yyyy"',
   'Joins text (also ranges)': 'मजकूर जोडतं',
   'Could not load this language': 'ही भाषा लोड झाली नाही',
+  'Excel AutoComplete': 'Excel ऑटोकम्प्लीट',
+  'While you type in a cell, words already typed in that column appear above the keyboard. Tap one to fill it and move to the next row.': 'सेलमध्ये टाइप करताना त्याच कॉलममध्ये आधी टाइप केलेले शब्द कीबोर्डच्या वर दिसतात. एकावर टॅप करा, तो भरला जाईल आणि पुढच्या ओळीत जाल.',
+  'Typing stays visible': 'टाइप केलेलं दिसत राहतं',
+  'The keyboard no longer covers what you type: Excel’s formula bar, dialogs and the Word cursor now stay above it.': 'आता कीबोर्ड तुम्ही टाइप करता ते झाकत नाही: Excel चा फॉर्म्युला बार, डायलॉग आणि Word मधला कर्सर कीबोर्डच्या वर राहतो.',
+  'Typed before in this column': 'या कॉलममध्ये आधी टाइप केलेले',
 };
