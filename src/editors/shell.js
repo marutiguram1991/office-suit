@@ -144,9 +144,10 @@ export function createShell(container, opts) {
   // Soft keyboard: give the writing area the room (hide tab strip + status bar, keep one tool row)
   const baseH = { v: window.innerHeight };
   const onResize = () => {
-    const vh = window.visualViewport ? window.visualViewport.height : window.innerHeight;
+    const kbGuess = document.documentElement.classList.contains('kb-guess') ? parseInt(document.documentElement.style.getPropertyValue('--kb')) || 0 : 0;
+    const vh = (window.visualViewport ? window.visualViewport.height : window.innerHeight) - kbGuess;
     if (window.innerHeight > baseH.v) baseH.v = window.innerHeight;
-    const open = baseH.v - vh > 150 || (document.activeElement && container.contains(document.activeElement) && baseH.v - window.innerHeight > 150);
+    const open = kbGuess > 0 || baseH.v - vh > 150 || (document.activeElement && container.contains(document.activeElement) && baseH.v - window.innerHeight > 150);
     container.classList.toggle('kb-open', !!open);
     if (open) setTimeout(() => {
       const s = getSelection();
@@ -158,6 +159,7 @@ export function createShell(container, opts) {
   };
   window.addEventListener('resize', onResize);
   window.visualViewport?.addEventListener('resize', onResize);
+  window.addEventListener('om-kb', onResize);
   return {
     bar, ribbon, save, markDirty, status, showName, refreshRibbon: () => reshow(),
     isDirty: () => dirty, setDirty: (d) => { dirty = d; },
@@ -166,7 +168,7 @@ export function createShell(container, opts) {
       if (r === 'save') { const s = await saveToDevice(blob, filename); toast(`Saved to ${s.where}/${s.name}`); }
       else if (r === 'share') await shareFile(blob, filename);
     },
-    destroy() { clearTimeout(autosaveTimer); window.removeEventListener('resize', onResize); window.visualViewport?.removeEventListener('resize', onResize); },
+    destroy() { clearTimeout(autosaveTimer); window.removeEventListener('resize', onResize); window.visualViewport?.removeEventListener('resize', onResize); window.removeEventListener('om-kb', onResize); },
   };
 }
 

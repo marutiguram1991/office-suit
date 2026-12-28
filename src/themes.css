@@ -1291,3 +1291,16 @@ html.pin-open :is(.scrim, .scrim-out) { z-index: 10000; }
 .ui-clay .lk-pad button { background: var(--clay-face, #f4f4f8); box-shadow: 6px 6px 14px rgba(70,80,120,.16), -5px -5px 12px rgba(255,255,255,.85), inset 1px 1px 0 rgba(255,255,255,.7); }
 .ui-clay .lk-pad .lk-txt { background: transparent; box-shadow: none; }
 @media (prefers-reduced-motion: reduce) { .lock-screen, .lock-screen.out { animation: none; } }
+/* v2.20.1 Excel AutoComplete chips */
+.fx-acc .ac-ic { flex: none; display: grid; place-items: center; opacity: .55; padding: 0 2px 0 4px; }
+.fx-acc .ac-chip { font-weight: 500; max-width: 60vw; overflow: hidden; text-overflow: ellipsis; }
+.fx-acc .ac-chip b { font-weight: 750; color: var(--brand, #1A73E8); }
+
+/* v2.20.1 keep typing boxes above the keyboard (Android 15+ does not resize the app) */
+html.kb-up .scrim:not(.typing-sheet) { padding-bottom: calc(var(--kb, 0px) + 8px); }
+html.kb-up .scrim:not(.center):not(.typing-sheet) .sheet { max-height: calc(100vh - var(--kb, 0px) - 40px); }
+html.kb-up .scrim.center .dialog { max-height: calc(100vh - var(--kb, 0px) - 40px); overflow: auto; }
+html.kb-up .lock-screen { padding-bottom: var(--kb, 0px); }
+html.kb-guess .editor { transition: padding-bottom .18s ease-out; }
+html.kb-guess .bottom-nav, html.kb-guess .fab { display: none; }
+html.kb-guess #app .screen, html.kb-guess #app .page { padding-bottom: var(--kb, 0px); }

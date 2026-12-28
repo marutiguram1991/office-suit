@@ -179,9 +179,48 @@ export function onEnter(input, fn) {
 
 /* Keyboard height (for WebViews that do not resize when the keyboard opens) */
 if (typeof window !== 'undefined' && window.visualViewport) {
-  const vv = window.visualViewport;
-  const upd = () => { const kb = Math.max(0, Math.round(window.innerHeight - vv.height - vv.offsetTop)); document.documentElement.style.setProperty('--kb', (kb > 60 ? kb : 0) + 'px'); };
+  const vv = window.visualViewport, root = document.documentElement;
+  // Android 15+ draws apps edge-to-edge: the WebView is then not resized and reports no keyboard,
+  // so typing boxes at the bottom end up behind it. When a text field is focused on a phone and
+  // nothing shrinks, reserve an estimated keyboard height instead. Once a real resize is seen, trust it.
+  const coarse = matchMedia('(pointer: coarse)').matches && (!!window.Capacitor?.isNativePlatform?.() || localStorage.getItem('om_kb_test') === '1');
+  let baseH = window.innerHeight, baseW = window.innerWidth, real = localStorage.getItem('om_kb_real') === '1', guess = 0, guessT = 0;
+  const isField = (el) => !!el && el.getAttribute?.('inputmode') !== 'none' && !el.readOnly && !el.disabled &&
+    (el.isContentEditable || el.tagName === 'TEXTAREA' || (el.tagName === 'INPUT' && !/^(checkbox|radio|range|color|file|button|submit|reset|image|hidden)$/i.test(el.type)));
+  const set = (kb, guessed) => {
+    root.style.setProperty('--kb', kb + 'px'); root.classList.toggle('kb-guess', !!guessed && kb > 0); root.classList.toggle('kb-up', kb > 0);
+    window.dispatchEvent(new CustomEvent('om-kb', { detail: { kb, guessed: !!guessed } }));
+  };
+  const estimate = () => { const h = window.innerHeight, land = window.innerWidth > h; return Math.round(Math.min(land ? h * 0.62 : 380, Math.max(land ? 160 : 260, h * (land ? 0.6 : 0.43)))); };
+  const upd = () => {
+    if (window.innerWidth !== baseW) { baseW = window.innerWidth; baseH = window.innerHeight; }
+    if (window.innerHeight > baseH) baseH = window.innerHeight;
+    const kb = Math.max(0, Math.round(window.innerHeight - vv.height - vv.offsetTop)), shrink = baseH - window.innerHeight;
+    if (kb > 60 || shrink > 150) { if (!real) { real = true; try { localStorage.setItem('om_kb_real', '1'); } catch {} } guess = 0; set(kb > 60 ? kb : 0); return; }
+    if (!guess) set(0);
+  };
   vv.addEventListener('resize', upd); vv.addEventListener('scroll', upd);
+  if (coarse) {
+    document.addEventListener('focusin', (e) => {
+      clearTimeout(guessT); if (real || !isField(e.target)) { if (guess && !isField(e.target)) { guess = 0; set(0); } return; }
+      guessT = setTimeout(() => { if (real || !isField(document.activeElement)) return; if (baseH - window.innerHeight < 150 && window.innerHeight - vv.height < 60) { guess = estimate(); set(guess, true); keepCaretVisible(); } }, guess ? 0 : 280);
+    });
+    document.addEventListener('focusout', () => { clearTimeout(guessT); setTimeout(() => { if (guess && !isField(document.activeElement)) { guess = 0; set(0); } }, 150); });
+    // the 123 pad switches inputmode to "none" (no keyboard) without leaving the field
+    new MutationObserver(() => { const a = document.activeElement; if (guess && a && a.getAttribute('inputmode') === 'none') { guess = 0; set(0); } })
+      .observe(document.body || root, { subtree: true, attributes: true, attributeFilter: ['inputmode'] });
+    // keep the caret above the keyboard while typing (WebView does not know the keyboard is there)
+    const keepCaretVisible = () => {
+      if (!guess) return; const a = document.activeElement; if (!a) return;
+      let r; const s = getSelection();
+      if (a.isContentEditable && s.rangeCount) { r = s.getRangeAt(0).getBoundingClientRect(); if (!r.height) { const n = s.anchorNode?.nodeType === 1 ? s.anchorNode : s.anchorNode?.parentElement; r = n?.getBoundingClientRect(); } }
+      else { setTimeout(() => { if (guess && document.activeElement === a) a.scrollIntoView({ block: 'nearest', inline: 'nearest' }); }, 220); r = a.getBoundingClientRect(); }
+      if (!r) return; const limit = window.innerHeight - guess - 12;
+      if (r.bottom > limit) { let sc = a.parentElement; while (sc && !(sc.scrollHeight > sc.clientHeight + 4 && /(auto|scroll)/.test(getComputedStyle(sc).overflowY))) sc = sc.parentElement; if (sc) sc.scrollTop += r.bottom - limit + 24; }
+    };
+    let caretT = 0; document.addEventListener('selectionchange', () => { if (guess) { clearTimeout(caretT); caretT = setTimeout(keepCaretVisible, 60); } });
+    window.addEventListener('om-kb', () => setTimeout(keepCaretVisible, 80));
+  }
 }
 
 /** Light haptic tick (Android WebView supports navigator.vibrate). Off when the user turns it off in Me. */

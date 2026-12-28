@@ -11,6 +11,7 @@ import { parse, evaluate, FErr, ERR, isErr, Range, colName, colIndex, addr, pars
 import { elementToPdf } from './pdf-export.js';
 import { FN, CATEGORIES, POPULAR } from './fninfo.js';
 import { numberToWords } from '../core/words.js';
+import { getSettings } from '../core/store.js';
 
 const DEF_W = 90, MIN_ROWS = 100, MIN_COLS = 26;
 const key = (r, c) => r + ',' + c;
@@ -837,6 +838,12 @@ export async function mount(container, ctx, opts) {
   acc.addEventListener('pointerdown', (e) => { if (e.target.closest('button')) e.preventDefault(); });
   acc.addEventListener('click', async (e) => {
     const b = e.target.closest('button'); if (!b) return; const k = b.dataset.k, inp = activeInput();
+    if (b.dataset.ac != null && inp) { // typed-before suggestion
+      inp.value = b.dataset.ac; inp.dispatchEvent(new Event('input', { bubbles: true }));
+      if (editing && inp === editing.input) { const { r, c } = editing; commitEdit(); select(r + 1, c); startEdit(r + 1, c, ''); }
+      else { inp.setSelectionRange(inp.value.length, inp.value.length); updateAcc(); }
+      return;
+    }
     if (b.dataset.fn) { // autocomplete chip
       const v = inp.value, pos = inp.selectionStart; const m = /([A-Za-z][A-Za-z0-9.]*)$/.exec(v.slice(0, pos));
       inp.setSelectionRange(pos - (m ? m[1].length : 0), pos); insertText(b.dataset.fn + '()', 1); return;
@@ -887,7 +894,28 @@ export async function mount(container, ctx, opts) {
         } else if (v === '=') html = POPULAR.slice(0, 10).map(n => `<button class="chip" data-fn="${n}">${n}</button>`).join('');
       }
     }
+    else if (getSettings().xlAutoComplete !== false) html = autoCompleteChips(v);
     accHint.innerHTML = html; accHint.style.display = html ? '' : 'none';
+  }
+  /* AutoComplete: words already typed in this column (nearest rows first), like Excel */
+  function columnEntries(c, skipR) {
+    const seen = new Map();
+    for (const k in S.cells) {
+      const [r, cc] = k.split(',').map(Number); if (cc !== c || r === skipR) continue;
+      const v = S.cells[k].v; if (typeof v !== 'string') continue;
+      const t = v.trim(); if (!t || t[0] === '=' || t.length > 80) continue;
+      const lk = t.toLowerCase(), d = Math.abs(r - skipR) + (r > skipR ? 0.5 : 0);
+      const o = seen.get(lk); if (!o || d < o.d) seen.set(lk, { t, d, n: (o?.n || 0) + 1 }); else o.n++;
+    }
+    return [...seen.values()];
+  }
+  function autoCompleteChips(v) {
+    const pos = editing ? editing : cur; const typed = v.trim().toLowerCase();
+    let list = columnEntries(pos.c, pos.r);
+    if (typed) list = list.filter(e => e.t.toLowerCase().startsWith(typed) && e.t.toLowerCase() !== typed);
+    if (!list.length) return '';
+    list.sort((a, b) => typed ? (b.n - a.n) || (a.d - b.d) : (a.d - b.d)).splice(8);
+    return `<span class="ac-ic" title="Typed before in this column">${icon('history', 'sm')}</span>` + list.map(e => `<button class="chip ac-chip" data-ac="${esc(e.t)}">${typed ? `<b>${esc(e.t.slice(0, typed.length))}</b>${esc(e.t.slice(typed.length))}` : esc(e.t)}</button>`).join('');
   }
   const onSel = () => { if (activeInput()) updateAcc(); };
   document.addEventListener('selectionchange', onSel);
