@@ -1,8 +1,8 @@
 {
-  "version": "2.22.0",
-  "dir": "v2.22.0",
-  "notes": "Smoother big sheets and PDFs, pictures of recent files, Marathi app, Photo to text",
-  "date": "2026-12-28T06:22:59.807Z",
+  "version": "2.22.1",
+  "dir": "v2.22.1",
+  "notes": "Excel AutoComplete, typing stays above the keyboard",
+  "date": "2026-12-28T17:06:29.151Z",
   "apk": {
     "version": "2.12.1",
     "url": "https://github.com/Marutiguram1991/office-suit/raw/main/apk/OfficeMate.apk"
