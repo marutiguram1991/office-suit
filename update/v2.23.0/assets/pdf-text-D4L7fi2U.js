@@ -1,0 +1,17 @@
+import{PDFDocument as I,PDFHexString as m,PDFName as u}from"./lib-pdf-lib-ZHXuq2XN.js";import"./lib-pdf-lib-standard-fonts-BvvSWZj_.js";import"./lib-jszip-Be0xdAa7.js";import"./lib-pdf-lib-upng-D4DZgxLs.js";const f="AAEAAAAKAIAAAwAgT1MvMkUAQ7AAAAEoAAAAYGNtYXAADABzAAABkAAAADRnbHlmAAAAAAAAAcwAAAABaGVhZC3DxIIAAACsAAAANmhoZWEDIgEuAAAA5AAAACRobXR4AfQAAAAAAYgAAAAGbG9jYQAAAAAAAAHEAAAABm1heHAAAwACAAABCAAAACBuYW1lvJeYOgAAAdAAAAB+cG9zdAADAAAAAAJQAAAAIAABAAAAAQAAPJFYzF8PPPUAAwPoAAAAAOdWwdEAAAAA51bB0QAAAAAAAAAAAAAAAwACAAAAAAAAAAEAAAMg/zgAAAH0AAAAAAAAAAEAAAAAAAAAAAAAAAAAAAABAAEAAAACAAAAAAAAAAAAAgAAAAAAAAAAAAAAAAAAAAAAAwH0AZAABQAEAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAABAAAAAAAAAAAAAAAAPz8/PwAAACAAIAMg/zgAAAMgAMgAAAAAAAAAAAAAAAAAAAAgAAAB9AAAAAAAAAAAAAIAAAADAAAAFAADAAEAAAAUAAQAIAAAAAQABAABAAAAIP//AAAAIP///+EAAQAAAAAAAAAAAAAAAAAAAAAAAAAGAE4AAQAAAAAAAQAJAAAAAQAAAAAAAgAHAAkAAQAAAAAABgAJAAAAAwABBAkAAQASABAAAwABBAkAAgAOACIAAwABBAkABgASABBUZXh0TGF5ZXJSZWd1bGFyAFQAZQB4AHQATABhAHkAZQByAFIAZQBnAHUAbABhAHIAAAADAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA",S=`/CIDInit /ProcSet findresource begin
+12 dict begin
+begincmap
+/CIDSystemInfo << /Registry (Adobe) /Ordering (UCS) /Supplement 0 >> def
+/CMapName /Adobe-Identity-UCS def
+/CMapType 2 def
+1 begincodespacerange
+<0000> <FFFF>
+endcodespacerange
+1 beginbfrange
+<0000> <FFFF> <0000>
+endbfrange
+endcmap
+CMapName currentdict /CMap defineresource pop
+end
+end`;function H(t){const i=t.getBoundingClientRect(),o=[],A=document.createRange(),d=document.createTreeWalker(t,NodeFilter.SHOW_TEXT);for(let n;n=d.nextNode();)if(!(!n.data.trim()||/^(SCRIPT|STYLE)$/.test(n.parentNode.nodeName)||getComputedStyle(n.parentElement).visibility==="hidden"))for(const c of n.data.matchAll(/\S+/g)){A.setStart(n,c.index),A.setEnd(n,c.index+c[0].length);const a=A.getBoundingClientRect();a.width>.5&&a.height>.5&&o.push({t:c[0],x:a.left-i.left,y:a.top-i.top,w:a.width,h:a.height})}return o}const b=t=>{let i="";for(let o=0;o<t.length;o++)i+=t.charCodeAt(o).toString(16).padStart(4,"0");return i},s=t=>+t.toFixed(2);async function P(t,i){const o=await I.load(t instanceof Blob?await t.arrayBuffer():t),A=o.context,d=A.register(A.flateStream(Uint8Array.from(atob(f),r=>r.charCodeAt(0)),{Length1:atob(f).length})),n=new Uint8Array(131072);for(let r=1;r<n.length;r+=2)n[r]=1;const c=A.register(A.obj({Type:"FontDescriptor",FontName:"TextLayer",Flags:4,FontBBox:[0,-200,500,800],ItalicAngle:0,Ascent:800,Descent:-200,CapHeight:800,StemV:80,FontFile2:d})),a=A.register(A.obj({Type:"Font",Subtype:"CIDFontType2",BaseFont:"TextLayer",CIDSystemInfo:{Registry:m.of("41646f6265"),Ordering:m.of("4964656e74697479"),Supplement:0},FontDescriptor:c,DW:500,CIDToGIDMap:A.register(A.flateStream(n))})),h=A.register(A.obj({Type:"Font",Subtype:"Type0",BaseFont:"TextLayer",Encoding:"Identity-H",DescendantFonts:[a],ToUnicode:A.register(A.flateStream(S))}));return o.getPages().forEach((r,F)=>{const p=i[F];if(!p?.length)return;const y=r.getHeight(),B=["q BT 3 Tr"];p.forEach((e,T)=>{const g=p[T+1],l=Math.max(1,e.h*.8),C=!g||Math.abs(g.y-e.y)>e.h/2||g.x-(e.x+e.w)>e.h*.08||g.x<e.x;B.push(`/OmText ${s(l)} Tf ${s(Math.max(1,e.w/(e.t.length*.5*l)*100))} Tz 1 0 0 1 ${s(e.x)} ${s(y-e.y-e.h*.8)} Tm <${b(e.t+(C?" ":""))}> Tj`)}),B.push("ET Q"),r.node.setFontDictionary(u.of("OmText"),h),r.node.addContentStream(A.register(A.flateStream(B.join(`
+`))))}),new Blob([await o.save()],{type:"application/pdf"})}export{P as addText,H as wordsIn};

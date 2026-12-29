@@ -1,8 +1,8 @@
 {
-  "version": "2.22.1",
-  "dir": "v2.22.1",
-  "notes": "Excel AutoComplete, typing stays above the keyboard",
-  "date": "2026-12-28T17:06:29.151Z",
+  "version": "2.23.0",
+  "dir": "v2.23.0",
+  "notes": "Excel Flash fill, Sparklines in cells, Version history for every file",
+  "date": "2026-12-29T00:12:39.310Z",
   "apk": {
     "version": "2.12.1",
     "url": "https://github.com/Marutiguram1991/office-suit/raw/main/apk/OfficeMate.apk"
