@@ -51,6 +51,34 @@ export function patchRecent(id, patch) {
 export async function removeRecent(id) {
   saveRecent(listRecent().filter(f => f.id !== id));
   try { await delBlob(id); await delBlob(backupId(id)); } catch {}
+  await dropVersions(id);
+}
+/* ---------- Version history: earlier saves of a file, newest first ---------- */
+const VKEY = 'om_versions_v1', VMAX = 10, VGAP = 5 * 60e3;
+export const versionId = (id, k) => 'ver_' + id + '_' + k;
+function allVersions() { try { return JSON.parse(localStorage.getItem(VKEY) || '{}'); } catch { return {}; } }
+function saveVersions(id, list) { const a = allVersions(); if (list.length) a[id] = list; else delete a[id]; localStorage.setItem(VKEY, JSON.stringify(a)); }
+/** [{ k, t, size, name }]: k is the storage key part, t when that content was saved. */
+export function listVersions(id) { return allVersions()[id] || []; }
+/** Keep the bytes about to be replaced. force: the first save since the file was opened; otherwise at most one every 5 minutes. */
+export async function keepVersion(id, force = false) {
+  const list = listVersions(id), now = Date.now();
+  if (!force && list[0] && now - list[0].k < VGAP) return false;
+  const old = await getBlob(id); if (!old || !old.size) return false;
+  const m = getMeta(id) || {};
+  await putBlob(versionId(id, now), old);
+  list.unshift({ k: now, t: m.updated || now, size: old.size, name: m.name || '' });
+  while (list.length > VMAX) { const x = list.pop(); try { await tx('readwrite', s => s.delete(versionId(id, x.k))); } catch {} }
+  saveVersions(id, list); return true;
+}
+export const getVersion = (id, k) => getBlob(versionId(id, k));
+export async function deleteVersion(id, k) {
+  try { await tx('readwrite', s => s.delete(versionId(id, k))); } catch {}
+  saveVersions(id, listVersions(id).filter(v => v.k !== k));
+}
+export async function dropVersions(id) {
+  for (const v of listVersions(id)) { try { await tx('readwrite', s => s.delete(versionId(id, v.k))); } catch {} }
+  saveVersions(id, []);
 }
 /* ---------- Recycle bin: deleted files are kept 30 days ---------- */
 const TKEY = 'om_trash_v1', TRASH_DAYS = 30;
@@ -72,6 +100,7 @@ export function restoreTrash(id) {
 export async function purgeTrash(id) {
   saveTrash(listTrash().filter(x => x.id !== id));
   try { await delBlob(id); await delBlob(backupId(id)); } catch {}
+  await dropVersions(id);
 }
 export async function emptyTrash() { for (const f of listTrash()) await purgeTrash(f.id); }
 export async function autoPurgeTrash() {
@@ -80,7 +109,7 @@ export async function autoPurgeTrash() {
 }
 export const trashDaysLeft = (f) => Math.max(0, Math.ceil(((f.deletedAt || 0) + TRASH_DAYS * 86400e3 - Date.now()) / 86400e3));
 export async function clearRecent() {
-  for (const f of listRecent()) { try { await delBlob(f.id); await delBlob(backupId(f.id)); } catch {} }
+  for (const f of listRecent()) { try { await delBlob(f.id); await delBlob(backupId(f.id)); } catch {} await dropVersions(f.id); }
   saveRecent([]);
 }
 export const newId = () => Date.now().toString(36) + Math.random().toString(36).slice(2, 8);

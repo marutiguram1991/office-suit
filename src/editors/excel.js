@@ -12,6 +12,7 @@ import { elementToPdf } from './pdf-export.js';
 import { FN, CATEGORIES, POPULAR } from './fninfo.js';
 import { numberToWords } from '../core/words.js';
 import { getSettings } from '../core/store.js';
+import * as Flash from './flashfill.js';
 
 const DEF_W = 90, MIN_ROWS = 100, MIN_COLS = 26;
 const key = (r, c) => r + ',' + c;
@@ -315,6 +316,7 @@ export async function mount(container, ctx, opts) {
         tb(r, { icon: 'sigma', label: 'AutoSum', onClick: () => autoSum() });
         tb(r, { icon: 'square-function', label: 'Function', onClick: () => insertFunction() });
         tb(r, { icon: 'chart-column', label: 'Chart', onClick: () => chart() });
+        tb(r, { icon: 'chart-spline', label: 'Sparkline', onClick: insertSparkline });
         tb(r, { icon: 'zap', label: 'Quick analysis', onClick: quickAnalysis });
         tb(r, { icon: 'table-properties', label: 'Pivot table', onClick: pivotTable });
         tb(r, { icon: 'link', label: 'Link', onClick: editLink });
@@ -355,6 +357,7 @@ export async function mount(container, ctx, opts) {
         tb(r, { icon: 'target', label: 'Goal seek', onClick: goalSeek });
         tb(r, { icon: 'case-sensitive', label: 'Text tools', onClick: textTools });
         tb(r, { icon: 'columns-3', label: 'Text to columns', onClick: textToCols });
+        tb(r, { icon: 'wand-sparkles', label: 'Flash fill', onClick: () => flashFill() });
         sep(r);
         tb(r, { icon: 'clipboard-list', label: 'Data form', onClick: dataForm });
         tb(r, { icon: 'zap', label: 'Quick analysis', onClick: quickAnalysis });
@@ -549,8 +552,59 @@ export async function mount(container, ctx, opts) {
     if (cl?.l && !color) css += 'color:#1a5fd0;text-decoration:underline;';
     td.style.cssText = css;
     if (s.rot && d.text) { const sp = document.createElement('span'); sp.className = 'rot-' + s.rot; sp.textContent = d.text; td.textContent = ''; td.appendChild(sp); }
+    if (!showFormulas && typeof cl?.v === 'string' && SPARK_RE.test(cl.v)) { const svg = sparkSvg(cl.v, r, c); if (svg) { td.textContent = ''; td.innerHTML = svg; td.classList.add('spark-td'); } }
     if (cl?.n) td.classList.add('note');
     if (cl?.l) td.classList.add('link');
+  }
+  /* Sparklines: =SPARKLINE(B2:G2, "line"|"column"|"winloss", "#color") drawn inside the cell */
+  const SPARK_RE = /^=\s*SPARKLINE\s*\(/i;
+  function sparkData(f) {
+    const m = /^=\s*SPARKLINE\s*\(\s*(\$?[A-Z]{1,3}\$?\d+)\s*(?::\s*(\$?[A-Z]{1,3}\$?\d+))?\s*(?:[,;]\s*"?([A-Za-z-]*)"?\s*)?(?:[,;]\s*"?(#?[\w]+)"?\s*)?\)\s*$/i.exec(f);
+    if (!m) return null;
+    const a = parseAddr(m[1].replace(/\$/g, '').toUpperCase()), b = m[2] ? parseAddr(m[2].replace(/\$/g, '').toUpperCase()) : a;
+    if (!a || !b) return null;
+    const vals = [];
+    for (let r = Math.min(a.r, b.r); r <= Math.max(a.r, b.r); r++) for (let c = Math.min(a.c, b.c); c <= Math.max(a.c, b.c); c++) { const v = valueOf(S, r, c); if (typeof v === 'number' && isFinite(v)) vals.push(v); }
+    const t = (m[3] || 'line').toLowerCase().replace('-', '');
+    return { vals, type: t === 'column' || t === 'bar' ? 'column' : t === 'winloss' ? 'winloss' : 'line', color: /^#?[0-9a-f]{3,8}$/i.test(m[4] || '') ? (m[4][0] === '#' ? m[4] : '#' + m[4]) : (m[4] && /^[a-z]+$/i.test(m[4]) ? m[4] : '') };
+  }
+  function sparkSvg(f, r, c) {
+    const d = sparkData(f); if (!d || !d.vals.length) return '';
+    const W = Math.max(24, colW(c) - 8), H = Math.max(14, rowH(r) - 8), v = d.vals, n = v.length, col = d.color || '#1A73E8';
+    const lo = Math.min(0, ...v), hi = Math.max(...v), span = hi - lo || 1;
+    let body = '';
+    if (d.type === 'line') {
+      const mn = Math.min(...v), mx = Math.max(...v), sp = mx - mn || 1;
+      const pts = v.map((x, i) => [n === 1 ? W / 2 : (i * (W - 4)) / (n - 1) + 2, H - 2 - ((x - mn) / sp) * (H - 4)]);
+      body = `<polyline fill="none" stroke="${col}" stroke-width="1.6" stroke-linejoin="round" stroke-linecap="round" points="${pts.map(p => p[0].toFixed(1) + ',' + p[1].toFixed(1)).join(' ')}"/>`;
+      const last = pts[n - 1], hiI = v.indexOf(mx), loI = v.indexOf(mn);
+      body += `<circle cx="${pts[hiI][0].toFixed(1)}" cy="${pts[hiI][1].toFixed(1)}" r="1.8" fill="#188038"/><circle cx="${pts[loI][0].toFixed(1)}" cy="${pts[loI][1].toFixed(1)}" r="1.8" fill="#D93025"/><circle cx="${last[0].toFixed(1)}" cy="${last[1].toFixed(1)}" r="2" fill="${col}"/>`;
+    } else {
+      const bw = W / n, gap = Math.min(2, bw * 0.25);
+      v.forEach((x, i) => {
+        let y, h;
+        if (d.type === 'winloss') { h = (H - 2) / 2 - 1; y = x >= 0 ? 1 : H / 2 + 1; if (x === 0) return; }
+        else { const z = H - 2 - ((0 - lo) / span) * (H - 4); const top = H - 2 - ((x - lo) / span) * (H - 4); y = Math.min(z, top); h = Math.max(1, Math.abs(z - top)); }
+        body += `<rect x="${(i * bw + gap / 2).toFixed(1)}" y="${y.toFixed(1)}" width="${Math.max(1, bw - gap).toFixed(1)}" height="${h.toFixed(1)}" rx="1" fill="${x < 0 ? '#D93025' : col}"/>`;
+      });
+    }
+    return `<svg class="spark" width="${W}" height="${H}" viewBox="0 0 ${W} ${H}" aria-label="Sparkline of ${n} values">${body}</svg>`;
+  }
+  async function insertSparkline() {
+    const g = selRange();
+    if (g.r1 === g.r2 && g.c1 === g.c2) { toast('Select the numbers first (a row or a column), then tap Sparkline'); return; }
+    const t = await actionSheet('Sparkline', [{ icon: 'chart-spline', label: 'Line', value: 'line' }, { icon: 'chart-column', label: 'Column', value: 'column' }, { icon: 'chart-no-axes-column', label: 'Win / loss', value: 'winloss' }]);
+    if (!t) return;
+    snapshot(); const tq = t === 'line' ? '' : `, "${t}"`;
+    let at;
+    const empty = (r, c) => !S.cells[key(r, c)] || S.cells[key(r, c)].v === '' || S.cells[key(r, c)].v == null;
+    if (g.r1 === g.r2 || g.c2 > g.c1) { // one sparkline per row, in the first empty column after the selection (nothing is written over)
+      let tc = g.c2 + 1; while (tc < g.c2 + 60) { let free = true; for (let r = g.r1; r <= g.r2; r++) if (!empty(r, tc)) { free = false; break; } if (free) break; tc++; }
+      for (let r = g.r1; r <= g.r2; r++) setCell(r, tc, `=SPARKLINE(${addr(r, g.c1)}:${addr(r, g.c2)}${tq})`, { record: false });
+      at = [g.r1, tc];
+    } else { let tr = g.r2 + 1; while (!empty(tr, g.c1) && tr < g.r2 + 200) tr++; setCell(tr, g.c1, `=SPARKLINE(${addr(g.r1, g.c1)}:${addr(g.r2, g.c1)}${tq})`, { record: false }); at = [tr, g.c1]; }
+    refresh(); changed(); select(at[0], at[1]);
+    toast(`Sparkline added in ${addr(at[0], at[1])}. It updates when the numbers change`);
   }
   // Excel-style overflow: long left-aligned text spills into empty cells on its right
   let pen = null, penFont = ''; const penBase = {};
@@ -708,7 +762,7 @@ export async function mount(container, ctx, opts) {
     if (!editing) return;
     const { input, r, c } = editing; editing = null;
     const old = rawText(r, c);
-    if (input.value !== old) { if (validateInput(r, c, input.value)) { setCell(r, c, input.value); refresh(); changed(); } }
+    if (input.value !== old) { if (validateInput(r, c, input.value)) { setCell(r, c, input.value); refresh(); changed(); if (input.value && input.value[0] !== '=') setTimeout(() => { try { maybeOfferFlash(r, c); } catch (e) { console.warn(e); } }, 60); } }
     (input.parentNode?.tagName === 'FORM' ? input.parentNode : input).remove();
     placeSoon();
   }
@@ -1708,6 +1762,44 @@ export async function mount(container, ctx, opts) {
     const out = {}; keep.forEach((r, i) => { for (let c = 0; c < uc; c++) { const cl = S.cells[key(r, c)]; if (cl) out[key(i, c)] = cl; } });
     for (const k in S.cells) { const [r, c] = k.split(',').map(Number); if (r >= ur || c >= uc) out[k] = S.cells[k]; }
     const removed = ur - keep.length; S.cells = out; refresh(); changed(); toast(`Removed ${removed} duplicate row(s)`);
+  }
+  /* Flash fill: learn the pattern of a column from the examples typed in it, fill the empty cells below */
+  function flashPlan(c) {
+    const ur = usedRows(S), uc = Math.min(usedCols(S), 40);
+    const cols = []; for (let k = 0; k < uc; k++) if (k !== c) cols.push(k);
+    const rowOf = (r) => { const o = {}; for (const k of cols) { const t = display(r, k).text; if (t !== '') o[k] = String(t); } return o; };
+    const rows = []; for (let r = 0; r < ur; r++) { const row = rowOf(r); if (Object.keys(row).length) rows.push({ r, row, out: String(display(r, c).text ?? '') }); }
+    const ex = rows.filter(x => x.out !== '' && !S.cells[key(x.r, c)]?.v?.toString().startsWith?.('=')).slice(0, 6);
+    const todo = rows.filter(x => x.out === '' && x.r > (ex[0]?.r ?? 0));
+    if (!ex.length || !todo.length) return { ex, todo, prog: null };
+    const near = cols.slice().sort((a, b) => Math.abs(a - c) - Math.abs(b - c)).slice(0, 12);
+    let prog = Flash.learn(ex.map(x => ({ row: x.row, out: x.out })), near), used = ex;
+    if (!prog && ex.length > 1) { used = ex.slice(1); prog = Flash.learn(used.map(x => ({ row: x.row, out: x.out })), near); } // the first one was a header
+    return { ex: used, todo, prog };
+  }
+  function flashFill(quiet = false) {
+    if (S.protect) { toast('Sheet is protected — unprotect it in the Review tab'); return false; }
+    commitEdit(); const c = cur.c, { ex, todo, prog } = flashPlan(c);
+    if (!ex.length) { if (!quiet) toast('Type an example in this column first: how the cell next to it should look'); return false; }
+    if (!todo.length) { if (!quiet) toast('Nothing left to fill in this column'); return false; }
+    if (!prog) { if (!quiet) toast('No pattern found yet. Type one more example, then try again'); return false; }
+    snapshot(); let n = 0, r1 = Infinity, r2 = -1;
+    for (const x of todo) { const v = Flash.apply(prog, x.row); if (v == null || v === '') continue; setCell(x.r, c, v, { record: false }); n++; r1 = Math.min(r1, x.r); r2 = Math.max(r2, x.r); }
+    if (!n) { if (!quiet) toast('No pattern found yet. Type one more example, then try again'); return false; }
+    refresh(); changed(); select(r1, c); select(r2, c, true);
+    toast(`Flash fill: ${n} cell(s) filled`, 4000, { label: 'Undo', run: () => undo() });
+    return true;
+  }
+  // After a second example is typed in a column, offer Flash fill (like Excel's grey preview)
+  let flashOffered = '';
+  function maybeOfferFlash(r, c) {
+    if (getSettings().xlFlashOffer === false) return;
+    const sig = S.name + ':' + c; if (flashOffered === sig) return;
+    const { ex, todo, prog } = flashPlan(c);
+    if (ex.length < 2 || todo.length < 2 || !prog || !ex.some(x => x.r === r)) return;
+    const preview = Flash.apply(prog, todo[0].row); if (!preview) return;
+    flashOffered = sig;
+    toast(`Fill the rest like "${preview.length > 24 ? preview.slice(0, 23) + '…' : preview}"?`, 6000, { label: 'Flash fill', run: () => { select(r, c); flashFill(); } });
   }
   async function textToCols() {
     const r = await form('Split text to columns', [{ key: 'd', label: 'Separator', type: 'select', value: ',', options: [[',', 'Comma'], [';', 'Semicolon'], [' ', 'Space'], ['\t', 'Tab'], ['-', 'Dash'], ['|', 'Pipe']] }], 'Split');

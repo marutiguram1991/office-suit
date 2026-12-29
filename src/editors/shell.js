@@ -75,6 +75,7 @@ export function createShell(container, opts) {
       opts.build && ctx.saveToCloud && !ctx.cloud && { icon: 'cloud-upload', label: 'Save to Google / OneDrive…', value: 'cloud' },
       ...(opts.exports || []).map((e, i) => ({ icon: e.icon || 'file-output', label: e.label, value: 'x' + i })),
       ctx.canRestore() && { icon: 'history', label: 'Restore original file', value: 'restore' },
+      ctx.versions?.().length && { icon: 'history', label: `Version history (${ctx.versions().length})`, value: 'versions' },
       (opts.extraMenu || []).length ? '-' : null,
       ...(opts.extraMenu || []).map((e, i) => ({ icon: e.icon, label: e.label, value: 'm' + i })),
     ];
@@ -82,6 +83,7 @@ export function createShell(container, opts) {
     if (!r) return;
     try {
       if (r === 'restore') await ctx.restoreOriginal();
+      else if (r === 'versions') { if (dirty) await withLoading('Saving…', () => save(true)); await ctx.showVersions(); }
       else if (r === 'device') {
         const out = await withLoading('Saving…', () => save(true));
         const s = await saveToDevice(out.blob, ctx.name); toast(`Saved to ${s.where}/${s.name}`);

@@ -3,7 +3,7 @@
 // - Before the first overwrite the untouched original is kept inside the app, so it can be restored.
 import { toast, dialog, confirm, esc, loading, withLoading } from './ui.js';
 import { writeToPath, pathExists, freePath, extOf, baseName, isNative } from './io.js';
-import { putBlob, getBlob, getSettings, getMeta, upsertRecent, backupId } from './store.js';
+import { putBlob, getBlob, getSettings, getMeta, upsertRecent, backupId, keepVersion } from './store.js';
 import * as Cloud from './cloud.js';
 import * as Phone from './devicefiles.js';
 import { lostParts } from './fidelity.js';
@@ -14,7 +14,7 @@ const hash = async (blob) => [...new Uint8Array(await crypto.subtle.digest('SHA-
 /** Members mixed into the editor context (see openEditor). `get` returns that context. */
 export function originalGuard(get, opts) {
   const meta = opts.meta || null; // set when reopened from Recents
-  let queue = Promise.resolve(), backedUp = false, told = false, declined = false;
+  let queue = Promise.resolve(), backedUp = false, versioned = false, told = false, declined = false;
   const phoneOn = (c) => !!(c.devicePath && isNative() && getSettings().saveOriginal !== false);
   const checked = Promise.resolve(meta?.lost ?? lostParts(opts.file)).then(l => { get().lost = l; });
 
@@ -105,6 +105,7 @@ export function originalGuard(get, opts) {
     await checked;
     if (extOf(c.name) !== ext) c.name = baseName(c.name) + '.' + ext;
     if (c.private) { await savePrivate(c.id, c.name, c.kind, blob); return 'private'; } // encrypted: never in Recents, never on the phone
+    try { await keepVersion(c.id, !versioned); } catch (e) { console.warn("version", e); } versioned = true;
     await putBlob(c.id, blob); // the canonical copy, shown in Recents
     let where = 'app', lastHash;
     if (c.needsChoice()) { c.pending = c.unsent = true; remember(c, blob.size); return where; }

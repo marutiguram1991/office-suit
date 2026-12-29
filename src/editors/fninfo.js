@@ -134,6 +134,7 @@ CLEAN|Text|text|Removes non-printable characters
 CONCAT|Text|text1, [text2], …|Joins text (also ranges)
 CONCATENATE|Text|text1, [text2], …|Joins text
 TEXTJOIN|Text|delimiter, ignore_empty, text1, …|Joins text with a separator
+SPARKLINE|Information|range, [type: line / column / winloss], [color]|Draws a small chart of the numbers inside the cell
 FIND|Text|find_text, within_text, [start_num]|Position of text (case-sensitive)
 SEARCH|Text|find_text, within_text, [start_num]|Position of text (not case-sensitive)
 SUBSTITUTE|Text|text, old_text, new_text|Replaces text

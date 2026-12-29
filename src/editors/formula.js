@@ -183,6 +183,7 @@ const F = {
   PROPER: ([a]) => str(a).toLowerCase().replace(/\b\w/g, c => c.toUpperCase()),
   LEFT: ([a, n]) => str(a).slice(0, n === undefined ? 1 : num(n)), RIGHT: ([a, n]) => { const s = str(a), k = n === undefined ? 1 : num(n); return k ? s.slice(-k) : ''; },
   MID: ([a, s, n]) => str(a).substr(num(s) - 1, num(n)),
+  SPARKLINE: () => '', // drawn in the cell by the sheet (a small line, column or win/loss chart)
   CONCAT: (a) => flatAll(a).map(str).join(''), CONCATENATE: (a) => a.map(str).join(''),
   TEXTJOIN: ([d, ig, ...r]) => flatAll(r).filter(v => !(bool(ig) && (v === '' || v == null))).map(str).join(str(d)),
   FIND: ([f, s, st]) => { const i = str(s).indexOf(str(f), st ? num(st) - 1 : 0); if (i < 0) throw new FErr(ERR.VALUE); return i + 1; },

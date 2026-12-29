@@ -1302,3 +1302,7 @@ html.kb-up .scrim:not(.center):not(.typing-sheet) .sheet { max-height: calc(100v
 html.kb-up .scrim.center .dialog { max-height: calc(100vh - var(--kb, 0px) - 40px); overflow: auto; }
 html.kb-up .lock-screen { padding-bottom: var(--kb, 0px); }
 html.kb-guess .editor { transition: padding-bottom .18s ease-out; }
+
+/* v2.23 sparklines + flash fill */
+td.spark-td { padding: 0 4px !important; vertical-align: middle; }
+td.spark-td svg.spark { display: block; margin: auto; overflow: visible; }

@@ -12,7 +12,7 @@ import { fileIcon, installSprite, scene, fan } from './core/art.js';
 import { leave } from './core/leave.js';
 import { setLanguage } from './core/i18n.js';
 import { snapshot, snapshotSoon, pictureOf, pictureNow } from './core/preview.js';
-import { listRecent, getMeta, removeRecent, patchRecent, getBlob, getSettings, setSetting, clearRecent, newId, upsertRecent, putBlob, trashRecent, restoreTrash, purgeTrash, emptyTrash, autoPurgeTrash, listTrash, trashDaysLeft } from './core/store.js';
+import { listRecent, getMeta, removeRecent, patchRecent, getBlob, getSettings, setSetting, clearRecent, newId, upsertRecent, putBlob, trashRecent, restoreTrash, purgeTrash, emptyTrash, autoPurgeTrash, listTrash, trashDaysLeft, listVersions, getVersion, deleteVersion, keepVersion } from './core/store.js';
 import { pickFiles, ACCEPT, kindOf, fmtDate, fmtSize, saveToDevice, shareFile, readUri, extOf, baseName, isNative, FileInfo } from './core/io.js';
 import { TEMPLATES } from './templates.js';
 import * as Lock from './core/lock.js';
@@ -131,6 +131,8 @@ export async function openEditor(kind, opts = {}) {
     close: () => closeEditor(),
     discard: () => { state.editor?.destroy?.(); state.editor = null; },
     openEditor,
+    versions: () => (ctx.private ? [] : listVersions(ctx.id)),
+    showVersions: () => versionHistory(getMeta(ctx.id) || { id, name: ctx.name, kind }, ctx),
   };
   state.edInfo = { kind, ctx };
   const persist = ctx.persist; // every save also renews the picture on Home
@@ -988,6 +990,62 @@ function renderTrash(screen) {
   screen.querySelector('#tEmpty').onclick = async () => { if (await confirm('Empty Recycle bin?', `${list.length} file(s) will be permanently deleted. This cannot be undone.`, 'Empty', true)) { await emptyTrash(); toast('Recycle bin emptied'); renderShell(); } };
 }
 
+/* ---------------- Version history: earlier saves of a file ---------------- */
+function whenText(t) {
+  const d = new Date(t), now = new Date(), day = 86400e3;
+  const time = d.toLocaleTimeString([], { hour: 'numeric', minute: '2-digit' });
+  const d0 = new Date(now.getFullYear(), now.getMonth(), now.getDate()).getTime();
+  if (t >= d0) return 'Today ' + time;
+  if (t >= d0 - day) return 'Yesterday ' + time;
+  return d.toLocaleDateString([], { day: 'numeric', month: 'short', year: d.getFullYear() === now.getFullYear() ? undefined : 'numeric' }) + ' ' + time;
+}
+async function versionHistory(f, ed = null) {
+  for (;;) {
+    const list = listVersions(f.id);
+    if (!list.length) { toast('No earlier versions yet. They are kept each time you save.'); return; }
+    const k = await sheet(`Version history · ${baseName(f.name)}`, [
+      ...list.map((v, i) => ({ icon: i ? 'history' : 'clock', label: `${whenText(v.t)} · ${fmtSize(v.size)}`, value: String(v.k) })),
+      '-', { icon: 'info', label: 'The last 10 saves are kept on this phone. Private files keep none.', value: '' },
+    ]);
+    if (!k) return;
+    const v = list.find(x => String(x.k) === k); if (!v) return;
+    const a = await sheet(whenText(v.t), [
+      { icon: 'eye', label: 'Open as a copy', value: 'copy' },
+      { icon: 'rotate-ccw', label: 'Restore this version', value: 'restore' },
+      { icon: 'share-2', label: 'Share this version', value: 'share' },
+      '-', { icon: 'trash-2', label: 'Delete this version', value: 'del', danger: true },
+    ]);
+    if (!a) continue;
+    const blob = await getVersion(f.id, v.k);
+    if (!blob) { toast('This version is no longer available'); await deleteVersion(f.id, v.k); continue; }
+    const vname = `${baseName(f.name)} (${whenText(v.t).replace(/[/:]/g, '.')}).${extOf(f.name)}`;
+    if (a === 'del') { if (await confirm('Delete this version?', whenText(v.t), 'Delete', true)) { await deleteVersion(f.id, v.k); toast('Version deleted'); } continue; }
+    if (a === 'share') { await shareFile(blob, vname); return; }
+    if (a === 'copy') {
+      const id = newId(); await putBlob(id, blob);
+      upsertRecent({ id, name: vname, kind: f.kind, size: blob.size, updated: Date.now() });
+      if (ed) await ed.close?.();
+      const m = getMeta(id); if (m) openRecent(m); else renderShell();
+      return;
+    }
+    if (a === 'restore') {
+      if (!(await confirm('Restore this version?', `The file will go back to how it was on ${whenText(v.t)}. What it has now is kept in Version history.`, 'Restore'))) continue;
+      if (ed) { // inside the editor: save through it so the phone or cloud copy follows, then reopen
+        await withLoading('Restoring…', async () => { await keepVersion(f.id, true); await ed.persist(blob, extOf(f.name)); });
+        ed.discard();
+        const m = getMeta(f.id) || f;
+        await openEditor(f.kind, { file: new File([blob], m.name, { type: blob.type }), id: f.id, name: m.name, devicePath: m.devicePath, cloud: m.cloud });
+      } else {
+        await keepVersion(f.id, true); await putBlob(f.id, blob);
+        patchRecent(f.id, { size: blob.size, updated: Date.now() }); renderShell();
+        if (f.devicePath || f.cloud) toast('Restored in OfficeMate. Open and save it to update the copy on your phone or cloud too.', 5000);
+      }
+      toast('Version restored');
+      return;
+    }
+  }
+}
+
 async function fileMenu(f) {
   const r = await sheet(f.name, [
     { icon: 'folder-open', label: 'Open', value: 'open' },
@@ -997,6 +1055,7 @@ async function fileMenu(f) {
     { icon: 'copy', label: 'Make a copy', value: 'copy' },
     { icon: 'star', label: f.starred ? 'Remove star' : 'Star', value: 'star' },
     { icon: 'info', label: 'File info', value: 'info' },
+    listVersions(f.id).length && { icon: 'history', label: `Version history (${listVersions(f.id).length})`, value: 'versions' },
     { icon: 'folder-lock', label: 'Move to Private folder', value: 'private' },
     '-',
     { icon: 'trash-2', label: 'Move to Recycle bin', value: 'del', danger: true },
@@ -1005,6 +1064,7 @@ async function fileMenu(f) {
   const blob = ['save', 'share', 'copy'].includes(r) ? await getBlob(f.id) : null;
   try {
     if (r === 'open') openRecent(f);
+    else if (r === 'versions') await versionHistory(f);
     else if (r === 'save') { const s = await saveToDevice(blob, f.name); toast(`Saved to ${s.where}/${s.name}`); }
     else if (r === 'share') await shareFile(blob, f.name);
     else if (r === 'rename') {
@@ -1284,10 +1344,11 @@ autoPurgeTrash().catch(() => {});
 
 /* ---------------- What's new (shown once after an update) ---------------- */
 const WHATS_NEW = {
-  version: '2.22.1',
+  version: '2.23.0',
   items: [
-    ['history', 'Excel AutoComplete', 'While you type in a cell, words already typed in that column appear above the keyboard. Tap one to fill it and move to the next row.'],
-    ['keyboard', 'Typing stays visible', 'The keyboard no longer covers what you type: Excel’s formula bar, dialogs and the Word cursor now stay above it.'],
+    ['wand-sparkles', 'Excel Flash fill', 'Type one or two examples next to your data — like "Patil R." beside "Ramesh Patil" — and the rest of the column fills itself. Also in Data → Flash fill.'],
+    ['chart-spline', 'Sparklines in cells', 'Select a row of numbers, then Insert → Sparkline: a small line or column chart appears in the cell and follows the numbers.'],
+    ['history', 'Version history for every file', 'The last 10 saves of each file are kept. ⋮ → Version history: open an older one as a copy, or bring it back.'],
   ],
 };
 (function whatsNew() {
