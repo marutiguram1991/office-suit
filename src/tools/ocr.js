@@ -6,6 +6,7 @@ import { openPdf, renderPageCanvas } from '../core/pdfjs.js';
 import { getSettings } from '../core/store.js';
 import { startOcr, ocrMissing } from '../core/ocr.js';
 import { addText } from '../core/pdf-text.js';
+import { wordsToTable } from '../core/table-cluster.js';
 
 const LANGS = [['mar+eng', 'मराठी + English'], ['hin+eng', 'हिंदी + English'], ['eng', 'English'], ['mar', 'मराठी'], ['hin', 'हिंदी']];
 const MAX = 3200; // longest side of a picture, in pixels
@@ -92,5 +93,27 @@ export async function readText(files, preset = {}) {
       }
     }
     return { name: base + ' (searchable).pdf', blob: await addText(await out.save(), text) };
+  } finally { loading(false); ocr?.stop(); }
+}
+
+/** "Photo to table": a photo of a printed table → rows of cell texts, or null when cancelled. */
+export async function readTable(file) {
+  const r = await form('Photo to table', [
+    { key: 'lang', label: 'Language in the picture', type: 'select', value: localStorage.getItem('om_ocr_lang') || { hi: 'hin+eng', en: 'eng' }[getSettings().lang] || 'mar+eng', options: LANGS },
+  ], 'Read table', 'Take the photo straight from above, with the whole table in it. Numbers are read best in good light.');
+  if (!r) return null;
+  localStorage.setItem('om_ocr_lang', r.lang);
+  const langs = r.lang.split('+'), need = await ocrMissing(langs);
+  if (need) {
+    const ok = await form('Download needed', [], 'Download', `To read this language the app downloads ${fmtSize(need)} once. After that it works without internet, and your pictures never leave the phone.`);
+    if (!ok) return null;
+  }
+  loading('Starting…'); let ocr;
+  try {
+    ocr = await startOcr(langs, loadingText);
+    const c = await pictureCanvas(file);
+    const got = await ocr.read(evenLight(c), (p) => loadingText(`Reading the table… ${Math.round(p * 100)}%`));
+    c.width = c.height = 0;
+    return wordsToTable(got.words);
   } finally { loading(false); ocr?.stop(); }
 }

@@ -1306,3 +1306,9 @@ html.kb-guess .editor { transition: padding-bottom .18s ease-out; }
 /* v2.23 sparklines + flash fill */
 td.spark-td { padding: 0 4px !important; vertical-align: middle; }
 td.spark-td svg.spark { display: block; margin: auto; overflow: visible; }
+
+/* v2.24 duplicates */
+.dupes p { margin: 0 0 10px; font-size: 13.5px; color: var(--muted); }
+.dup-g { padding: 8px 0; border-top: 1px solid var(--border); display: flex; flex-direction: column; gap: 3px; }
+.dup-g b { font-size: 13.5px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.dup-g small { display: flex; align-items: center; gap: 6px; color: var(--muted); font-size: 12px; overflow: hidden; white-space: nowrap; }

@@ -12,7 +12,7 @@ import { fileIcon, installSprite, scene, fan } from './core/art.js';
 import { leave } from './core/leave.js';
 import { setLanguage } from './core/i18n.js';
 import { snapshot, snapshotSoon, pictureOf, pictureNow } from './core/preview.js';
-import { listRecent, getMeta, removeRecent, patchRecent, getBlob, getSettings, setSetting, clearRecent, newId, upsertRecent, putBlob, trashRecent, restoreTrash, purgeTrash, emptyTrash, autoPurgeTrash, listTrash, trashDaysLeft, listVersions, getVersion, deleteVersion, keepVersion } from './core/store.js';
+import { listRecent, getMeta, removeRecent, patchRecent, getBlob, getSettings, setSetting, clearRecent, newId, upsertRecent, putBlob, trashRecent, restoreTrash, purgeTrash, emptyTrash, autoPurgeTrash, listTrash, trashDaysLeft, listVersions, getVersion, deleteVersion, keepVersion, versionsUsage, dropAllVersions } from './core/store.js';
 import { pickFiles, ACCEPT, kindOf, fmtDate, fmtSize, saveToDevice, shareFile, readUri, extOf, baseName, isNative, FileInfo } from './core/io.js';
 import { TEMPLATES } from './templates.js';
 import * as Lock from './core/lock.js';
@@ -860,10 +860,11 @@ function fileInfo(f) {
 /* ---------------- Storage manager ---------------- */
 async function storageManager() {
   const all = listRecent(), bin = listTrash(), sum = (l) => l.reduce((a, f) => a + (f.size || 0), 0);
-  const total = sum(all) + sum(bin);
+  const total = sum(all) + sum(bin) + versionsUsage().size;
   const kinds = [['word', 'Documents', '#2B579A'], ['excel', 'Spreadsheets', '#107C41'], ['ppt', 'Presentations', '#C43E1C'], ['pdf', 'PDFs', '#D93025'], ['image', 'Photos', '#8B5CF6']];
   const rows = kinds.map(([k, l, c]) => { const fl = all.filter(f => f.kind === k); return { k, l, c, n: fl.length, s: sum(fl) }; });
   rows.push({ k: 'bin', l: 'Recycle bin', c: '#64748B', n: bin.length, s: sum(bin) });
+  const vu = versionsUsage(); if (vu.n) rows.push({ k: 'ver', l: 'Earlier versions', c: '#0EA5E9', n: vu.n, s: vu.size, unit: 'version' });
   let quota = '';
   try { const e = await navigator.storage?.estimate?.(); if (e?.quota) quota = `${fmtSize(e.usage || 0)} of ${fmtSize(e.quota)} available to the app`; } catch {}
   const big = [...all].sort((a, b) => (b.size || 0) - (a.size || 0)).slice(0, 5);
@@ -871,18 +872,55 @@ async function storageManager() {
   const body = h(`<div class="stor">
     <div class="stor-total"><b>${fmtSize(total)}</b><span>${quota || 'used by OfficeMate on this phone'}</span></div>
     <div class="stor-bar">${bar}</div>
-    <div class="stor-rows">${rows.map(r => `<div><i style="background:${r.c}"></i><span>${r.l}<small>${r.n} file${r.n === 1 ? '' : 's'}</small></span><b>${fmtSize(r.s)}</b></div>`).join('')}</div>
+    <div class="stor-rows">${rows.map(r => `<div><i style="background:${r.c}"></i><span>${r.l}<small>${r.n} ${r.unit || 'file'}${r.n === 1 ? '' : 's'}</small></span><b>${fmtSize(r.s)}</b></div>`).join('')}</div>
     ${big.length ? `<div class="stor-h">Largest files</div><div class="stor-big">${big.map(f => `<button data-id="${f.id}">${ficon(f.kind)}<span>${esc(f.name)}</span><b>${fmtSize(f.size || 0)}</b></button>`).join('')}</div>` : ''}
   </div>`);
-  const r = await dialog({ title: 'Storage manager', body, buttons: [bin.length ? { label: `Empty Recycle bin (${fmtSize(sum(bin))})`, value: 'empty' } : null, { label: 'Close', value: null, kind: 'primary' }].filter(Boolean),
+  const r = await dialog({ title: 'Storage manager', body, buttons: [all.length || bin.length || vu.n ? { label: 'Clean up…', value: 'clean' } : null, { label: 'Close', value: null, kind: 'primary' }].filter(Boolean),
     onOpen: (el, fin) => {
       el.querySelectorAll('.stor-big [data-id]').forEach(b => b.onclick = () => fin('f:' + b.dataset.id));
       countUp(el.querySelector('.stor-total b'), total, (v) => fmtSize(v));
       el.querySelectorAll('.stor-bar i').forEach((seg, k) => seg.animate?.([{ transform: 'scaleX(0)', opacity: 0 }, { transform: 'none', opacity: 1 }], { duration: 650, delay: 120 + k * 70, easing: 'cubic-bezier(.2,0,0,1)', fill: 'backwards' }));
       el.querySelectorAll('.stor-rows > div, .stor-big button').forEach((r, k) => r.animate?.([{ transform: 'translateY(8px)', opacity: 0 }, { transform: 'none', opacity: 1 }], { duration: 380, delay: 160 + k * 40, easing: 'cubic-bezier(.2,0,0,1)', fill: 'backwards' }));
     } });
+  if (r === 'clean') {
+    const c = await sheet('Clean up', [
+      all.length > 1 && { icon: 'copy', label: 'Find duplicate files', value: 'dupes' },
+      vu.n && { icon: 'history', label: `Delete earlier versions (${fmtSize(vu.size)})`, value: 'vers' },
+      bin.length && { icon: 'trash-2', label: `Empty Recycle bin (${fmtSize(sum(bin))})`, value: 'empty', danger: true },
+    ]);
+    if (c === 'dupes') return findDuplicates();
+    if (c === 'vers') { if (await confirm('Delete earlier versions?', `${vu.n} earlier version(s) of your files will be deleted. The files themselves stay as they are.`, 'Delete', true)) { await dropAllVersions(); toast('Earlier versions deleted'); } return; }
+    if (c === 'empty') { if (await confirm('Empty Recycle bin?', `${bin.length} file(s) will be permanently deleted. This cannot be undone.`, 'Empty', true)) { await emptyTrash(); toast('Recycle bin emptied'); renderShell(); } }
+    return;
+  }
   if (r === 'empty') { if (await confirm('Empty Recycle bin?', `${bin.length} file(s) will be permanently deleted. This cannot be undone.`, 'Empty', true)) { await emptyTrash(); toast('Recycle bin emptied'); renderShell(); } }
   else if (r && r.startsWith('f:')) { const f = all.find(x => x.id === r.slice(2)); if (f) fileMenu(f); }
+}
+
+/* Duplicate files: the same bytes kept more than once. The copy opened last is kept. */
+async function findDuplicates() {
+  const all = listRecent();
+  const groups = await withLoading('Looking for duplicates…', async () => {
+    const by = new Map(), bySize = new Map();
+    for (const f of all) { const k = f.size || 0; if (!bySize.has(k)) bySize.set(k, []); bySize.get(k).push(f); } // only files of equal size can be equal
+    for (const list of bySize.values()) {
+      if (list.length < 2) continue;
+      for (const f of list) {
+        const b = await getBlob(f.id); if (!b) continue;
+        const hx = [...new Uint8Array(await crypto.subtle.digest('SHA-256', await b.arrayBuffer()))].map(x => x.toString(16).padStart(2, '0')).join('');
+        if (!by.has(hx)) by.set(hx, []); by.get(hx).push(f);
+      }
+    }
+    return [...by.values()].filter(g => g.length > 1).map(g => g.sort((a, b) => (b.opened || b.updated || 0) - (a.opened || a.updated || 0)));
+  });
+  if (!groups.length) { toast('No duplicate files found'); return; }
+  const extra = groups.flatMap(g => g.slice(1)), size = extra.reduce((a, f) => a + (f.size || 0), 0);
+  const body = h(`<div class="dupes"><p>${extra.length} extra cop${extra.length === 1 ? 'y' : 'ies'} of ${groups.length} file(s), ${fmtSize(size)}. The copy you opened last is kept; the others go to the Recycle bin (30 days to restore).</p>
+    ${groups.slice(0, 12).map(g => `<div class="dup-g"><b class="no-tr">${esc(g[0].name)}</b>${g.slice(1).map(f => `<small class="no-tr">${icon('copy', 'sm')} ${esc(f.name)} · ${fmtDate(f.updated || f.opened)}</small>`).join('')}</div>`).join('')}</div>`);
+  const r = await dialog({ title: 'Duplicate files', body, buttons: [{ label: 'Cancel', value: null }, { label: `Move ${extra.length} to Recycle bin`, value: 'go', kind: 'primary' }] });
+  if (r !== 'go') return;
+  const ids = extra.map(f => f.id); ids.forEach(id => trashRecent(id)); renderShell();
+  toast(`${extra.length} duplicate(s) moved to Recycle bin`, 5000, { label: 'Undo', run: () => { ids.forEach(id => restoreTrash(id)); renderShell(); } });
 }
 
 /* ---------------- Private folder (encrypted with the PIN) ---------------- */
@@ -1344,11 +1382,11 @@ autoPurgeTrash().catch(() => {});
 
 /* ---------------- What's new (shown once after an update) ---------------- */
 const WHATS_NEW = {
-  version: '2.23.0',
+  version: '2.24.0',
   items: [
-    ['wand-sparkles', 'Excel Flash fill', 'Type one or two examples next to your data — like "Patil R." beside "Ramesh Patil" — and the rest of the column fills itself. Also in Data → Flash fill.'],
-    ['chart-spline', 'Sparklines in cells', 'Select a row of numbers, then Insert → Sparkline: a small line or column chart appears in the cell and follows the numbers.'],
-    ['history', 'Version history for every file', 'The last 10 saves of each file are kept. ⋮ → Version history: open an older one as a copy, or bring it back.'],
+    ['git-compare-arrows', 'Compare two documents', 'Word → Review → Compare: pick the other version and see every added and removed word, marked in colour. Accept or reject each change.'],
+    ['scan-text', 'Photo to table in Excel', 'Insert → Photo to table: take a photo of a printed bill or list, and its rows and columns come into the cells, on the phone itself.'],
+    ['copy', 'Find duplicate files', 'Me → Storage manager → Clean up: finds files kept twice and frees the space. Old versions can be cleared there too.'],
   ],
 };
 (function whatsNew() {

@@ -6,7 +6,7 @@ import { cssVal } from '../core/safe.js';
 import { readBook } from '../core/sheet-read.js';
 import { createShell, tb, sep, sel } from './shell.js';
 import { icon, h, esc, toast, pickColor, prompt, form, sheet as actionSheet, confirm, dialog, withLoading, isComposing, inTextField, onEnter } from '../core/ui.js';
-import { extOf, baseName } from '../core/io.js';
+import { extOf, baseName, pickFiles, ACCEPT } from '../core/io.js';
 import { parse, evaluate, FErr, ERR, isErr, Range, colName, colIndex, addr, parseAddr, formatValue, shiftFormula, adjustRefs, renameRefs, FUNCTION_NAMES, toSerial } from './formula.js';
 import { elementToPdf } from './pdf-export.js';
 import { FN, CATEGORIES, POPULAR } from './fninfo.js';
@@ -317,6 +317,7 @@ export async function mount(container, ctx, opts) {
         tb(r, { icon: 'square-function', label: 'Function', onClick: () => insertFunction() });
         tb(r, { icon: 'chart-column', label: 'Chart', onClick: () => chart() });
         tb(r, { icon: 'chart-spline', label: 'Sparkline', onClick: insertSparkline });
+        tb(r, { icon: 'scan-text', label: 'Photo to table', onClick: photoToTable });
         tb(r, { icon: 'zap', label: 'Quick analysis', onClick: quickAnalysis });
         tb(r, { icon: 'table-properties', label: 'Pivot table', onClick: pivotTable });
         tb(r, { icon: 'link', label: 'Link', onClick: editLink });
@@ -589,6 +590,28 @@ export async function mount(container, ctx, opts) {
       });
     }
     return `<svg class="spark" width="${W}" height="${H}" viewBox="0 0 ${W} ${H}" aria-label="Sparkline of ${n} values">${body}</svg>`;
+  }
+  /* Photo to table: read a printed table from a photo into cells, starting at the selected cell */
+  async function photoToTable() {
+    if (S.protect) { toast('Sheet is protected — unprotect it in the Review tab'); return; }
+    const [f] = await pickFiles(ACCEPT.image); if (!f) return;
+    let rows;
+    try { const { readTable } = await import('../tools/ocr.js'); rows = await readTable(f); }
+    catch (e) { console.error(e); toast(e.message || String(e), 5000); return; }
+    if (!rows) return;
+    if (!rows.length || !rows.some(r => r.some(Boolean))) { toast('No table was found. Try a sharper photo, straight from above'); return; }
+    const K = Math.max(...rows.map(r => r.length)); let r0 = cur.r, c0 = cur.c;
+    let busy = false; for (let r = 0; r < rows.length && !busy; r++) for (let c = 0; c < K; c++) if (S.cells[key(r0 + r, c0 + c)]?.v !== undefined && S.cells[key(r0 + r, c0 + c)]?.v !== '') { busy = true; break; }
+    if (busy) {
+      const w = await actionSheet('Cells there already have data', [{ icon: 'arrow-down-to-line', label: `Put the table below the data (row ${usedRows(S) + 2})`, value: 'below' }, { icon: 'replace', label: 'Write over those cells', value: 'over', danger: true }]);
+      if (!w) return; if (w === 'below') { r0 = usedRows(S) + 1; c0 = 0; }
+    }
+    snapshot();
+    rows.forEach((row, r) => row.forEach((t, c) => { if (t !== '') setCell(r0 + r, c0 + c, t.replace(/^[₹]\s?/, ''), { record: false }); }));
+    const isNum = (t) => t !== '' && !isNaN(+t.replace(/[,₹\s]/g, ''));
+    if (rows.length > 1 && !rows[0].some(isNum) && rows.slice(1).some(r => r.some(isNum))) for (let c = 0; c < K; c++) { const cl = S.cells[key(r0, c0 + c)]; if (cl) cl.s = { ...(cl.s || {}), b: true }; } // a header row
+    refresh(); changed(); select(r0, c0); select(r0 + rows.length - 1, c0 + K - 1, true);
+    toast(`Table added: ${rows.length} rows × ${K} columns. Check the numbers against the photo`, 6000);
   }
   async function insertSparkline() {
     const g = selRange();

@@ -9,6 +9,7 @@ import { getSettings, setSetting } from '../core/store.js';
 import { htmlToDocx } from './docx-export.js';
 import { elementToPdf } from './pdf-export.js';
 import { numberToWords } from '../core/words.js';
+import { compareBlocks, blocksOf } from './compare.js';
 
 const FONTS = ['Calibri', 'Arial', 'Times New Roman', 'Georgia', 'Verdana', 'Courier New', 'Trebuchet MS', 'Garamond', 'Comic Sans MS', 'Noto Sans Devanagari'];
 const SIZES = [8, 9, 10, 10.5, 11, 12, 14, 16, 18, 20, 24, 28, 32, 36, 48, 72];
@@ -449,6 +450,7 @@ export async function mount(container, ctx, opts) {
         const ra = tb(r, { icon: 'volume-2', label: 'Read aloud', on: speaking, onClick: () => readAloud(ra) });
         tb(r, { icon: 'file-diff', label: 'Track changes', on: !!layout.track, onClick: function () { tcToggle(this); } });
         tb(r, { icon: 'git-compare', label: 'Changes', onClick: tcList });
+        tb(r, { icon: 'git-compare-arrows', label: 'Compare', onClick: compareDocs });
         tb(r, { icon: 'message-square-plus', label: 'Comment', onClick: addComment });
         tb(r, { icon: 'messages-square', label: 'Comments', onClick: commentsList });
         tb(r, { icon: 'list-tree', label: 'Update contents', onClick: insertToc });
@@ -629,6 +631,32 @@ export async function mount(container, ctx, opts) {
   function tcToggle(btn) {
     layout.track = !layout.track; btn?.classList?.toggle('on', layout.track); changed();
     toast(layout.track ? 'Track changes on — your edits are marked' : 'Track changes off');
+  }
+  /* Compare with another version of the document: a new document shows what changed, as tracked changes */
+  async function compareDocs() {
+    const [f] = await pickFiles('.docx,.doc,.odt,.rtf,.txt,.html,.htm,.md,application/vnd.openxmlformats-officedocument.wordprocessingml.document,application/msword,text/plain,text/html');
+    if (!f) return;
+    const dir = await sheet(`Compare with “${f.name}”`, [
+      { icon: 'history', label: 'That file is the older version', value: 'old' },
+      { icon: 'sparkles', label: 'That file is the newer version', value: 'new' },
+    ]);
+    if (!dir) return;
+    let r;
+    try {
+      r = await withLoading('Comparing…', async () => {
+        const d = extOf(f.name) === 'docx' ? await openDocx(f) : null;
+        const other = document.createElement('div'); other.innerHTML = safeHtml(d ? d.html : await loadContent(f, {}));
+        const mine = page.cloneNode(true); // this document as it reads now: tracked deletions gone, insertions kept
+        mine.querySelectorAll('del.tc').forEach(n => n.remove()); mine.querySelectorAll('ins.tc').forEach(n => n.replaceWith(...n.childNodes));
+        const A = blocksOf(other), B = blocksOf(mine);
+        return dir === 'old' ? compareBlocks(A, B) : compareBlocks(B, A);
+      });
+    } catch (e) { console.error(e); return toast('Could not read that file: ' + (e.message || e)); }
+    if (!r.added && !r.removed && !r.changed) return toast('Both documents have the same text');
+    const name = `Compare – ${baseName(ctx.name)} vs ${baseName(f.name)}.docx`.replace(/[\\/:*?"<>|]/g, '-');
+    if ((await ctx.close()) === false) return;
+    await ctx.openEditor('word', { template: { html: () => r.html }, name });
+    toast(`${r.changed} changed, ${r.added} added, ${r.removed} removed. Review → Changes to accept or reject`, 6000);
   }
   async function tcList() {
     const all = [...page.querySelectorAll('ins.tc,del.tc')];

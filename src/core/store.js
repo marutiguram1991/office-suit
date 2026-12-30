@@ -76,6 +76,9 @@ export async function deleteVersion(id, k) {
   try { await tx('readwrite', s => s.delete(versionId(id, k))); } catch {}
   saveVersions(id, listVersions(id).filter(v => v.k !== k));
 }
+/** All earlier versions together: { n, size }. */
+export function versionsUsage() { let n = 0, size = 0; for (const l of Object.values(allVersions())) for (const v of l) { n++; size += v.size || 0; } return { n, size }; }
+export async function dropAllVersions() { for (const id of Object.keys(allVersions())) await dropVersions(id); }
 export async function dropVersions(id) {
   for (const v of listVersions(id)) { try { await tx('readwrite', s => s.delete(versionId(id, v.k))); } catch {} }
   saveVersions(id, []);
