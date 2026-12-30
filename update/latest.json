@@ -1,8 +1,8 @@
 {
-  "version": "2.23.0",
-  "dir": "v2.23.0",
-  "notes": "Excel Flash fill, Sparklines in cells, Version history for every file",
-  "date": "2026-12-29T00:12:39.310Z",
+  "version": "2.24.0",
+  "dir": "v2.24.0",
+  "notes": "Compare two documents in Word, Photo to table in Excel, find duplicate files",
+  "date": "2026-12-30T10:37:11.442Z",
   "apk": {
     "version": "2.12.1",
     "url": "https://github.com/Marutiguram1991/office-suit/raw/main/apk/OfficeMate.apk"
