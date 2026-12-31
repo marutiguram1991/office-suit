@@ -129,6 +129,7 @@ MID|Text|text, start_num, num_chars|Characters from the middle
 UPPER|Text|text|CAPITAL LETTERS
 LOWER|Text|text|small letters
 PROPER|Text|text|Capitalises Each Word
+INWORDS|Text|number, [style: 0 rupees, 1 plain words, 2 million/billion]|Amount in words, e.g. Rupees One Lakh Twenty Thousand Only
 TRIM|Text|text|Removes extra spaces
 CLEAN|Text|text|Removes non-printable characters
 CONCAT|Text|text1, [text2], …|Joins text (also ranges)

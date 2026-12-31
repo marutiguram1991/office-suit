@@ -1146,6 +1146,7 @@ export const TOOL_LIST = [
   ['crop', 'Crop pages', 'crop', '#0E7490'],
   ['nup', 'Pages per sheet', 'layout-grid', '#7C3AED'],
   ['pdf2txt', 'PDF to Text', 'file-code', '#475569'],
+  ['comparepdf', 'Compare PDF', 'git-compare-arrows', '#0369A1'],
   ['pdf2csv', 'PDF to CSV', 'table-2', '#107C41'],
   ['flatten', 'Flatten PDF', 'layers', '#6366F1'],
   ['splitn', 'Split by N pages', 'scissors', '#EA580C'],
@@ -1171,7 +1172,7 @@ const TOOL_GROUPS = [
   ['Everyday tools', ['invoice', 'qr', 'qrscan', 'passport', 'imgsize', 'signmk', 'collage', 'text']],
   ['Calculators', ['gst', 'emi', 'invest', 'pct', 'age', 'unit']],
   ['Photos', ['imgedit', 'img2pdf', 'scan', 'pdf2img']],
-  ['PDF editing', ['merge', 'split', 'splitn', 'rotate', 'delete', 'reorder', 'extract', 'sign', 'watermark', 'pagenum', 'crop', 'nup', 'flatten', 'meta']],
+  ['PDF editing', ['merge', 'split', 'splitn', 'rotate', 'delete', 'reorder', 'extract', 'comparepdf', 'sign', 'watermark', 'pagenum', 'crop', 'nup', 'flatten', 'meta']],
   ['Security', ['protect', 'unlock', 'private']],
   ['Convert', ['ocr', 'pdf2word', 'pdf2txt', 'pdf2csv', 'office2pdf', 'compress', 'grayscale']],
 ];
@@ -1382,11 +1383,11 @@ autoPurgeTrash().catch(() => {});
 
 /* ---------------- What's new (shown once after an update) ---------------- */
 const WHATS_NEW = {
-  version: '2.24.0',
+  version: '2.25.0',
   items: [
-    ['git-compare-arrows', 'Compare two documents', 'Word → Review → Compare: pick the other version and see every added and removed word, marked in colour. Accept or reject each change.'],
-    ['scan-text', 'Photo to table in Excel', 'Insert → Photo to table: take a photo of a printed bill or list, and its rows and columns come into the cells, on the phone itself.'],
-    ['copy', 'Find duplicate files', 'Me → Storage manager → Clean up: finds files kept twice and frees the space. Old versions can be cleared there too.'],
+    ['images', 'Photo album in PowerPoint', 'Insert → Photo album: pick many photos at once and get one slide for each, or two or four per slide, with a title slide.'],
+    ['git-compare-arrows', 'Compare PDF', 'Apps → Compare PDF: choose the older and the newer PDF, and see every changed word marked in colour.'],
+    ['indian-rupee', 'Amount in words in Excel', 'Type =INWORDS(A1) and 120500 becomes "Rupees One Lakh Twenty Thousand Five Hundred Only" — ready for bills and cheques.'],
   ],
 };
 (function whatsNew() {

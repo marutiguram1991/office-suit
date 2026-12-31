@@ -1312,3 +1312,5 @@ td.spark-td svg.spark { display: block; margin: auto; overflow: visible; }
 .dup-g { padding: 8px 0; border-top: 1px solid var(--border); display: flex; flex-direction: column; gap: 3px; }
 .dup-g b { font-size: 13.5px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .dup-g small { display: flex; align-items: center; gap: 6px; color: var(--muted); font-size: 12px; overflow: hidden; white-space: nowrap; }
+
+.cmp-tag { display: inline-block; font-size: 11px; padding: 1px 7px; border-radius: 99px; background: var(--md-primary, #2F6BFF); color: #fff; margin-right: 4px; vertical-align: 1px; }

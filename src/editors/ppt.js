@@ -317,6 +317,7 @@ export async function mount(container, ctx, opts) {
         tb(r, { icon: 'plus', label: 'New slide', onClick: newSlide });
         tb(r, { icon: 'type', label: 'Text box', onClick: addText });
         tb(r, { icon: 'image', label: 'Picture', onClick: addImage });
+        tb(r, { icon: 'images', label: 'Photo album', onClick: photoAlbum });
         tb(r, { icon: 'shapes', label: 'Shapes', onClick: () => addShape() });
         tb(r, { icon: 'smile-plus', label: 'Icons', onClick: addIcon });
         tb(r, { icon: 'chart-column', label: 'Chart', onClick: () => editChart() });
@@ -507,6 +508,48 @@ export async function mount(container, ctx, opts) {
       renderMain(); refreshThumb(); shell.markDirty(); return;
     }
     addEl({ id: uid(), type: 'image', src, x: (W - w) / 2, y: (H - hh) / 2, w, h: hh });
+  }
+  /* Photo album: many photos at once, one slide each (or two / four per slide) */
+  async function photoAlbum() {
+    const files = await pickFiles(ACCEPT.image, true); if (!files.length) return;
+    const r = await form(`Photo album (${files.length} photo${files.length === 1 ? '' : 's'})`, [
+      { key: 'per', label: 'Photos per slide', type: 'select', value: '1', options: [['1', 'One — fills the slide'], ['2', 'Two side by side'], ['4', 'Four in a grid']] },
+      { key: 'bg', label: 'Background', type: 'select', value: 'dark', options: [['dark', 'Black (photos stand out)'], ['theme', 'Theme colour']] },
+      { key: 'cap', label: 'Caption under each photo', type: 'select', value: 'none', options: [['none', 'None'], ['name', 'File name']] },
+      { key: 'title', label: 'Album title (optional — adds a first slide)', type: 'text', value: '', placeholder: 'e.g. Family trip 2026' },
+    ], 'Create');
+    if (!r) return;
+    commitText(); snap();
+    const per = +r.per, dark = r.bg === 'dark', cap = r.cap === 'name', t = th();
+    const capColor = dark ? '#E5E7EB' : t.text, added = [];
+    if (r.title.trim()) {
+      const s = layoutSlide('title', t, { title: r.title.trim(), body: new Date().toLocaleDateString([], { day: 'numeric', month: 'long', year: 'numeric' }) });
+      if (dark) { s.bg = '#111111'; s.elements.forEach(e => { if (e.type === 'text') e.color = e.role === 'title' ? '#FFFFFF' : '#D1D5DB'; }); }
+      added.push(s);
+    }
+    const cols = per === 1 ? 1 : 2, rows = per === 4 ? 2 : 1, M = per === 1 ? 24 : 30, G = 20, capH = cap ? (per === 4 ? 26 : 34) : 0;
+    const cellW = (W - 2 * M - (cols - 1) * G) / cols, cellH = (H - 2 * M - (rows - 1) * G) / rows;
+    await withLoading('Creating album…', async () => {
+      for (let k = 0; k < files.length; k += per) {
+        const s = layoutSlide('blank', t); if (dark) s.bg = '#111111';
+        for (let j = 0; j < per && k + j < files.length; j++) {
+          const f = files[k + j];
+          let src, img;
+          try { src = await downscale(f, 1600); img = await new Promise((ok, no) => { const i = new Image(); i.onload = () => ok(i); i.onerror = no; i.src = src; }); } catch { continue; }
+          const cx = M + (j % cols) * (cellW + G), cy = M + Math.floor(j / cols) * (cellH + G), boxH = cellH - capH;
+          const sc = Math.min(cellW / img.width, boxH / img.height), w = img.width * sc, hh = img.height * sc;
+          s.elements.push({ id: uid(), type: 'image', src, x: cx + (cellW - w) / 2, y: cy + (boxH - hh) / 2, w, h: hh });
+          if (cap) s.elements.push(textEl({ x: cx, y: cy + boxH + 2, w: cellW, h: capH, fontSize: per === 4 ? 14 : 18, align: 'center', color: capColor, html: esc(f.name.replace(/\.[^.]+$/, '')) }));
+        }
+        if (s.elements.length) added.push(s);
+      }
+    });
+    if (!added.length) return toast('Those pictures could not be read');
+    const empty = (sl) => sl.elements.every(e => e.role === 'deco' || e.role === 'imgph' || (e.type === 'text' && !String(e.html || '').replace(/<[^>]*>|&nbsp;/g, '').trim()));
+    if (deck.slides.length === 1 && empty(deck.slides[0])) { deck.slides.splice(0, 1, ...added); idx = 0; } // a new, empty presentation: the album takes the place of its empty slide
+    else { deck.slides.splice(idx + 1, 0, ...added); idx++; }
+    selId = null; renderAll(); shell.markDirty();
+    toast(`${added.length} slide${added.length === 1 ? '' : 's'} added`);
   }
   async function addTable() {
     const r = await form('Insert table', [{ key: 'rows', label: 'Rows', type: 'number', value: 3 }, { key: 'cols', label: 'Columns', type: 'number', value: 3 }], 'Insert');

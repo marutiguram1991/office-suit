@@ -35,6 +35,7 @@ const T = {
   flatten: ['Flatten PDF', 'Lock form fields and annotations into flat pages for safe sharing.', false],
   splitn: ['Split by N pages', 'Split a PDF into equal multi-page chunks (bundled as a ZIP).', false],
   protect: ['Protect PDF', 'Lock a PDF with a password. It can only be opened by someone who knows the password (AES-256).', false],
+  comparepdf: ['Compare PDF', 'Find what changed between two versions of a PDF. Put the older one first; every added and removed word is marked in a new document.', true],
   unlock: ['Unlock PDF', 'Remove password protection using the current password.', false],
 };
 
@@ -87,11 +88,12 @@ export async function runTool(id, opts = {}) {
     } else {
       const ch = h(`<button class="btn tonal block" style="margin:6px 0">Choose a different file</button>`); ch.onclick = () => add(false); actions.appendChild(ch);
     }
-    if (files.length && (!multi || files.length >= (id === 'merge' ? 2 : 1))) {
+    if (id === 'comparepdf' && files.length) list.querySelectorAll('.picked .name').forEach((n, k) => { if (k < 2) n.insertAdjacentHTML('afterbegin', `<b class="cmp-tag">${k ? 'Newer' : 'Older'}</b> `); });
+    if (files.length && (!multi || files.length >= (id === 'merge' || id === 'comparepdf' ? 2 : 1))) {
       const go = h(`<button class="btn primary block" style="margin-top:10px">${esc(title)}</button>`);
       go.onclick = () => run().catch(e => { loading(false); console.error(e); toast(e.message || String(e)); });
       actions.appendChild(go);
-    } else if (id === 'merge' && files.length === 1) actions.appendChild(h('<p class="hint">Add at least one more PDF.</p>'));
+    } else if ((id === 'merge' || id === 'comparepdf') && files.length === 1) actions.appendChild(h('<p class="hint">Add at least one more PDF.</p>'));
     if (id === 'reorder' && files.length) reorderUI();
   }
 
@@ -284,6 +286,22 @@ export async function runTool(id, opts = {}) {
       const imgs = await withLoading('Rendering pages…', async () => { const res = []; for (let i = 1; i <= doc.numPages; i++) { const c = await renderPageCanvas(doc, i, +r.q); res.push(await new Promise(rs => c.toBlob(rs, r.fmt === 'png' ? 'image/png' : 'image/jpeg', 0.9))); } return res; });
       if (imgs.length === 1) { blob = imgs[0]; name = `${base}.${r.fmt}`; openKind = null; }
       else { const z = new JSZip(); imgs.forEach((b, i) => z.file(`${base} - page ${i + 1}.${r.fmt}`, b)); blob = await z.generateAsync({ type: 'blob' }); name = base + ' (images).zip'; isZip = true; }
+    } else if (id === 'comparepdf') {
+      if (files.length > 2) toast('Only the first two PDFs are compared');
+      const { compareBlocks } = await import('../editors/compare.js');
+      const r = await withLoading('Comparing…', async () => {
+        const read = async (x) => {
+          let doc; try { doc = await openPdf(new Uint8Array(await x.arrayBuffer())); } catch { throw new Error(`Couldn't read ${x.name}. It may be damaged or password protected.`); }
+          return (await extractText(doc)).flat().map(l => ({ tag: 'p', text: l.text.replace(/\s+/g, ' ').trim() })).filter(b => b.text);
+        };
+        const A = await read(files[0]), B = await read(files[1]);
+        if (!A.length || !B.length) throw new Error(`${(!A.length ? files[0] : files[1]).name} has no text to compare — it may be a scan. Use Photo to text on it first.`);
+        return compareBlocks(A, B);
+      });
+      if (!r.added && !r.removed && !r.changed) { toast('Both PDFs have the same text'); return; }
+      await window.__om.openEditor('word', { template: { html: () => r.html }, name: `Compare – ${baseName(files[0].name)} vs ${baseName(files[1].name)}.docx`.replace(/[\\/:*?"<>|]/g, '-') });
+      toast(`${r.changed} changed, ${r.added} added, ${r.removed} removed. Review → Changes to accept or reject`, 6000);
+      return;
     } else if (id === 'pdf2word') {
       const doc = await openPdf(new Uint8Array(await f.arrayBuffer()));
       const paras = await withLoading('Extracting text…', () => extractText(doc));

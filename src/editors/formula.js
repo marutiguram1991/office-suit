@@ -1,5 +1,6 @@
 // Spreadsheet formula engine: tokenizer → parser (AST) → evaluator, with ~70 Excel functions.
 export const ERR = { DIV0: '#DIV/0!', NAME: '#NAME?', REF: '#REF!', VALUE: '#VALUE!', NA: '#N/A', CIRC: '#CIRC!', NUM: '#NUM!', SPILL: '#SPILL!', CALC: '#CALC!' };
+import { numberToWords } from '../core/words.js';
 export class FErr { constructor(code) { this.code = code; } toString() { return this.code; } }
 const isErr = (v) => v instanceof FErr;
 
@@ -180,6 +181,7 @@ const F = {
   MATCH: ([v, r, t]) => { const key = scalar(v), arr = r.flat(), type = t === undefined ? 1 : num(t); if (type === 0) { const i = arr.findIndex(x => (typeof key === 'string' ? String(x).toLowerCase() === key.toLowerCase() : x === key)); if (i < 0) throw new FErr(ERR.NA); return i + 1; } let idx = -1; arr.forEach((x, i) => { if (type > 0 ? x <= key : x >= key) idx = i; }); if (idx < 0) throw new FErr(ERR.NA); return idx + 1; },
   XLOOKUP: ([v, look, ret, nf]) => { const key = scalar(v); const a = look.flat(); const i = a.findIndex(x => (typeof key === 'string' ? String(x).toLowerCase() === key.toLowerCase() : x === key)); if (i < 0) { if (nf !== undefined) return scalar(nf); throw new FErr(ERR.NA); } return ret.flat()[i]; },
   LEN: ([a]) => str(a).length, UPPER: ([a]) => str(a).toUpperCase(), LOWER: ([a]) => str(a).toLowerCase(), TRIM: ([a]) => str(a).trim().replace(/\s+/g, ' '),
+  INWORDS: ([n, st]) => { const v = num(n); if (!Number.isFinite(v)) throw new FErr(ERR.VALUE); const k = st === undefined ? 0 : num(st); return numberToWords(v, { style: k === 1 ? 'plain' : 'inr', system: k === 2 ? 'intl' : 'indian' }); },
   PROPER: ([a]) => str(a).toLowerCase().replace(/\b\w/g, c => c.toUpperCase()),
   LEFT: ([a, n]) => str(a).slice(0, n === undefined ? 1 : num(n)), RIGHT: ([a, n]) => { const s = str(a), k = n === undefined ? 1 : num(n); return k ? s.slice(-k) : ''; },
   MID: ([a, s, n]) => str(a).substr(num(s) - 1, num(n)),
