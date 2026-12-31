@@ -1,8 +1,8 @@
 {
-  "version": "2.24.0",
-  "dir": "v2.24.0",
-  "notes": "Compare two documents in Word, Photo to table in Excel, find duplicate files",
-  "date": "2026-12-30T10:37:11.442Z",
+  "version": "2.25.0",
+  "dir": "v2.25.0",
+  "notes": "Photo album in PowerPoint, Compare PDF, amount in words in Excel",
+  "date": "2026-12-31T20:54:08.912Z",
   "apk": {
     "version": "2.12.1",
     "url": "https://github.com/Marutiguram1991/office-suit/raw/main/apk/OfficeMate.apk"
